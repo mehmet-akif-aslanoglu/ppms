@@ -77,6 +77,27 @@ import { Textfeld } from '../../shared/textfeld';
       .karte {
         padding: 24px 20px;
       }
+      /* Titel und Umschalter bleiben in beiden Sprachen in einer Zeile */
+      h1 {
+        font-size: 28px;
+      }
+      app-sprachumschalter {
+        width: 108px;
+      }
+    }
+    @media (max-width: 389px) {
+      h1 {
+        font-size: 26px;
+      }
+      /* Der deutsche Hinweis braucht hier zwei Zeilen, der türkische nur eine */
+      p.klein {
+        min-height: 2lh;
+      }
+    }
+    @media (max-width: 359px) {
+      h1 {
+        font-size: 20px;
+      }
     }
   `,
 })
