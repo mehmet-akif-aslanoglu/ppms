@@ -16,7 +16,10 @@
     (keydown)="taste($event)"
   />
 </div>
-<ul id="treffer-liste" role="listbox" [attr.aria-label]="'Mitglieder' | t">
+@if (liste().titel === 'Zuletzt geöffnet') {
+  <h2 class="klein">{{ liste().titel | t }}</h2>
+}
+<ul id="treffer-liste" role="listbox" [attr.aria-label]="liste().titel | t">
   @for (m of treffer(); track m.num; let i = $index) {
     <li
       role="option"

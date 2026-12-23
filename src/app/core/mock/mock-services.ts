@@ -13,6 +13,7 @@ import {
   Payment,
   Stammdaten,
   TOPICS,
+  memberKey,
 } from '../models';
 import {
   AuthService,
@@ -79,6 +80,9 @@ export class MockMemberService extends MemberService {
   private readonly store = inject(MockStore);
   private readonly auth = inject(AuthService);
 
+  /** Pro Benutzer die geöffneten Akten, die neueste zuerst. Nur im Speicher, nach dem Neuladen leer. */
+  private readonly geoeffnet = new Map<string, string[]>();
+
   list(filter: MemberFilter): Observable<MemberListe> {
     return antwort(() => ({
       treffer: this.finde((m) => passtZuFilter(m, filter)),
@@ -90,12 +94,27 @@ export class MockMemberService extends MemberService {
     return antwort(() => this.finde((m) => passtZurSuche(m, eingabe)).slice(0, 8));
   }
 
+  zuletztGeoeffnet(): Observable<Member[]> {
+    return antwort(() =>
+      this.meineGeoeffneten()
+        .map((key) => this.store.finde(key)?.member)
+        .filter((m) => m !== undefined) // inzwischen gelöscht
+        .slice(0, 5),
+    );
+  }
+
   count(): Observable<number> {
     return antwort(() => this.store.gesamt());
   }
 
   get(key: string): Observable<MemberAkte | null> {
-    return antwort(() => this.store.finde(key) ?? null);
+    return antwort(() => {
+      const akte = this.store.finde(key);
+      if (!akte) return null;
+      const andere = this.meineGeoeffneten().filter((k) => k !== memberKey(akte.member));
+      this.geoeffnet.set(this.benutzer(), [key, ...andere]);
+      return akte;
+    });
   }
 
   nextNumber(): Observable<{ year: number; num: number }> {
@@ -182,6 +201,14 @@ export class MockMemberService extends MemberService {
 
   remove(key: string): Observable<void> {
     return antwort(() => this.store.loeschen(key));
+  }
+
+  private benutzer(): string {
+    return this.auth.sitzung()?.name ?? '';
+  }
+
+  private meineGeoeffneten(): string[] {
+    return this.geoeffnet.get(this.benutzer()) ?? [];
   }
 
   private finde(passt: (m: Member) => boolean): Member[] {

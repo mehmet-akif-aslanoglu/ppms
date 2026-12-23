@@ -59,6 +59,24 @@ describe('Mock-Services', () => {
     }
   });
 
+  it('merkt sich die zuletzt geöffneten Mitglieder: neueste zuerst, jedes einmal, höchstens 5', async () => {
+    const zuletzt = async () =>
+      (await firstValueFrom(members.zuletztGeoeffnet())).map((m) => memberKey(m));
+    const oeffne = (key: string) => firstValueFrom(members.get(key));
+    const keys = TestBed.inject(MockStore).start.map((a) => memberKey(a.member));
+    expect(await zuletzt()).toEqual([]);
+
+    for (const key of keys.slice(0, 6)) await oeffne(key);
+    await oeffne('1900-1'); // gibt es nicht
+    expect(await zuletzt()).toEqual([keys[5], keys[4], keys[3], keys[2], keys[1]]);
+
+    await oeffne(keys[2]);
+    expect(await zuletzt()).toEqual([keys[2], keys[5], keys[4], keys[3], keys[1]]);
+
+    await firstValueFrom(members.remove(keys[5]));
+    expect(await zuletzt()).toEqual([keys[2], keys[4], keys[3], keys[1], keys[0]]);
+  });
+
   it('vergibt die Nummer, die vorher angezeigt wurde, und keine Nummer zweimal', async () => {
     const vorschau = await firstValueFrom(members.nextNumber());
     const { member } = await firstValueFrom(members.create(neu(2026)));

@@ -45,8 +45,13 @@ export abstract class MemberService {
   abstract list(filter: MemberFilter): Observable<MemberListe>;
   /** Für die Suche mit Strg+K, höchstens 8 Treffer. */
   abstract search(eingabe: string): Observable<Member[]>;
+  /** Die Mitglieder, die der angemeldete Benutzer zuletzt mit get() geöffnet hat, höchstens 5. */
+  abstract zuletztGeoeffnet(): Observable<Member[]>;
   abstract count(): Observable<number>;
-  /** Der Schlüssel sieht aus wie „2019-200716“. Liefert null, wenn es das Mitglied nicht gibt. */
+  /**
+   * Öffnet eine Akte und merkt sie für zuletztGeoeffnet() vor.
+   * Der Schlüssel sieht aus wie „2019-200716“. Liefert null, wenn es das Mitglied nicht gibt.
+   */
   abstract get(key: string): Observable<MemberAkte | null>;
   abstract nextNumber(): Observable<{ year: number; num: number }>;
   abstract create(neu: NeuesMitglied): Observable<MemberAkte>;

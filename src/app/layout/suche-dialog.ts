@@ -1,13 +1,18 @@
-import { Component, ElementRef, inject, linkedSignal, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, linkedSignal, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { DialogRef } from '@angular/cdk/dialog';
 import { Router } from '@angular/router';
 import { LucideSearch } from '@lucide/angular';
-import { switchMap } from 'rxjs';
+import { Observable, map, of, switchMap } from 'rxjs';
 import { Member, memberKey, memberName, memberNr } from '../core/models';
 import { MemberService } from '../core/services';
 import { TPipe } from '../i18n/pipes';
 import { Avatar } from '../shared/avatar';
+
+interface Liste {
+  titel: 'Mitglieder' | 'Zuletzt geöffnet';
+  mitglieder: Member[];
+}
 
 /** Mitgliedersuche (Strg+K): tippen, mit den Pfeiltasten wählen, mit Enter öffnen. */
 @Component({
@@ -23,15 +28,31 @@ export class SucheDialog {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly eingabe = signal('');
-  protected readonly treffer = toSignal(
-    toObservable(this.eingabe).pipe(switchMap((text) => this.members.search(text))),
-    { initialValue: [] },
+  protected readonly liste = toSignal(
+    toObservable(this.eingabe).pipe(switchMap((text) => this.lade(text))),
+    { initialValue: { titel: 'Mitglieder', mitglieder: [] } },
   );
+  protected readonly treffer = computed(() => this.liste().mitglieder);
   /** Nach jeder neuen Suche ist wieder der erste Treffer gewählt. */
   protected readonly gewaehlt = linkedSignal({ source: this.treffer, computation: () => 0 });
 
   protected readonly name = memberName;
   protected readonly nr = memberNr;
+
+  /** Ohne Eingabe stehen hier die zuletzt geöffneten Mitglieder, falls es schon welche gibt. */
+  private lade(text: string): Observable<Liste> {
+    const suche = this.members
+      .search(text)
+      .pipe(map((mitglieder): Liste => ({ titel: 'Mitglieder', mitglieder })));
+    if (text.trim()) return suche;
+    return this.members
+      .zuletztGeoeffnet()
+      .pipe(
+        switchMap((mitglieder) =>
+          mitglieder.length ? of<Liste>({ titel: 'Zuletzt geöffnet', mitglieder }) : suche,
+        ),
+      );
+  }
 
   protected taste(e: KeyboardEvent): void {
     const anzahl = this.treffer().length;

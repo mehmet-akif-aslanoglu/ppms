@@ -25,6 +25,10 @@
   padding-left: 44px;
 }
 
+h2 {
+  padding: 12px 20px 0;
+}
+
 ul {
   padding: 8px;
   overflow-y: auto;

@@ -168,6 +168,7 @@ export const TR: Record<string, string> = {
   "0000 TTMMJJ": "0000 GGAAYY",
   "JJJJ 000000": "YYYY 000000",
   "Name, SVN oder Mitgliedsnr.": "Ad, SVN veya Üye No",
+  "Zuletzt geöffnet": "Son açılanlar",
   "Schließen": "Kapat",
   "Weitere Aktionen": "Diğer işlemler",
   "Du bist hier": "Buradasınız",
