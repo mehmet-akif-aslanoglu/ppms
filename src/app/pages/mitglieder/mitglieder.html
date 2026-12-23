@@ -1,0 +1,88 @@
+<app-kopfleiste class="aktionen-ab-tablet" titel="Mitglieder" [icon]="icon">
+  <a class="knopf primaer" routerLink="/mitglieder/neu">
+    <svg lucideUserPlus></svg>
+    {{ 'Neues Mitglied' | t }}
+  </a>
+</app-kopfleiste>
+
+<div class="seite">
+  @if (liste(); as l) {
+    <h1>
+      {{ 'Mitglieder' | t }} <span class="anzahl">{{ l.gesamt | zahl }}</span>
+    </h1>
+
+    <form class="karte filter" role="search" [formGroup]="form" (submit)="$event.preventDefault()">
+      @for (f of felder; track f.name) {
+        <app-textfeld
+          [label]="f.label"
+          [art]="f.art"
+          [platzhalter]="f.platzhalter"
+          [control]="form.controls[f.name]"
+        />
+      }
+      <button type="button" class="knopf still" (click)="zuruecksetzen()">
+        <svg lucideX></svg>
+        {{ 'Zurücksetzen' | t }}
+      </button>
+    </form>
+
+    <p class="ueberschrift" role="status">{{ ueberschrift() | t }}</p>
+
+    <section class="karte tabellen-karte">
+      @if (l.treffer.length) {
+        <table class="tabelle als-karten">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'Mitgliedsnr.' | t }}</th>
+              <th scope="col">{{ 'Name' | t }}</th>
+              <th scope="col" class="geburt">{{ 'Geburtsdatum' | t }}</th>
+              <th scope="col">{{ 'SVN' | t }}</th>
+              <th scope="col" class="ort">{{ 'Wohnort' | t }}</th>
+              <th scope="col">{{ 'beitraegeSpanne' | satz: jahre }}</th>
+              <th scope="col">{{ 'Status' | t }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (m of l.treffer; track m.num) {
+              <tr>
+                <td class="nowrap" [attr.data-titel]="'Mitgliedsnr.' | t">
+                  <span>
+                    <span class="eintritt">{{ m.year }}</span> {{ m.num }}
+                  </span>
+                </td>
+                <td class="kartentitel">
+                  <span class="name">
+                    <app-avatar [name]="name(m)" />
+                    <a [routerLink]="['/mitglieder', key(m)]">
+                      <app-treffer [text]="m.vorname" [suche]="filter().vorname" />&ngsp;
+                      <app-treffer [text]="m.nachname" [suche]="filter().nachname" />
+                    </a>
+                  </span>
+                </td>
+                <td class="nowrap geburt" [attr.data-titel]="'Geburtsdatum' | t">{{ m.geburt }}</td>
+                <td class="nowrap" [attr.data-titel]="'SVN' | t">{{ m.svn }}</td>
+                <td class="ort" [attr.data-titel]="'Wohnort' | t">{{ m.plz }} {{ m.ort }}</td>
+                <td [attr.data-titel]="'beitraegeSpanne' | satz: jahre">
+                  <app-marken [member]="m" />
+                </td>
+                <td [attr.data-titel]="'Status' | t"><app-status-label [status]="m.status" /></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="fuss klein">
+          <span>
+            {{
+              'anzahlMitglieder' | satz: { n: (l.treffer.length | zahl), gesamt: (l.gesamt | zahl) }
+            }}
+          </span>
+          <span>{{ 'Sortiert nach Mitgliedsnr.' | t }}</span>
+        </p>
+      } @else {
+        <p class="leer">
+          {{ 'Niemanden gefunden. Versuch es mit dem Nachnamen oder der Mitgliedsnummer.' | t }}
+        </p>
+      }
+    </section>
+  }
+</div>

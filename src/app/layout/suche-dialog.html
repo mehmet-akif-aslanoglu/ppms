@@ -1,0 +1,38 @@
+<div class="suchfeld">
+  <svg lucideSearch></svg>
+  <input
+    class="eingabe"
+    type="text"
+    role="combobox"
+    autocomplete="off"
+    aria-autocomplete="list"
+    aria-controls="treffer-liste"
+    aria-expanded="true"
+    [attr.aria-label]="'Mitglied suchen' | t"
+    [attr.aria-activedescendant]="treffer().length ? 'treffer-' + gewaehlt() : null"
+    [placeholder]="'Name, SVN oder Mitgliedsnr.' | t"
+    [value]="eingabe()"
+    (input)="eingabe.set($any($event.target).value)"
+    (keydown)="taste($event)"
+  />
+</div>
+<ul id="treffer-liste" role="listbox" [attr.aria-label]="'Mitglieder' | t">
+  @for (m of treffer(); track m.num; let i = $index) {
+    <li
+      role="option"
+      [id]="'treffer-' + i"
+      [class.gewaehlt]="i === gewaehlt()"
+      [attr.aria-selected]="i === gewaehlt()"
+      (mousemove)="gewaehlt.set(i)"
+      (click)="oeffne(m)"
+    >
+      <app-avatar [name]="name(m)" />
+      <strong>{{ name(m) }}</strong>
+      <span class="klein nowrap">{{ nr(m) }}</span>
+      <span class="klein nowrap">{{ 'SVN' | t }} {{ m.svn }}</span>
+    </li>
+  }
+</ul>
+@if (!treffer().length) {
+  <p role="status">{{ 'Keine Treffer' | t }}</p>
+}

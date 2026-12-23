@@ -1,0 +1,19 @@
+/** Zahlen und Beträge sehen auf Deutsch und Türkisch gleich aus: 8.742 und 20,00 €. */
+
+const ganz = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+const cent = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Geschütztes Leerzeichen, damit das €-Zeichen nie allein in der nächsten Zeile steht. */
+const EURO = '\u00a0€';
+
+export const formatZahl = (n: number): string => ganz.format(n);
+export const formatBetrag = (n: number): string => cent.format(n) + EURO;
+export const formatGanzeEuro = (n: number): string => ganz.format(n) + EURO;
+
+/** Liest „20“, „20,5“ oder „1.020,00“. Gibt null zurück, wenn es kein Betrag über 0 ist. */
+export function parseBetrag(text: string): number | null {
+  const sauber = text.replace('€', '').trim();
+  if (!/^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(sauber)) return null;
+  const betrag = Number(sauber.replaceAll('.', '').replace(',', '.'));
+  return betrag > 0 ? betrag : null;
+}

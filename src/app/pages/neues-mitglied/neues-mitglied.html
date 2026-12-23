@@ -1,0 +1,236 @@
+<app-kopfleiste
+  titel="Neues Mitglied"
+  [icon]="icon"
+  [oberseite]="{ text: 'Mitglieder', link: '/mitglieder' }"
+>
+  <a class="knopf" routerLink="/mitglieder">
+    <svg lucideX></svg>
+    {{ 'Abbrechen' | t }}
+  </a>
+</app-kopfleiste>
+
+<div class="seite">
+  <header>
+    <h1>{{ 'Neues Mitglied' | t }}</h1>
+    <p class="nur-vorlesen" role="status">
+      {{ 'schritt' | satz: { n: schritt(), gesamt: 2, titel: (schritte[schritt() - 1] | t) } }}
+    </p>
+    <ol class="schritte" aria-hidden="true">
+      @for (titel of schritte; track titel; let i = $index) {
+        <li [class.jetzt]="schritt() === i + 1">
+          <span>
+            @if (schritt() > i + 1) {
+              <svg lucideCheck></svg>
+            } @else {
+              {{ i + 1 }}
+            }
+          </span>
+          {{ titel | t }}
+        </li>
+      }
+    </ol>
+  </header>
+
+  <div class="spalten">
+    @if (schritt() === 1) {
+      <form class="karte" [formGroup]="stammdaten" (ngSubmit)="weiter()" novalidate>
+        @let s = stammdaten.controls;
+        <section>
+          <h2>{{ 'Person' | t }}</h2>
+          <div class="raster">
+            <app-textfeld
+              class="drittel"
+              label="Titel"
+              platzhalter="Optional"
+              [control]="s.titel"
+            />
+            <fieldset class="feld zwei-drittel">
+              <legend>{{ 'Geschlecht' | t }}</legend>
+              <div class="segment">
+                @for (g of geschlechter; track g) {
+                  <label>
+                    <input type="radio" formControlName="geschlecht" [value]="g" />
+                    <span>{{ g | t }}</span>
+                  </label>
+                }
+              </div>
+            </fieldset>
+            <app-textfeld label="Vorname" [control]="s.vorname" />
+            <app-textfeld label="Nachname" [control]="s.nachname" />
+            <app-textfeld label="Geburtsdatum" art="datum" [control]="s.geburt" />
+            <app-textfeld label="SVN" art="svn" [control]="s.svn" />
+            <app-textfeld label="Staatsangehörigkeit" [control]="s.staatsangehoerigkeit" />
+            <app-textfeld label="Herkunft" [control]="s.herkunft" />
+          </div>
+        </section>
+
+        <section>
+          <h2>{{ 'Adresse' | t }}</h2>
+          <div class="raster">
+            <app-textfeld
+              class="zwei-drittel"
+              label="Straße und Hausnummer"
+              [control]="s.strasse"
+            />
+            <app-textfeld class="drittel" label="Stiege/Tür" [control]="s.tuer" />
+            <app-textfeld class="drittel" label="PLZ" [control]="s.plz" />
+            <app-textfeld class="drittel" label="Ort" [control]="s.ort" />
+            <app-textfeld class="drittel" label="Land" [control]="s.land" />
+          </div>
+        </section>
+
+        <section formArrayName="kontakte">
+          <h2>{{ 'Kontakt' | t }}</h2>
+          @for (zeile of s.kontakte.controls; track zeile; let i = $index) {
+            <div class="kontakt" [formGroupName]="i">
+              <select class="eingabe" formControlName="art" [attr.aria-label]="'Art' | t">
+                @for (art of kontaktArten; track art) {
+                  <option [value]="art">{{ art | t }}</option>
+                }
+              </select>
+              <input
+                class="eingabe"
+                type="text"
+                autocomplete="off"
+                formControlName="wert"
+                [attr.aria-label]="'Wert' | t"
+              />
+              <button
+                type="button"
+                class="knopf still nur-icon"
+                [attr.aria-label]="'Kontakt entfernen' | t"
+                (click)="kontaktEntfernen(i)"
+              >
+                <svg lucideX></svg>
+              </button>
+            </div>
+          }
+          @if (s.kontakte.length < maxKontakte) {
+            <button type="button" class="knopf kontakt-neu" (click)="kontaktHinzufuegen()">
+              <svg lucidePlus></svg>
+              {{ 'Kontakt hinzufügen' | t }}
+            </button>
+          }
+        </section>
+
+        <section>
+          <h2 id="quelle">{{ 'Wie haben Sie von uns erfahren?' | t }}</h2>
+          <select class="eingabe" formControlName="quelle" aria-labelledby="quelle">
+            @for (q of quellen; track q) {
+              <option [value]="q">{{ q | t }}</option>
+            }
+          </select>
+        </section>
+
+        <footer>
+          <button type="submit" class="knopf primaer">
+            {{ 'Weiter' | t }}
+            <svg lucideChevronRight></svg>
+          </button>
+        </footer>
+      </form>
+    } @else {
+      <form class="karte" [formGroup]="vertrag" (ngSubmit)="anlegen()" novalidate>
+        @let v = vertrag.controls;
+        <section>
+          <h2>{{ 'Mitgliedsbeitrag' | t }}</h2>
+          <p class="klein">{{ 'Wird als erste Zahlung beim Mitglied gespeichert' | t }}</p>
+          <div class="raster">
+            <div class="feld drittel">
+              <label for="jahr">{{ 'Beitragsjahr' | t }}</label>
+              <select id="jahr" class="eingabe" formControlName="jahr">
+                @for (jahr of beitragsjahre; track jahr) {
+                  <option [ngValue]="jahr">{{ jahr }}</option>
+                }
+              </select>
+            </div>
+            <app-textfeld class="drittel" label="Betrag" art="betrag" [control]="v.betrag" />
+            <app-textfeld class="drittel" label="Zahlungsdatum" art="datum" [control]="v.datum" />
+            <fieldset class="feld ganz">
+              <legend>{{ 'Zahlungsart' | t }}</legend>
+              <div class="segment">
+                @for (art of zahlungsarten; track art) {
+                  <label>
+                    <input type="radio" formControlName="art" [value]="art" />
+                    <span>{{ art | t }}</span>
+                  </label>
+                }
+              </div>
+            </fieldset>
+          </div>
+        </section>
+
+        <section>
+          <h2>{{ 'Mitgliedsantrag' | t }}</h2>
+          <p class="klein">{{ 'Ausdrucken, unterschreiben lassen und hier ablegen' | t }}</p>
+          <label class="haken">
+            <input type="checkbox" formControlName="antragUnterschrieben" />
+            {{ 'Antrag ist unterschrieben' | t }}
+          </label>
+          <div class="ablage">
+            <svg lucideUpload></svg>
+            <p>
+              @if (datei(); as d) {
+                <strong>{{ d.name }}</strong>
+              } @else {
+                {{ 'Unterschriebenen Antrag hochladen' | t }}
+                <span class="klein">{{ 'PDF oder Foto, bis 10 MB' | t }}</span>
+              }
+            </p>
+            @if (datei()) {
+              <button
+                type="button"
+                class="knopf still nur-icon"
+                [attr.aria-label]="'Datei entfernen' | t"
+                (click)="datei.set(null)"
+              >
+                <svg lucideX></svg>
+              </button>
+            }
+            <button type="button" class="knopf" (click)="auswahl.click()">
+              {{ 'Datei wählen' | t }}
+            </button>
+            <input
+              #auswahl
+              type="file"
+              hidden
+              accept="application/pdf,image/*"
+              (change)="dateiGewaehlt(auswahl)"
+            />
+          </div>
+          @if (dateiFehler(); as text) {
+            <p class="feld-fehler" role="alert">{{ text | t }}</p>
+          }
+        </section>
+
+        <footer>
+          <button type="button" class="knopf zurueck" (click)="geheZu(1)">
+            <svg lucideChevronLeft></svg>
+            {{ 'Zurück' | t }}
+          </button>
+          <span class="klein">
+            {{ 'angelegtVon' | satz: { name: sitzung()?.name ?? '' } }}
+          </span>
+          <button type="submit" class="knopf primaer">
+            <svg lucideCheck></svg>
+            {{ 'Mitglied anlegen' | t }}
+          </button>
+        </footer>
+      </form>
+    }
+
+    <section class="vorschau">
+      <div class="vorschau-kopf">
+        <div>
+          <h2>{{ 'Vorschau Mitgliedsantrag' | t }}</h2>
+          <p class="klein">{{ 'So wird das Blatt gedruckt' | t }}</p>
+        </div>
+        <button type="button" class="knopf" (click)="druck.drucke()">
+          <svg lucidePrinter></svg>
+          {{ 'Drucken' | t }}
+        </button>
+      </div>
+      <app-antragsblatt [antrag]="antrag()" />
+    </section>
+  </div>
+</div>

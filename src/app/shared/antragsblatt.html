@@ -1,0 +1,44 @@
+<article class="blatt">
+  <header>
+    <img src="logo-perspektive.png" width="1024" height="191" alt="Perspektive" />
+    <p>
+      {{ 'Nr.' | t }} <strong>{{ antrag().nr }}</strong>
+    </p>
+  </header>
+
+  <h3>{{ 'Mitgliedsantrag' | t }}</h3>
+  <p class="einleitung">{{ 'Ich beantrage die Mitgliedschaft im Verein Perspektive.' | t }}</p>
+
+  <dl>
+    @for (zeile of zeilenOben(); track zeile.label) {
+      <div>
+        <dt>{{ zeile.label | t }}</dt>
+        <dd>{{ zeile.wert }}</dd>
+      </div>
+    }
+    <div>
+      <dt>{{ 'Geschlecht' | t }}</dt>
+      <dd class="auswahl">
+        @for (g of geschlechter; track g) {
+          <span>
+            <span class="kaestchen">{{ antrag().geschlecht === g ? '×' : '\u00a0' }}</span>
+            {{ g | t }}
+          </span>
+        }
+      </dd>
+    </div>
+    @for (zeile of zeilenUnten(); track zeile.label) {
+      <div>
+        <dt>{{ zeile.label | t }}</dt>
+        <dd>{{ zeile.wert }}</dd>
+      </div>
+    }
+  </dl>
+
+  <p class="beitrag">{{ beitrag() | t }}</p>
+
+  <footer>
+    <span>{{ 'Ort, Datum' | t }}</span>
+    <span>{{ 'Unterschrift Mitglied' | t }}</span>
+  </footer>
+</article>

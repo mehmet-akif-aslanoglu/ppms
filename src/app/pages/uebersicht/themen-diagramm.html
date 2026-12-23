@@ -1,0 +1,42 @@
+<ul class="legende">
+  @for (s of summen(); track s.name; let i = $index) {
+    <li>
+      <span class="punkt" [style.background]="themen[i].color"></span>
+      {{ s.name | t }}
+      <strong>{{ s.anzahl | zahl }}</strong>
+    </li>
+  }
+</ul>
+
+<div class="diagramm">
+  <div class="achse" aria-hidden="true">
+    @for (wert of achse(); track wert) {
+      <span [style.left.%]="(wert / max()) * 100">{{ wert | zahl }}</span>
+    }
+  </div>
+  @for (zeile of zeilen(); track zeile.name; let z = $index) {
+    <div class="zeile" role="group" [attr.aria-label]="zeile.name + ': ' + zeile.summe">
+      <span class="name">{{ zeile.name }}</span>
+      <div class="bahn">
+        <div class="balken" [style.width.%]="(zeile.summe / max()) * 100">
+          @for (teil of zeile.teile; track teil.thema.name; let t = $index) {
+            <span
+              class="teil"
+              role="img"
+              [style.flex-grow]="teil.anzahl"
+              [style.background]="teil.thema.color"
+              [attr.aria-label]="(teil.thema.name | t) + ' · ' + teil.anzahl"
+              [attr.data-teil]="z + '-' + t"
+              [tabindex]="fokus().zeile === z && fokus().teil === t ? 0 : -1"
+              (focus)="fokus.set({ zeile: z, teil: t })"
+              (keydown)="taste($event, z, t)"
+            >
+              <span class="tipp">{{ teil.thema.name | t }} · {{ teil.anzahl | zahl }}</span>
+            </span>
+          }
+        </div>
+        <strong>{{ zeile.summe | zahl }}</strong>
+      </div>
+    </div>
+  }
+</div>

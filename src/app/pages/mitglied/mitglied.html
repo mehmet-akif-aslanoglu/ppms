@@ -1,0 +1,306 @@
+@if (akte(); as a) {
+  <app-kopfleiste
+    [icon]="icon"
+    [oberseite]="{ text: 'Mitglieder', link: '/mitglieder' }"
+    [titel]="name(a.member)"
+  >
+    <button
+      type="button"
+      class="knopf nur-icon"
+      [cdkMenuTriggerFor]="weitere"
+      [attr.aria-label]="'Weitere Aktionen' | t"
+    >
+      <svg lucideEllipsis></svg>
+    </button>
+    <button type="button" class="knopf" (click)="zahlungErfassen(a)">
+      <svg lucidePlus></svg>
+      {{ 'Zahlung erfassen' | t }}
+    </button>
+    <button type="button" class="knopf primaer" (click)="beratungErfassen()">
+      <svg lucidePlus></svg>
+      {{ 'Beratung erfassen' | t }}
+    </button>
+  </app-kopfleiste>
+
+  <ng-template #weitere>
+    <div class="menue-liste" cdkMenu>
+      <button type="button" cdkMenuItem (cdkMenuItemTriggered)="statusWechseln(a)">
+        @if (a.member.status === 'Aktiv') {
+          <svg lucideUserX></svg>
+          {{ 'Passiv setzen' | t }}
+        } @else {
+          <svg lucideUserCheck></svg>
+          {{ 'Aktiv setzen' | t }}
+        }
+      </button>
+      <button type="button" cdkMenuItem (cdkMenuItemTriggered)="antragDrucken(a)">
+        <svg lucidePrinter></svg>
+        {{ 'Mitgliedsantrag drucken' | t }}
+      </button>
+      <button type="button" class="gefahr" cdkMenuItem (cdkMenuItemTriggered)="loeschen(a)">
+        <svg lucideTrash2></svg>
+        {{ 'Löschen' | t }}
+      </button>
+    </div>
+  </ng-template>
+
+  <div class="seite">
+    <header>
+      <app-avatar [name]="name(a.member)" />
+      <div>
+        <h1>{{ name(a.member) }}</h1>
+        <app-status-label [status]="a.member.status" />
+        <ul class="eckdaten">
+          <li>
+            {{ 'Mitgliedsnr.' | t }} <strong>{{ nummer(a.member) }}</strong>
+          </li>
+          <li>
+            {{ 'SVN' | t }} <strong>{{ a.member.svn || '–' }}</strong>
+          </li>
+          <li>
+            {{ 'Geboren' | t }} <strong>{{ a.member.geburt }}</strong>
+          </li>
+          <li>
+            <strong>{{ alter(a.member) | t }}</strong>
+          </li>
+          <li>
+            {{ 'Mitglied seit' | t }} <strong>{{ a.member.seit }}</strong>
+          </li>
+        </ul>
+      </div>
+    </header>
+
+    <section class="karte beitraege">
+      <div class="beitragszeile">
+        <h2>{{ 'Beiträge' | t }}</h2>
+        <ul class="marken">
+          @for (jahr of jahre(a.member); track jahr) {
+            <li [class]="marke(a.member, jahr)">
+              {{ jahr }}
+              <span class="nur-vorlesen">{{ marke(a.member, jahr) | t }}</span>
+            </li>
+          }
+        </ul>
+        <p>
+          @for (satz of beitragsSaetze(a); track $index) {
+            <span class="satz">{{ satz | t }}</span>
+          }
+        </p>
+      </div>
+      <ul class="zahlen">
+        @for (k of kennzahlen(a); track k.titel) {
+          <li>
+            <span class="klein">{{ k.titel | t }}</span>
+            <strong>{{ k.wert | t }}</strong>
+            <span class="klein">{{ k.info | t }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <div class="spalten">
+      <section class="eintraege">
+        <div class="tabs" role="tablist" (keydown)="tabTaste($event)">
+          @for (t of tabs(); track t.name) {
+            <button
+              type="button"
+              role="tab"
+              aria-controls="tab-inhalt"
+              [id]="'tab-' + t.name"
+              [attr.aria-selected]="tab() === t.name"
+              [tabindex]="tab() === t.name ? 0 : -1"
+              (click)="tab.set(t.name)"
+            >
+              {{ t.name | t }} <span>{{ t.anzahl | zahl }}</span>
+            </button>
+          }
+        </div>
+
+        <div
+          id="tab-inhalt"
+          class="karte tabellen-karte"
+          role="tabpanel"
+          [attr.aria-labelledby]="'tab-' + tab()"
+        >
+          @switch (tab()) {
+            @case ('Beratungen') {
+              @if (beratungen().length) {
+                <table class="tabelle als-karten">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'Datum' | t }}</th>
+                      <th scope="col">{{ 'Beratung' | t }}</th>
+                      <th scope="col">{{ 'Berater:in' | t }}</th>
+                      <th scope="col">{{ 'Status' | t }}</th>
+                      <th scope="col">
+                        <span class="nur-vorlesen">{{ 'Anhang' | t }}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (b of beratungen(); track b.id) {
+                      <tr>
+                        <td class="nowrap" [attr.data-titel]="'Datum' | t">{{ b.datum }}</td>
+                        <td class="kartentitel">
+                          <div class="beratung">
+                            <span class="punkt" [style.background]="themenfarbe(b.topic)"></span>
+                            <span>
+                              <strong>{{ b.topic | t }}</strong> · {{ b.art | t }}
+                            </span>
+                            <span class="klein">{{ b.note }}</span>
+                          </div>
+                        </td>
+                        <td class="nowrap" [attr.data-titel]="'Berater:in' | t">{{ b.berater }}</td>
+                        <td [attr.data-titel]="'Status' | t">
+                          <app-status-label [status]="b.status" />
+                        </td>
+                        <td
+                          class="anhang"
+                          [class.leer]="!b.attachment"
+                          [attr.data-titel]="'Anhang' | t"
+                        >
+                          @if (b.attachment) {
+                            <svg lucidePaperclip role="img" [attr.aria-label]="'Anhang' | t"></svg>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+                @if (a.detail.beratungen.length > beratungen().length) {
+                  <p class="mehr">
+                    <span class="klein">
+                      {{
+                        'anzahlBeratungen'
+                          | satz: { n: beratungen().length, gesamt: a.detail.beratungen.length }
+                      }}
+                    </span>
+                    <button type="button" class="knopf" (click)="alleZeigen.set(true)">
+                      {{ 'Alle anzeigen' | t }}
+                    </button>
+                  </p>
+                }
+              } @else {
+                <p class="nichts">{{ 'Keine Einträge' | t }}</p>
+              }
+            }
+            @case ('Zahlungen') {
+              <table class="tabelle als-karten">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'Jahr' | t }}</th>
+                    <th scope="col">{{ 'Datum' | t }}</th>
+                    <th scope="col">{{ 'Betrag' | t }}</th>
+                    <th scope="col">{{ 'Zahlungsart' | t }}</th>
+                    <th scope="col">{{ 'Status' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (z of zahlungsJahre(); track z.jahr) {
+                    <tr>
+                      <td class="kartentitel">
+                        <strong>{{ z.jahr }}</strong>
+                      </td>
+                      <td [attr.data-titel]="'Datum' | t">{{ z.zahlung?.datum ?? '–' }}</td>
+                      <td class="nowrap" [attr.data-titel]="'Betrag' | t">
+                        {{ z.zahlung ? (z.zahlung.betrag | betrag) : '–' }}
+                      </td>
+                      <td [attr.data-titel]="'Zahlungsart' | t">
+                        {{ z.zahlung ? (z.zahlung.art | t) : '–' }}
+                      </td>
+                      <td [attr.data-titel]="'Status' | t">
+                        <span class="mit-marke">
+                          <span
+                            class="marke-klein"
+                            [class]="z.zahlung ? 'bezahlt' : 'offen'"
+                          ></span>
+                          {{ (z.zahlung ? 'bezahlt' : 'offen') | t }}
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            @case ('Notizen') {
+              <ul class="liste">
+                @for (n of a.detail.notes; track $index) {
+                  <li>
+                    <span class="klein">{{ n.datum }} · {{ n.autor }}</span>
+                    <p>{{ n.text }}</p>
+                  </li>
+                } @empty {
+                  <li class="nichts">{{ 'Keine Einträge' | t }}</li>
+                }
+              </ul>
+            }
+            @case ('Dokumente') {
+              <ul class="liste">
+                @for (d of a.detail.docs; track $index) {
+                  <li class="dokument">
+                    <svg lucidePaperclip></svg>
+                    <span>{{ d.name }}</span>
+                    <span class="klein">{{ d.datum }}</span>
+                  </li>
+                } @empty {
+                  <li class="nichts">{{ 'Keine Einträge' | t }}</li>
+                }
+              </ul>
+            }
+            @case ('Sperrliste') {
+              <ul class="liste">
+                @for (s of a.detail.sperrliste; track $index) {
+                  <li>
+                    <span class="klein">{{ s.datum }} · {{ s.autor }}</span>
+                    <p>{{ s.text }}</p>
+                  </li>
+                } @empty {
+                  <li class="nichts">{{ 'Keine Einträge' | t }}</li>
+                }
+              </ul>
+            }
+            @case ('Umfrage') {
+              <ul class="liste">
+                <li>
+                  <span class="klein">{{ 'Wie haben Sie von uns erfahren?' | t }}</span>
+                  <p>{{ a.detail.survey || '–' | t }}</p>
+                </li>
+              </ul>
+            }
+          }
+        </div>
+      </section>
+
+      <section class="karte stammdaten">
+        <div class="kartenkopf">
+          <h2>{{ 'Stammdaten' | t }}</h2>
+          <button type="button" class="knopf still" (click)="stammdatenBearbeiten(a)">
+            <svg lucidePencil></svg>
+            {{ 'Bearbeiten' | t }}
+          </button>
+        </div>
+        <dl>
+          @for (f of stammdaten(a.detail); track f.label) {
+            <div>
+              <dt class="klein">{{ f.label | t }}</dt>
+              <dd>{{ f.wert }}</dd>
+            </div>
+          }
+        </dl>
+        <p class="klein">
+          {{ 'angelegtAmVon' | satz: { datum: a.member.seit, name: a.detail.angelegtVon } }}
+        </p>
+      </section>
+    </div>
+  </div>
+} @else if (akte() === null) {
+  <app-kopfleiste titel="Mitglieder" [icon]="icon" />
+  <div class="seite">
+    <section class="karte nichts">
+      <p>
+        {{ 'Niemanden gefunden. Versuch es mit dem Nachnamen oder der Mitgliedsnummer.' | t }}
+      </p>
+      <a class="knopf primaer" routerLink="/mitglieder">{{ 'Alle Mitglieder' | t }}</a>
+    </section>
+  </div>
+}

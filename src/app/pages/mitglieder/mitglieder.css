@@ -1,0 +1,125 @@
+.anzahl {
+  color: var(--text-3);
+}
+
+/* ---------- Filter: ab 1200px alle vier in einer Reihe ---------- */
+.filter {
+  display: grid;
+  align-items: end;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filter .knopf {
+    justify-self: start;
+  }
+}
+
+@media (min-width: 1200px) {
+  .filter {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  }
+}
+
+.ueberschrift {
+  margin-bottom: -8px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* ---------- Tabelle ---------- */
+.tabellen-karte {
+  container-type: inline-size;
+}
+
+.tabelle td {
+  font-size: 16px;
+}
+
+/* Namen bekommen Platz vom Wohnort, damit die Zeilen gleich hoch bleiben */
+.tabelle th:nth-child(2) {
+  width: 184px;
+}
+
+.eintritt {
+  color: var(--text-3);
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.name a {
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--text);
+}
+
+/* Der Link liegt über der ganzen Zeile: Sie ist überall klickbar, bleibt aber ein echter Link. */
+tbody tr {
+  position: relative;
+}
+
+.name a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.name a:focus-visible {
+  outline: none;
+}
+
+.name a:focus-visible::after {
+  outline: 3px solid var(--accent-bright);
+  outline-offset: -3px;
+  border-radius: 8px;
+}
+
+tbody tr:hover {
+  background: var(--page);
+}
+
+/* Wird es enger, verschwindet zuerst der Wohnort, dann das Geburtsdatum, nie Beiträge oder Status. */
+@media (min-width: 768px) {
+  @container (max-width: 859px) {
+    .ort {
+      display: none;
+    }
+  }
+
+  @container (max-width: 739px) {
+    .geburt {
+      display: none;
+    }
+  }
+}
+
+.fuss {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.leer {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+/* In der Karten-Ansicht steht der Name oben, danach Nummer und Rest */
+@media (max-width: 767px) {
+  .kartentitel {
+    order: -1;
+  }
+}

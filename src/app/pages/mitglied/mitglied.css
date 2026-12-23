@@ -1,0 +1,298 @@
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+header app-avatar {
+  --avatar-groesse: 68px;
+  --avatar-schrift: 24px;
+}
+
+header h1 {
+  display: inline;
+  margin-right: 16px;
+  vertical-align: middle;
+}
+
+.eckdaten {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
+.eckdaten strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* ---------- Karte Beiträge ---------- */
+.beitraege {
+  display: grid;
+  gap: 16px;
+}
+
+.beitragszeile {
+  display: grid;
+  gap: 8px;
+}
+
+.beitragszeile p {
+  color: var(--text-2);
+}
+
+/* Jeder Satz bleibt beisammen, der Punkt steht nur dazwischen */
+.satz {
+  display: inline-block;
+}
+
+.satz:not(:last-child)::after {
+  content: ' · ';
+  white-space: pre;
+}
+
+.marken {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.marken li {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 44px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--raised);
+  font-weight: 600;
+}
+
+.marken .bezahlt {
+  background: var(--accent-bright);
+}
+
+.marken .offen {
+  border: 2px dashed var(--text-3);
+  background: transparent;
+  color: var(--text-2);
+}
+
+.zahlen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.zahlen li {
+  display: grid;
+}
+
+.zahlen strong {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 800;
+}
+
+@media (min-width: 768px) {
+  .zahlen {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Alle fünf in einer Reihe, durch Linien getrennt */
+@media (min-width: 1200px) {
+  .zahlen {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .zahlen li + li {
+    padding-left: 16px;
+    border-left: 1px solid var(--line);
+  }
+}
+
+/* ---------- Tabs links, Stammdaten rechts ---------- */
+.spalten {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+@media (min-width: 1440px) {
+  .spalten {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+
+.eintraege {
+  min-width: 0;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  min-height: 48px;
+  margin-bottom: -1px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  background: transparent;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.tabs button:hover {
+  background: var(--raised);
+  border-radius: var(--radius-innen) var(--radius-innen) 0 0;
+}
+
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent-bright);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tabs span {
+  margin-left: 2px;
+  font-size: 15px;
+  color: var(--text-3);
+}
+
+@media (min-width: 1200px) {
+  .tabs button {
+    padding: 0 12px;
+  }
+}
+
+.beratung {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.beratung .klein {
+  grid-column: 2;
+}
+
+.beratung .punkt {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.anhang {
+  color: var(--text-3);
+}
+
+.anhang svg {
+  display: block;
+}
+
+.mit-marke {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mehr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.liste li {
+  padding: 16px 20px;
+}
+
+.liste li + li {
+  border-top: 1px solid var(--line);
+}
+
+.dokument {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.nichts {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 32px 20px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+/* ---------- Stammdaten ---------- */
+.kartenkopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -8px -12px 8px 0;
+}
+
+.stammdaten .knopf {
+  padding: 0 12px;
+  color: var(--accent);
+}
+
+dl {
+  display: grid;
+  gap: 12px 24px;
+}
+
+dd {
+  overflow-wrap: anywhere;
+}
+
+.stammdaten > p {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* Unter den Tabs ist Platz für mehrere Spalten */
+@media (min-width: 768px) and (max-width: 1439px) {
+  dl {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  header {
+    align-items: flex-start;
+  }
+
+  header app-avatar {
+    --avatar-groesse: 52px;
+    --avatar-schrift: 20px;
+  }
+
+  .kartentitel {
+    order: -1;
+  }
+
+  .anhang.leer {
+    display: none !important;
+  }
+}

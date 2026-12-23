@@ -1,0 +1,193 @@
+/* ---------- Schrittanzeige ---------- */
+.schritte {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schritte li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.schritte span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--field-line);
+  border-radius: 50%;
+  background: var(--card);
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 600;
+}
+
+.schritte .jetzt {
+  color: var(--text);
+}
+
+.schritte .jetzt span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ---------- Formular links, Vorschau rechts ---------- */
+.spalten {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+@media (min-width: 1360px) {
+  .spalten {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+  }
+
+  .vorschau {
+    position: sticky;
+    top: 92px;
+  }
+}
+
+form section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+form section + section,
+form footer {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+form h2 + .klein {
+  margin-top: -12px;
+}
+
+.raster {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .raster {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .raster > * {
+    grid-column: span 3;
+  }
+
+  .raster > .drittel {
+    grid-column: span 2;
+  }
+
+  .raster > .zwei-drittel {
+    grid-column: span 4;
+  }
+
+  .raster > .ganz {
+    grid-column: 1 / -1;
+  }
+}
+
+.kontakt {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 48px;
+  gap: 8px;
+}
+
+.kontakt-neu {
+  justify-self: start;
+}
+
+/* Am Handy steht der Wert unter der Art, nebeneinander wäre beides abgeschnitten */
+@media (max-width: 767px) {
+  .kontakt {
+    grid-template-columns: minmax(0, 1fr) 48px;
+    margin-bottom: 8px;
+  }
+
+  .kontakt select {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Unterschrift und Upload ---------- */
+.haken {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.haken input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.ablage {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px;
+  border: 2px dashed var(--field-line);
+  border-radius: var(--radius-feld);
+  background: var(--page);
+}
+
+.ablage p {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ablage .klein {
+  display: block;
+}
+
+form footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.zurueck {
+  margin-right: auto;
+}
+
+/* ---------- Vorschau ---------- */
+.vorschau {
+  width: 100%;
+  max-width: 560px;
+}
+
+.vorschau-kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+app-antragsblatt {
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(23, 52, 58, 0.08);
+}

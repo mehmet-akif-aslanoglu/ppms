@@ -1,0 +1,140 @@
+.legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-bottom: 16px;
+  font-size: 15px;
+}
+
+.legende li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.punkt {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+/* Rechts bleibt Platz für die halbe Zahl „700“, unten für die Achse */
+.diagramm {
+  --namen: 140px;
+  position: relative;
+  padding: 4px 16px 32px 0;
+}
+
+.achse {
+  position: absolute;
+  inset: 0 16px 0 var(--namen);
+}
+
+.achse span {
+  position: absolute;
+  bottom: 0;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--text-3);
+  transform: translateX(-50%);
+}
+
+.achse span::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: 1000px;
+  border-left: 1px solid var(--line);
+}
+
+.achse {
+  clip-path: inset(0 -20px);
+}
+
+.zeile {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--namen) minmax(0, 1fr);
+  align-items: center;
+  min-height: 48px;
+}
+
+.name {
+  white-space: nowrap;
+}
+
+.bahn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.balken {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  height: 24px;
+}
+
+.teil {
+  position: relative;
+  flex-basis: 0;
+  min-width: 0;
+  border-radius: 4px;
+}
+
+.teil:focus-visible {
+  z-index: 2;
+  outline-color: var(--text);
+}
+
+.tipp {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 3;
+  display: none;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--text);
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #fff;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.teil:hover .tipp,
+.teil:focus-visible .tipp {
+  display: block;
+}
+
+/* Beim ersten Teil links bündig, damit der Hinweis am Handy nicht aus dem Bild ragt */
+.teil:first-child .tipp {
+  left: 0;
+  transform: none;
+}
+
+@media (max-width: 767px) {
+  .diagramm {
+    --namen: 0px;
+  }
+
+  .achse {
+    left: 12px;
+  }
+
+  .zeile {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px 0 8px 12px;
+  }
+
+  .name {
+    margin-left: -12px;
+    background: var(--card);
+  }
+}

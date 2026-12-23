@@ -1,0 +1,144 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100%;
+  padding: 12px;
+}
+
+.logo {
+  display: block;
+  padding: 20px 16px;
+  border-radius: var(--radius-karte);
+  background: var(--card);
+}
+
+.logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Immer einzeilig: Der Text darf kürzer werden, das Tastenkürzel nie umbrechen */
+.suche {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-feld);
+  background: var(--card);
+  font-size: 16px;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.suche:hover {
+  border-color: var(--accent);
+}
+
+.suche span {
+  flex: 1;
+  min-width: 0;
+}
+
+kbd {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--raised);
+  font: inherit;
+  font-size: 15px;
+  line-height: 28px;
+  color: var(--text-2);
+}
+
+nav {
+  display: grid;
+  gap: 4px;
+}
+
+nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: var(--radius-feld);
+  text-decoration: none;
+  color: var(--text);
+}
+
+nav a:hover {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+nav a.aktiv {
+  background: var(--accent);
+  font-weight: 600;
+  color: #fff;
+}
+
+.anzahl {
+  margin-left: auto;
+  font-size: 15px;
+}
+
+.unten {
+  display: grid;
+  gap: 16px;
+  margin-top: auto;
+}
+
+.sprache {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 12px;
+}
+
+.sprache app-sprachumschalter {
+  --raised: #fff;
+  --card: var(--accent-soft);
+  width: 124px;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.person p {
+  flex: 1;
+  min-width: 0;
+  line-height: 22px;
+}
+
+.person strong,
+.person .klein {
+  display: block;
+}
+
+/* Am Handy kommt das Menü von unten. Seiten und Suche stehen schon in den Leisten. */
+@media (max-width: 767px) {
+  :host {
+    padding: 16px;
+  }
+
+  .logo {
+    width: 256px;
+    margin-inline: auto;
+  }
+
+  .suche,
+  nav {
+    display: none;
+  }
+}

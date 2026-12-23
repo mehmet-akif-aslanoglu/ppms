@@ -1,0 +1,64 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2 * min(10vh, 96px));
+  border-radius: var(--radius-karte);
+  background: var(--card);
+  box-shadow: var(--schatten-hoch);
+  overflow: hidden;
+}
+
+.suchfeld {
+  position: relative;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.suchfeld svg {
+  position: absolute;
+  top: 26px;
+  left: 28px;
+  color: var(--text-3);
+}
+
+.suchfeld .eingabe {
+  padding-left: 44px;
+}
+
+ul {
+  padding: 8px;
+  overflow-y: auto;
+}
+
+li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-radius: var(--radius-feld);
+  cursor: pointer;
+}
+
+/* Name links, rechts untereinander Mitgliedsnummer und SVN */
+app-avatar,
+strong {
+  grid-row: 1 / 3;
+}
+
+li .klein {
+  grid-column: 3;
+  text-align: right;
+  line-height: 20px;
+}
+
+li.gewaehlt {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent-bright);
+}
+
+p {
+  padding: 8px 24px 24px;
+  color: var(--text-2);
+}

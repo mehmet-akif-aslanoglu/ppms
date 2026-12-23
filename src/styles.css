@@ -1,0 +1,605 @@
+/* Nunito kommt lokal aus dem npm-Paket, nicht von Google (DSGVO). */
+@import '@fontsource/nunito/400.css';
+@import '@fontsource/nunito/600.css';
+@import '@fontsource/nunito/700.css';
+@import '@fontsource/nunito/800.css';
+
+/* ---------- Farben und Maße ---------- */
+:root {
+  color-scheme: light;
+
+  --accent: #067a8a;
+  --accent-hover: #056472;
+  --accent-bright: #35c2d1;
+  --accent-soft: #d9f3f6;
+  --page: #eff9fa;
+  --card: #ffffff;
+  --raised: #e3f4f6;
+  --text: #17343a;
+  --text-2: #3c5a60;
+  --text-3: #50696f;
+  --line: rgba(6, 122, 138, 0.16);
+  --field-line: rgba(6, 122, 138, 0.45);
+  --positive: #17703f;
+  --negative: #b53a33;
+  --pending: #855000;
+
+  /* Kennzahl-Karten */
+  --kpi-mitglieder: #d9f3f6;
+  --kpi-beitraege: #fdf1d3;
+  --kpi-neue: #fde5de;
+  --kpi-beratungen: #e1edfa;
+
+  /* Themen der Beratungen */
+  --topic-tax: #f2b544;
+  --topic-pension: #7db86a;
+  --topic-social: #2fb5b0;
+  --topic-labor: #ef7b5c;
+  --topic-rent: #5b93d6;
+  --topic-consumer: #d77fa6;
+  --topic-other: #9aafb3;
+
+  --radius-karte: 20px;
+  --radius-feld: 14px;
+  /* Innen liegende Flächen: Feldradius minus 4px Abstand */
+  --radius-innen: 10px;
+  /* Höhe der Leiste unten, die es nur am Handy gibt */
+  --tab-leiste: 0px;
+  --kurve: cubic-bezier(0.22, 1, 0.36, 1);
+  --schatten: 0 1px 3px rgba(23, 52, 58, 0.06);
+  --schatten-hoch: 0 8px 24px rgba(23, 52, 58, 0.16);
+}
+
+/* ---------- Grundlagen ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Die obere Leiste bleibt beim Scrollen stehen. Ohne diesen Abstand läge der Fokus manchmal darunter. */
+@media (min-width: 768px) {
+  html {
+    scroll-padding: 140px 0 24px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --tab-leiste: 68px;
+    scroll-padding-bottom: calc(var(--tab-leiste) + 24px);
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font:
+    400 17px/26px Nunito,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1 {
+  font-size: 34px;
+  line-height: 40px;
+  font-weight: 800;
+}
+
+h2 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+}
+
+strong {
+  font-weight: 600;
+}
+
+a {
+  color: var(--accent);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+svg {
+  flex: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+.klein {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text-3);
+}
+
+.nur-vorlesen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Seite und Karten ---------- */
+.seite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  max-width: 1720px;
+  padding: 24px;
+}
+
+.karte {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-karte);
+  background: var(--card);
+  box-shadow: var(--schatten);
+}
+
+/* ---------- Knöpfe ---------- */
+.knopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-feld);
+  background: var(--card);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+a.knopf {
+  color: var(--text);
+}
+
+.knopf:hover {
+  background: var(--raised);
+}
+
+.knopf.primaer {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.knopf.primaer:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+.knopf.gefahr {
+  border-color: var(--negative);
+  background: var(--negative);
+  color: #fff;
+}
+
+.knopf.gefahr:hover {
+  background: #97302a;
+}
+
+.knopf.still {
+  border-color: transparent;
+  background: transparent;
+}
+
+.knopf.still:hover {
+  background: var(--raised);
+}
+
+.knopf.nur-icon {
+  width: 48px;
+  padding: 0;
+}
+
+/* ---------- Felder ---------- */
+.feld {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.feld > label,
+.feld > legend {
+  padding: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* legend nimmt am Grid nicht teil, daher der Abstand von Hand */
+.feld > legend {
+  margin-bottom: 8px;
+}
+
+.eingabe {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-feld);
+  background: var(--card);
+}
+
+.eingabe::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+
+.eingabe[aria-invalid='true'] {
+  border-color: var(--negative);
+}
+
+select.eingabe {
+  padding-right: 44px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%233C5A60' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 16px center;
+  background-repeat: no-repeat;
+}
+
+textarea.eingabe {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.feld-fehler {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--negative);
+}
+
+/* Raster für Formularfelder: zwei Spalten, am Handy eine */
+.feld-raster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.feld-raster > .breit {
+  grid-column: 1 / -1;
+}
+
+/* Segment-Schalter aus echten Radio-Knöpfen, dadurch per Pfeiltasten bedienbar */
+.segment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 48px;
+  padding: 4px;
+  border-radius: var(--radius-feld);
+  background: var(--raised);
+}
+
+.segment label {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.segment input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segment span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-innen);
+  color: var(--text-2);
+}
+
+.segment input:hover + span {
+  color: var(--text);
+}
+
+.segment input:checked + span {
+  background: var(--card);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.segment input:focus-visible + span {
+  outline: 3px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+/* ---------- Tabellen ---------- */
+.tabellen-karte {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tabelle {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.tabelle th {
+  padding: 12px 10px;
+  background: var(--accent-soft);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.tabelle td {
+  height: 56px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.tabelle th:first-child,
+.tabelle td:first-child {
+  padding-left: 20px;
+}
+
+.tabelle th:last-child,
+.tabelle td:last-child {
+  padding-right: 20px;
+}
+
+.tabelle .rechts {
+  text-align: right;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* ---------- Status-Label ---------- */
+.status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- Kleine Beitragsmarken: bezahlt gefüllt, offen gestrichelt, vor dem Eintritt blass ---------- */
+.marke-klein {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--raised);
+}
+
+.marke-klein.bezahlt {
+  background: var(--accent-bright);
+}
+
+.marke-klein.offen {
+  border: 2px dashed var(--text-3);
+  background: transparent;
+}
+
+/* ---------- Dialoge und Menüs (liegen im CDK-Overlay außerhalb der Komponenten) ---------- */
+.dialog-hintergrund {
+  background: rgba(23, 52, 58, 0.45);
+}
+
+.dialog-fenster {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.dialog-fenster.oben {
+  align-self: flex-start;
+  margin-top: min(10vh, 96px) !important;
+}
+
+.menue-liste {
+  display: grid;
+  min-width: 240px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-feld);
+  background: var(--card);
+  box-shadow: var(--schatten-hoch);
+}
+
+.menue-liste button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-innen);
+  background: transparent;
+  font-weight: 600;
+  text-align: left;
+}
+
+.menue-liste button:hover,
+.menue-liste button:focus-visible {
+  background: var(--raised);
+}
+
+.menue-liste button:focus-visible {
+  outline-offset: -3px;
+}
+
+.menue-liste .gefahr {
+  color: var(--negative);
+}
+
+/* ---------- Handy: alles einspaltig, Tabellenzeilen werden zu Karten ---------- */
+@media (max-width: 767px) {
+  .seite {
+    padding: 16px;
+  }
+
+  .karte:not(.tabellen-karte) {
+    padding: 16px;
+  }
+
+  .feld-raster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Knöpfe in der oberen Leiste füllen die Breite */
+  app-kopfleiste .knopf:not(.nur-icon) {
+    flex: 1 1 auto;
+  }
+
+  .tabelle.als-karten,
+  .tabelle.als-karten tbody {
+    display: block;
+  }
+
+  .tabelle.als-karten thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .tabelle.als-karten tr {
+    display: grid;
+    gap: 8px;
+    padding: 16px;
+  }
+
+  .tabelle.als-karten tr + tr {
+    border-top: 1px solid var(--line);
+  }
+
+  .tabelle.als-karten td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: auto;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .tabelle.als-karten td[data-titel]::before {
+    content: attr(data-titel);
+    font-size: 15px;
+    color: var(--text-3);
+  }
+
+  .tabelle.als-karten td.kartentitel {
+    justify-content: flex-start;
+    text-align: left;
+  }
+}
+
+/* ---------- Bewegung nur, wenn gewünscht ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .knopf,
+  .eingabe,
+  .segment span,
+  app-seitenmenue nav a,
+  .tabs button,
+  .menue-liste button,
+  .tabelle tbody tr {
+    transition:
+      background-color 0.15s var(--kurve),
+      border-color 0.15s var(--kurve);
+  }
+
+  .menue-liste,
+  .dialog-fenster {
+    animation: erscheinen 0.18s var(--kurve);
+  }
+
+  @keyframes erscheinen {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+/* ---------- Drucken: nur das Antragsblatt, genau eine A4-Seite ---------- */
+@page antrag {
+  size: A4 portrait;
+  margin: 0;
+}
+
+.druckbereich {
+  display: none;
+}
+
+@media print {
+  .druckt-antrag > :not(.druckbereich),
+  body:has(.druckt-antrag) .cdk-overlay-container {
+    display: none !important;
+  }
+
+  .druckt-antrag > .druckbereich {
+    display: block;
+    page: antrag;
+    width: 210mm;
+    height: 296mm;
+    overflow: hidden;
+  }
+}

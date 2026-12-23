@@ -1,0 +1,105 @@
+<app-kopfleiste class="aktionen-ab-tablet" titel="Übersicht" [icon]="icon">
+  <a class="knopf primaer" routerLink="/mitglieder/neu">
+    <svg lucideUserPlus></svg>
+    {{ 'Neues Mitglied' | t }}
+  </a>
+</app-kopfleiste>
+
+<div class="seite">
+  <header>
+    <h1>{{ 'begruessung' | satz: { name: vorname() } }}</h1>
+    <p>{{ stand() | t }}</p>
+  </header>
+
+  @if (statistik(); as s) {
+    <ul class="kennzahlen">
+      @for (k of kennzahlen(); track $index) {
+        <li class="karte" [style.background]="k.farbe">
+          <span class="icon"><svg [lucideIcon]="k.icon"></svg></span>
+          <span class="titel">{{ k.titel | t }}</span>
+          <strong>{{ k.wert }}</strong>
+          <span class="zusatz" [class.schlecht]="!k.gut">{{ k.zusatz | t }}</span>
+        </li>
+      }
+    </ul>
+
+    <div class="diagramme">
+      <section class="karte">
+        <div class="kartenkopf">
+          <h2>{{ 'Wer berät was' | t }}</h2>
+          <p class="klein">{{ 'beratungenNachThema' | satz: { jahr } }}</p>
+          <p class="gesamt">{{ s.beratungen | zahl }} {{ 'gesamt' | t }}</p>
+        </div>
+        <app-themen-diagramm [berater]="s.berater" [summen]="s.topicSummen" />
+      </section>
+
+      <section class="karte spalte">
+        <div class="kartenkopf">
+          <h2>{{ 'Beratungen nach Art' | t }}</h2>
+          <p class="klein">{{ jahr }}</p>
+        </div>
+        <ul class="arten">
+          @for (a of arten(); track a.name) {
+            <li>
+              <span>{{ a.name | t }}</span>
+              <strong>{{ a.anzahl | zahl }}</strong>
+              <div class="spur"><div [style.width.%]="a.breite"></div></div>
+            </li>
+          }
+        </ul>
+        <p class="fuss summe">
+          <span>{{ 'Gesamt' | t }}</span>
+          <strong>{{ s.beratungen | zahl }}</strong>
+        </p>
+      </section>
+
+      <section class="karte spalte">
+        <div class="kartenkopf">
+          <h2>{{ 'Wie haben Sie von uns erfahren?' | t }}</h2>
+          <p class="klein">{{ 'Angabe bei der Anmeldung' | t }}</p>
+        </div>
+        <div class="geteilt" aria-hidden="true">
+          @for (q of quellen(); track q.name) {
+            <span [style.flex-grow]="q.anzahl" [style.background]="q.farbe"></span>
+          }
+        </div>
+        <ul class="quellen">
+          @for (q of quellen(); track q.name) {
+            <li>
+              <span class="punkt" [style.background]="q.farbe"></span>
+              <span>{{ q.name | t }}</span>
+              <strong>{{ q.prozent }}</strong>
+              <span class="anzahl">{{ q.anzahl | zahl }}</span>
+            </li>
+          }
+        </ul>
+        <p class="fuss klein">{{ 'bezogenAuf' | satz: { n: (s.mitglieder | zahl) } }}</p>
+      </section>
+
+      <section class="karte">
+        <div class="kartenkopf">
+          <h2>{{ 'Zeiträume' | t }}</h2>
+          <p class="klein">{{ 'Beiträge und Anmeldungen' | t }}</p>
+        </div>
+        <table class="tabelle zeitraeume">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'Zeitraum' | t }}</th>
+              <th scope="col" class="rechts">{{ 'Beiträge' | t }}</th>
+              <th scope="col" class="rechts">{{ 'Anmeldungen' | t }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (z of s.zeitraeume; track z.name) {
+              <tr>
+                <td class="nowrap">{{ z.name | t }}</td>
+                <td class="nowrap rechts">{{ euro(z.beitraege) }}</td>
+                <td class="rechts">{{ z.anmeldungen | zahl }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    </div>
+  }
+</div>

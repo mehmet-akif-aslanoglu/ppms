@@ -1,0 +1,50 @@
+<a class="logo" routerLink="/">
+  <img src="logo-perspektive.png" width="1024" height="191" alt="Perspektive" />
+</a>
+
+<button type="button" class="suche" aria-keyshortcuts="Control+K Meta+K" (click)="suchen.emit()">
+  <svg lucideSearch></svg>
+  <span>{{ 'Mitglied suchen' | t }}</span>
+  <kbd>{{ istMac ? '⌘' : ('Strg' | t) }}&nbsp;K</kbd>
+</button>
+
+<nav [attr.aria-label]="'Menü' | t">
+  @for (punkt of menue; track punkt.link) {
+    <a
+      [routerLink]="punkt.link"
+      [class.aktiv]="aktiv() === punkt.link"
+      [attr.aria-current]="aktiv() === punkt.link ? 'page' : null"
+    >
+      <svg [lucideIcon]="punkt.icon"></svg>
+      <span>{{ punkt.text | t }}</span>
+      @if (punkt.link === '/mitglieder' && anzahl(); as n) {
+        <span class="anzahl">{{ n | zahl }}</span>
+      }
+    </a>
+  }
+</nav>
+
+<div class="unten">
+  <div class="sprache">
+    <span class="klein">{{ 'Sprache' | t }}</span>
+    <app-sprachumschalter />
+  </div>
+  @if (sitzung(); as s) {
+    <div class="person">
+      <app-avatar [name]="s.name" />
+      <p>
+        <strong>{{ s.name }}</strong>
+        <span class="klein">{{ s.rolle | t }}</span>
+      </p>
+      <button
+        type="button"
+        class="knopf still nur-icon"
+        [attr.aria-label]="'Abmelden' | t"
+        [title]="'Abmelden' | t"
+        (click)="abmelden()"
+      >
+        <svg lucideLogOut></svg>
+      </button>
+    </div>
+  }
+</div>

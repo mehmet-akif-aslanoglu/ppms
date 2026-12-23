@@ -1,0 +1,52 @@
+import { Component, inject, output } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { LucideDynamicIcon, LucideLogOut, LucideSearch } from '@lucide/angular';
+import { filter, startWith, switchMap } from 'rxjs';
+import { AuthService, MemberService } from '../core/services';
+import { TPipe, ZahlPipe } from '../i18n/pipes';
+import { Avatar } from '../shared/avatar';
+import { Sprachumschalter } from '../shared/sprachumschalter';
+import { aktiverMenuepunkt, MENUE } from './menuepunkte';
+
+@Component({
+  selector: 'app-seitenmenue',
+  imports: [
+    RouterLink,
+    TPipe,
+    ZahlPipe,
+    Avatar,
+    Sprachumschalter,
+    LucideDynamicIcon,
+    LucideSearch,
+    LucideLogOut,
+  ],
+  templateUrl: './seitenmenue.html',
+  styleUrl: './seitenmenue.css',
+})
+export class Seitenmenue {
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  private readonly members = inject(MemberService);
+
+  /** Jemand hat auf „Mitglied suchen“ geklickt. */
+  readonly suchen = output();
+
+  protected readonly menue = MENUE;
+  protected readonly aktiv = aktiverMenuepunkt();
+  protected readonly sitzung = this.auth.sitzung;
+  protected readonly istMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+  /** Nach jedem Seitenwechsel neu geholt, damit neue und gelöschte Mitglieder mitzählen. */
+  protected readonly anzahl = toSignal(
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      startWith(null),
+      switchMap(() => this.members.count()),
+    ),
+  );
+
+  protected abmelden(): void {
+    this.auth.logout().subscribe(() => this.router.navigateByUrl('/login'));
+  }
+}
