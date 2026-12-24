@@ -24,6 +24,10 @@
 
   <ng-template #weitere>
     <div class="menue-liste" cdkMenu>
+      <button type="button" cdkMenuItem (cdkMenuItemTriggered)="terminAnlegen(a)">
+        <svg lucideCalendarPlus></svg>
+        {{ 'Termin anlegen' | t }}
+      </button>
       <button type="button" cdkMenuItem (cdkMenuItemTriggered)="statusWechseln(a)">
         @if (a.member.status === 'Aktiv') {
           <svg lucideUserX></svg>
@@ -183,6 +187,67 @@
               } @else {
                 <p class="nichts">{{ 'Keine Einträge' | t }}</p>
               }
+            }
+            @case ('Termine') {
+              @if (termine().length) {
+                <table class="tabelle als-karten">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'Datum' | t }}</th>
+                      <th scope="col">{{ 'Leistung' | t }}</th>
+                      <th scope="col">{{ 'Berater:in' | t }}</th>
+                      <th scope="col">{{ 'Status' | t }}</th>
+                      <th scope="col">
+                        <span class="nur-vorlesen">{{ 'Bearbeiten' | t }}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (t of termine(); track t.id) {
+                      <tr>
+                        <td class="nowrap" [attr.data-titel]="'Datum' | t">
+                          <span>
+                            {{ t.datum }}
+                            <span class="klein uhrzeit">{{ t.von }}–{{ terminEnde(t) }}</span>
+                          </span>
+                        </td>
+                        <td class="kartentitel">
+                          <div>
+                            <strong>{{ leistung(t) | t }}</strong>
+                            <span class="klein uhrzeit">{{ t.notiz }}</span>
+                          </div>
+                        </td>
+                        <td class="nowrap" [attr.data-titel]="'Berater:in' | t">
+                          {{ t.berater ?? 'Allgemein' | t }}
+                        </td>
+                        <td [attr.data-titel]="'Status' | t">
+                          <app-status-label [status]="terminStatus(t)" />
+                        </td>
+                        <td class="rechts">
+                          @if (t.status === 'Geplant') {
+                            <button
+                              type="button"
+                              class="knopf still nur-icon"
+                              [attr.aria-label]="'Termin bearbeiten' | t"
+                              [title]="'Termin bearbeiten' | t"
+                              (click)="terminBearbeiten(t)"
+                            >
+                              <svg lucidePencil></svg>
+                            </button>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+              <p class="mehr" [class.allein]="!termine().length">
+                <span class="klein">{{ termine().length ? '' : ('Keine Termine' | t) }}</span>
+                <button type="button" class="knopf" (click)="terminAnlegen(a)">
+                  <svg lucideCalendarPlus></svg>
+                  {{ 'Termin anlegen' | t }}
+                </button>
+              </p>
             }
             @case ('Zahlungen') {
               <table class="tabelle als-karten">

@@ -1,0 +1,54 @@
+/* Die Leiste mit „Änderungen speichern“ unten im Dienstplan */
+.speicherleiste.offen {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 1672px;
+  margin: 0 24px 24px;
+  padding: 12px 12px 12px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-karte);
+  background: var(--card);
+  box-shadow: var(--schatten-hoch);
+}
+
+.speicherleiste p {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.speicherleiste .fehler {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 8px;
+  color: var(--negative);
+}
+
+.fehler svg {
+  margin-top: 3px;
+}
+
+@media (max-width: 767px) {
+  /* Direkt über der Tab-Leiste, der Speichern-Knopf in eigener Zeile */
+  .speicherleiste.offen {
+    bottom: var(--tab-leiste);
+    margin: 0;
+    padding: 8px 16px 12px;
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+
+  .speicherleiste .still {
+    margin-right: -12px;
+    padding: 0 12px;
+  }
+
+  .speicherleiste .primaer {
+    width: 100%;
+  }
+}

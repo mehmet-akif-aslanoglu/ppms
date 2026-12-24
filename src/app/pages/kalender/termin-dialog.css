@@ -1,0 +1,60 @@
+.beschriftung {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.gewaehlt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: 48px;
+  padding-left: 16px;
+  border-radius: var(--radius-feld);
+  background: var(--accent-soft);
+}
+
+.gewaehlt strong {
+  flex: 1;
+}
+
+.gewaehlt .knopf {
+  padding: 0 12px;
+}
+
+.person {
+  display: grid;
+  gap: 8px;
+}
+
+.person ul {
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-feld);
+}
+
+.person li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-innen);
+  background: transparent;
+  text-align: left;
+}
+
+.person li button:hover {
+  background: var(--raised);
+}
+
+.absagen {
+  justify-self: start;
+  margin-left: -12px;
+  padding: 0 12px;
+  color: var(--negative);
+}

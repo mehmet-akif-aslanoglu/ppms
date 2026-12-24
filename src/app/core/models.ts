@@ -19,6 +19,7 @@ export type Art =
   | 'Weiterverfolgung'
   | 'Sonstige Beratung'
   | 'Gegenäußerung';
+export type TerminStatus = 'Geplant' | 'Abgesagt';
 export type PayMethod = 'Bar' | 'Bankomatkarte' | 'Überweisung';
 export type Geschlecht = 'weiblich' | 'männlich' | 'divers';
 export type KontaktArt = 'Mobil' | 'Festnetz' | 'Arbeit' | 'E-Mail' | 'Sprache' | 'Arbeitgeber';
@@ -176,6 +177,70 @@ export interface NeuesMitglied extends Aufnahmedaten {
   zahlung: Payment;
   antragDatei: File | null;
 }
+
+/** Überschriften in der Übersicht der Leistungen, in dieser Reihenfolge. */
+export const LEISTUNGSGRUPPEN = ['Jahresausgleich/ANV', 'Andere Leistungen'] as const;
+export type Leistungsgruppe = (typeof LEISTUNGSGRUPPEN)[number];
+
+/** Was der Verein anbietet. Alle Berater:innen können jede Leistung übernehmen. Termine verweisen darauf, deshalb wird nichts gelöscht, nur inaktiv gesetzt. */
+export interface Leistung {
+  id: string;
+  name: string;
+  gruppe: Leistungsgruppe;
+  /** Bestimmt die Farbe im Kalender. */
+  topic: Topic;
+  /** Übliche Länge in Minuten, beim Termin änderbar. */
+  dauer: number;
+  /** Soll später auf der Website für Kund:innen buchbar sein. Im Kalender hat es noch keine Wirkung. */
+  online: boolean;
+  aktiv: boolean;
+}
+
+export const SPERRGRUENDE = ['Feiertag', 'Betriebsurlaub', 'Keine Termine'] as const;
+
+/** In dieser Zeit sind keine Termine möglich. */
+export interface Sperre {
+  id: string;
+  /** Erster und letzter Tag, bei einem einzelnen Tag gleich. */
+  von: string;
+  bis: string;
+  /** Uhrzeiten HH:MM, an jedem Tag gleich. null heißt ganztägig. */
+  zeit: { von: string; bis: string } | null;
+  grund: (typeof SPERRGRUENDE)[number];
+  /** Zum Beispiel der Name des Feiertags, darf leer sein. */
+  notiz: string;
+}
+export type NeueSperre = Omit<Sperre, 'id'>;
+
+/** Der Dienstplan eines Tages. */
+export interface Tagesplan {
+  datum: string;
+  /** Wer da ist. null heißt noch nicht eingetragen, dann rechnet der Kalender mit allen. */
+  anwesend: string[] | null;
+  sperren: Sperre[];
+}
+
+export interface Termin {
+  id: string;
+  datum: string;
+  /** Beginn im Format HH:MM. */
+  von: string;
+  /** Länge in Minuten. */
+  dauer: number;
+  leistungId: string;
+  /** null heißt „Allgemein“: Wer gerade frei ist, übernimmt. Das ist der Normalfall. */
+  berater: string | null;
+  /** Schlüssel des Mitglieds, z. B. „2019-200716“, oder null bei Personen ohne Mitgliedschaft. */
+  mitglied: string | null;
+  name: string;
+  /** Nur bei Personen ohne Mitgliedschaft, sonst steht die Nummer in den Stammdaten. */
+  telefon: string;
+  notiz: string;
+  status: TerminStatus;
+}
+
+export type NeueLeistung = Omit<Leistung, 'id'>;
+export type NeuerTermin = Omit<Termin, 'id' | 'status'>;
 
 export type NeueBeratung = Pick<Beratung, 'topic' | 'art' | 'note' | 'berater' | 'status'>;
 

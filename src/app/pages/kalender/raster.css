@@ -1,0 +1,194 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+/* --px ist die Höhe einer Minute. raster-zoom.ts ändert sie, alles andere folgt daraus. */
+.raster {
+  --px: 2px;
+  /* So breit wird ein Termin beim Reinzoomen mindestens. In der Ausgangsgröße passt alles ins Fenster. */
+  --spurbreite: clamp(0px, (var(--px) - 2px) * 82, 164px);
+  --personenbreite: min(170px, 50% / var(--personen));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-karte);
+  background: var(--card);
+  box-shadow: var(--schatten);
+  /* Scrollen mit einem Finger bleibt, den Zoom mit zwei Fingern übernimmt das Raster */
+  touch-action: pan-x pan-y;
+}
+
+.kopf,
+.koerper {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+}
+
+/* „Allgemein“ bekommt den ganzen Rest, alle Personen zusammen höchstens die Hälfte */
+.seitlich {
+  display: grid;
+  grid-template-columns: var(--breiten);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+}
+
+/* Der Kopf bleibt immer im Bild, deshalb steht die Leiste zum seitlichen Scrollen nur dort */
+.kopf .seitlich {
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+}
+
+.koerper .seitlich {
+  padding-block: 12px;
+  scrollbar-width: none;
+}
+
+/* Namen und Tage bleiben beim Scrollen unter der oberen Leiste stehen */
+.kopf {
+  position: sticky;
+  top: 72px;
+  z-index: 5;
+  border-radius: var(--radius-karte) var(--radius-karte) 0 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+}
+
+/* Bei sieben Tagen ist wenig Platz, das Datum soll trotzdem in einer Zeile stehen */
+.raster:not(.tag) h2 {
+  padding-inline: 2px;
+  white-space: nowrap;
+}
+
+.kopf h2 {
+  display: grid;
+  align-content: center;
+  min-height: 48px;
+  padding: 4px 8px;
+  font-size: 16px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.zoom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.kopf .zoom button {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+}
+
+.kopf .zoom button[aria-disabled='true'] {
+  background: transparent;
+  color: var(--text-3);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.kopf button {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-innen);
+  background: transparent;
+  font-weight: inherit;
+}
+
+/* Eigene Zeile unter Tag oder Person. Leer nimmt sie keinen Platz ein. */
+.unterzeile {
+  display: block;
+  font-size: 15px;
+  line-height: 18px;
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.kopf button:hover {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.kopf .heute button {
+  background: var(--accent);
+  color: #fff;
+}
+
+.stunden,
+.spalte {
+  position: relative;
+}
+
+.stunden {
+  margin-top: 12px;
+}
+
+.stunden span {
+  position: absolute;
+  top: calc(var(--von) * var(--px));
+  right: 8px;
+  transform: translateY(-50%);
+}
+
+/* Außerhalb der Öffnungszeit leicht getönt. Dort legen nur Mitarbeiter:innen Termine an. */
+.spalte {
+  --rand: 0px;
+  --getoent: color-mix(in srgb, var(--raised), var(--page));
+  --auf: calc(var(--offen-ab) * var(--px));
+  --zu: calc(var(--offen-bis) * var(--px));
+  border-left: 1px solid var(--line);
+  background: linear-gradient(
+    var(--getoent) var(--auf),
+    transparent var(--auf) var(--zu),
+    var(--getoent) var(--zu)
+  );
+}
+
+/* Rechts bleibt ein Streifen frei, damit sich zur selben Zeit noch ein Termin anlegen lässt */
+.allgemein {
+  --rand: 20px;
+}
+
+.frei {
+  display: block;
+  width: 100%;
+  /* 30 Minuten */
+  height: calc(30 * var(--px));
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  text-align: left;
+  color: var(--accent);
+}
+
+.volle-stunde {
+  border-top: 1px solid var(--line);
+}
+
+.frei span {
+  opacity: 0;
+}
+
+.frei:hover:enabled {
+  background: var(--accent-soft);
+}
+
+.frei:hover:enabled span {
+  opacity: 1;
+}
+
+.frei:disabled {
+  cursor: default;
+}
+
+@media (max-width: 1199px) {
+  .raster {
+    --personenbreite: min(130px, 50% / var(--personen));
+  }
+
+  .tag h2 {
+    padding-inline: 2px;
+    font-size: 15px;
+  }
+}

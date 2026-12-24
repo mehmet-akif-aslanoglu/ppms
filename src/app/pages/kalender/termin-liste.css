@@ -1,0 +1,234 @@
+/* Entscheidend ist die Breite der Liste, nicht des Fensters: Daneben kann das Seitenmenü stehen. */
+:host {
+  display: block;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* Tage außerhalb des Bildschirms werden erst beim Scrollen gezeichnet, damit 60 volle Tage flüssig bleiben */
+section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}
+
+section + section {
+  border-top: 1px solid var(--line);
+}
+
+button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+button:hover:enabled {
+  background: var(--raised);
+}
+
+button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* ---------- Schmal: Tag als Überschrift, darunter zweizeilige Termine ---------- */
+.tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 4px 16px;
+  background: var(--accent-soft);
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.nummer {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  margin-left: -8px;
+  border-radius: 50%;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+/* Auf der getönten Fläche braucht die Schrift den dunkleren Ton. */
+.heute {
+  color: var(--accent-hover);
+}
+
+.heute .nummer {
+  margin-left: 0;
+  background: var(--accent);
+  color: #fff;
+}
+
+li + li {
+  border-top: 1px solid var(--line);
+}
+
+.zeile {
+  display: grid;
+  grid-template-columns: 56px 12px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
+  min-height: 44px;
+  padding: 12px 16px;
+}
+
+.zeile > * {
+  grid-column: 2 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.zeile .zeit {
+  display: grid;
+  grid-area: 1 / 1 / 3 / 2;
+  font-weight: 600;
+}
+
+.strich {
+  display: none;
+}
+
+.bis {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.zeile .name {
+  grid-row: 1;
+}
+
+.zeile .punkt {
+  grid-area: 2 / 2;
+  width: 12px;
+  height: 12px;
+  margin-top: 7px;
+  border-radius: 50%;
+}
+
+.zeile .leistung {
+  grid-area: 2 / 3;
+}
+
+.berater {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text-3);
+}
+
+.zeile .notiz {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zeile:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.zeile:disabled > :not(.punkt) {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.zeile:disabled .punkt {
+  opacity: 0.5;
+}
+
+.sperre {
+  color: var(--text-2);
+}
+
+/* Das Wort ist zu lang für die Zeitspalte und steht deshalb unter dem Grund. */
+.zeile .ganztags {
+  grid-area: 2 / 2 / auto / -1;
+  font-weight: 400;
+}
+
+.leer {
+  padding: 12px 16px;
+  color: var(--text-2);
+}
+
+/* ---------- Breit: Tag links, jeder Termin in einer Zeile mit festen Spalten ---------- */
+@container (min-width: 980px) {
+  section {
+    display: grid;
+    grid-template-columns: 152px minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .tag {
+    min-height: 44px;
+    padding: 0 8px 0 0;
+    border-radius: var(--radius-innen);
+    background: transparent;
+  }
+
+  .nummer,
+  .heute .nummer {
+    margin-left: 0;
+  }
+
+  .heute {
+    color: var(--accent);
+  }
+
+  li + li {
+    border-top: 0;
+  }
+
+  .zeile {
+    grid-template-columns: 12px 104px minmax(0, 1.1fr) minmax(220px, 1.2fr) 124px minmax(0, 1fr);
+    column-gap: 16px;
+    padding: 9px 12px;
+    border-radius: var(--radius-innen);
+  }
+
+  .karte .zeile > * {
+    grid-area: auto;
+  }
+
+  /* Ohne Punkt, der Text darf über die restlichen Spalten laufen */
+  .karte .sperre > .zeit {
+    grid-column: 2;
+  }
+
+  .karte .sperre > .text {
+    grid-column: 4 / -1;
+  }
+
+  .zeile .zeit {
+    display: block;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .strich {
+    display: inline;
+  }
+
+  .bis,
+  .berater:not(.klein) {
+    font: inherit;
+    color: inherit;
+  }
+
+  .berater.klein,
+  .notiz {
+    line-height: 26px;
+  }
+
+  .leer {
+    padding: 9px 12px;
+  }
+}

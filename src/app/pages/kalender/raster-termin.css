@@ -1,0 +1,195 @@
+/* Termine und Sperren im Zeitraster, siehe raster.css */
+
+/* Zeilen, die nicht ganz hineinpassen, rutschen in eine zweite Spalte außerhalb und sind unsichtbar */
+.inhalt,
+.sperre {
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  column-gap: 16px;
+  overflow: hidden;
+}
+
+.termin strong,
+.zusatz,
+.zusatz span,
+.sperre > * {
+  flex: none;
+  width: 100%;
+}
+
+/* Klicks gehen durch, damit eine nur halb gesperrte Zeit wählbar bleibt */
+.sperre {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--von) * var(--px));
+  height: calc(var(--dauer) * var(--px));
+  padding: 3px 8px;
+  background:
+    repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 8px), var(--raised);
+  font-size: 15px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+  pointer-events: none;
+}
+
+.termin {
+  --breite: calc((100% - 6px - var(--rand)) / var(--spuren));
+  container-type: size;
+  position: absolute;
+  top: calc(var(--von) * var(--px) + 1px);
+  height: calc(var(--dauer) * var(--px) - 2px);
+  left: calc(4px + var(--spur) * var(--breite));
+  width: calc(var(--breite) - 2px);
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--farbe) 70%, white);
+  border-radius: var(--radius-innen);
+  background: color-mix(in srgb, var(--farbe) 26%, white);
+  font-size: 15px;
+  line-height: 20px;
+  text-align: left;
+}
+
+.inhalt {
+  height: 100%;
+}
+
+/* In der Woche sind die Spalten schmal, die Uhrzeit soll trotzdem ganz zu sehen sein */
+.raster:not(.tag) .termin {
+  padding-inline: 5px;
+}
+
+.termin:hover {
+  background: color-mix(in srgb, var(--farbe) 40%, white);
+}
+
+/* Derselbe Termin in „Allgemein“ und bei der Person */
+.termin.verbunden {
+  z-index: 1;
+  background: color-mix(in srgb, var(--farbe) 52%, white);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* In schmalen Spalten bricht der Name um, damit der Nachname lesbar bleibt */
+.termin strong {
+  max-height: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zusatz {
+  display: contents;
+}
+
+.zusatz span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (min-height: 80px) {
+  .termin strong {
+    max-height: 60px;
+  }
+}
+
+/*
+ * Ist genug Platz, zum Beispiel nach dem Reinzoomen, brechen lange Texte um, statt abgeschnitten zu
+ * werden. Steht noch eine Person darunter, braucht es dafür eine Zeile mehr Höhe.
+ */
+@container (min-height: 80px) and (min-width: 95px) {
+  .termin strong {
+    max-height: none;
+    overflow-wrap: anywhere;
+  }
+
+  .zusatz span:only-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+}
+
+@container (min-height: 100px) and (min-width: 95px) {
+  .zusatz span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+}
+
+@container (min-height: 140px) and (min-width: 95px) {
+  .zusatz span,
+  .zusatz span:only-child {
+    -webkit-line-clamp: none;
+  }
+}
+
+/* Bis 30 Minuten steht die Person neben der Leistung */
+@container (max-height: 59px) {
+  .zusatz {
+    display: flex;
+  }
+
+  .zusatz span {
+    flex: 0 1 auto;
+    width: auto;
+  }
+
+  .zusatz .berater {
+    flex: none;
+  }
+
+  .berater::before {
+    content: '·';
+    margin-right: 4px;
+  }
+
+  .zusatz span + .berater {
+    margin-left: 4px;
+  }
+}
+
+@container (max-width: 170px) and (max-height: 59px) {
+  .berater {
+    display: none;
+  }
+}
+
+/* Unter zwei Zeilen Höhe steht alles nebeneinander. Die Leistung rutscht weg, wenn sie nicht daneben passt. */
+@container (height < 40px) {
+  .inhalt {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .termin strong,
+  .zusatz span {
+    width: auto;
+    max-width: 100%;
+    max-height: none;
+    line-height: 100cqh;
+    white-space: nowrap;
+  }
+
+  .zusatz {
+    display: contents;
+  }
+
+  .zusatz span + .berater {
+    margin: 0;
+  }
+}
+
+@media (max-width: 1199px) {
+  .termin {
+    padding-inline: 5px;
+  }
+}

@@ -1,0 +1,82 @@
+<header>
+  <h1>{{ 'Termine' | t }}</h1>
+  <p>{{ auszug().zeitraum }}</p>
+  @if (auszug().person; as person) {
+    <p>{{ 'Berater:in' | t }}: {{ person }}</p>
+  }
+</header>
+
+<ng-template #zeile let-termin>
+  <tr>
+    <td>{{ termin.von }}–{{ ende(termin) }}</td>
+    <td class="name">{{ termin.name }}</td>
+    <td>{{ leistung(termin, auszug().leistungen) | t }}</td>
+    <td>{{ termin.berater ?? 'Allgemein' | t }}</td>
+    @if (mitTelefon()) {
+      <td>{{ termin.telefon }}</td>
+    }
+    <td>{{ termin.notiz }}</td>
+  </tr>
+</ng-template>
+
+@if (gruppen().length) {
+  <table>
+    <thead>
+      <tr>
+        <th class="zeit">{{ 'Uhrzeit' | t }}</th>
+        <th class="person">{{ 'Name' | t }}</th>
+        <th class="leistung">{{ 'Leistung' | t }}</th>
+        <th class="berater">{{ 'Berater:in' | t }}</th>
+        @if (mitTelefon()) {
+          <th class="telefon">{{ 'Telefon' | t }}</th>
+        }
+        <th>{{ 'Notiz' | t }}</th>
+      </tr>
+    </thead>
+    @for (g of gruppen(); track g.datum) {
+      <tbody class="zusammen">
+        <tr>
+          <th class="tag" [attr.colspan]="spalten()">{{ sprache.tagLang(g.datum) }}</th>
+        </tr>
+        @for (s of g.sperren; track s.id) {
+          <tr>
+            <td class="sperre" [attr.colspan]="spalten()">
+              @if (s.zeit) {
+                {{ s.zeit.von }}–{{ s.zeit.bis }}:
+              } @else {
+                {{ 'Ganztägig' | t }}:
+              }
+              {{ s.grund | t }}
+              @if (s.notiz) {
+                · {{ s.notiz }}
+              }
+            </td>
+          </tr>
+        }
+        @for (termin of g.erster; track termin.id) {
+          <ng-container
+            [ngTemplateOutlet]="zeile"
+            [ngTemplateOutletContext]="{ $implicit: termin }"
+          />
+        }
+        @if (g.leer) {
+          <tr>
+            <td [attr.colspan]="spalten()">{{ 'Keine Termine' | t }}</td>
+          </tr>
+        }
+      </tbody>
+      @if (g.weitere.length) {
+        <tbody>
+          @for (termin of g.weitere; track termin.id) {
+            <ng-container
+              [ngTemplateOutlet]="zeile"
+              [ngTemplateOutletContext]="{ $implicit: termin }"
+            />
+          }
+        </tbody>
+      }
+    }
+  </table>
+} @else {
+  <p>{{ 'Keine Termine' | t }}</p>
+}

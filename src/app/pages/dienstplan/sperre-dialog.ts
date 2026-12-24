@@ -1,0 +1,182 @@
+import { Component, computed, inject } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn } from '@angular/forms';
+import { LucideTrash2 } from '@lucide/angular';
+import { formatDatum, parseDatum, sortierwert } from '../../core/datum';
+import { heute } from '../../core/heute';
+import { NeueSperre, SPERRGRUENDE, Sperre } from '../../core/models';
+import { OEFFNET, SCHLIESST, minuten, plusTage, uhrzeit } from '../../core/termine';
+import { TPipe } from '../../i18n/pipes';
+import { DialogRahmen } from '../../shared/dialoge';
+import { datumGueltig, fehler } from '../../shared/pruefungen';
+import { Textfeld } from '../../shared/textfeld';
+
+export interface SperreDialogDaten {
+  /** null beim Anlegen. */
+  sperre: Sperre | null;
+  /** Der vorgeschlagene Tag beim Anlegen. */
+  tag: string;
+}
+
+/** Die eingegebenen Werte, oder „loeschen“, wenn die Sperre gelöscht werden soll. */
+export type SperreDialogErgebnis = NeueSperre | 'loeschen';
+
+/** So weit reicht die Liste der Sperren. Später darf keine beginnen, sonst wäre sie dort nicht zu finden. */
+export const letzterSperrtag = (): string => plusTage(heute(), 365);
+
+const VIERTELSTUNDE = 15;
+/** Jede Viertelstunde der Öffnungszeit, mit Anfang und Ende. */
+const UHRZEITEN = Array.from(
+  { length: (minuten(SCHLIESST) - minuten(OEFFNET)) / VIERTELSTUNDE + 1 },
+  (_, i) => uhrzeit(minuten(OEFFNET) + i * VIERTELSTUNDE),
+);
+
+/** Legt eine Sperre an oder ändert sie. Schließt mit den Werten, gespeichert wird in der Seite. */
+@Component({
+  selector: 'app-sperre-dialog',
+  imports: [ReactiveFormsModule, DialogRahmen, Textfeld, TPipe, LucideTrash2],
+  template: `
+    <app-dialog-rahmen
+      [titel]="sperre ? 'Sperre bearbeiten' : 'Sperre anlegen'"
+      (speichern)="speichern()"
+    >
+      <div class="feld-raster" [formGroup]="form">
+        <div class="feld breit">
+          <label for="grund">{{ 'Grund' | t }}</label>
+          <select id="grund" class="eingabe" formControlName="grund">
+            @for (grund of gruende; track grund) {
+              <option [value]="grund">{{ grund | t }}</option>
+            }
+          </select>
+        </div>
+        <app-textfeld label="Von" art="datum" [control]="form.controls.von" />
+        <app-textfeld label="Bis" art="datum" [control]="form.controls.bis" />
+        <fieldset class="feld breit">
+          <legend>{{ 'Zeitraum' | t }}</legend>
+          <div class="segment">
+            <label>
+              <input type="radio" formControlName="ganztaegig" [value]="true" />
+              <span>{{ 'Ganztägig' | t }}</span>
+            </label>
+            <label>
+              <input type="radio" formControlName="ganztaegig" [value]="false" />
+              <span>{{ 'Uhrzeit' | t }}</span>
+            </label>
+          </div>
+        </fieldset>
+        @if (!form.controls.ganztaegig.value) {
+          <div class="feld">
+            <label for="zeit-von">{{ 'Von' | t }} ({{ 'Uhrzeit' | t }})</label>
+            <select id="zeit-von" class="eingabe" formControlName="zeitVon">
+              @for (zeit of anfaenge; track zeit) {
+                <option [value]="zeit">{{ zeit }}</option>
+              }
+            </select>
+          </div>
+          <div class="feld">
+            <label for="zeit-bis">{{ 'Bis' | t }} ({{ 'Uhrzeit' | t }})</label>
+            <select id="zeit-bis" class="eingabe" formControlName="zeitBis">
+              @for (zeit of enden(); track zeit) {
+                <option [value]="zeit">{{ zeit }}</option>
+              }
+            </select>
+          </div>
+        }
+        <app-textfeld
+          class="breit"
+          label="Notiz"
+          platzhalter="Optional"
+          [control]="form.controls.notiz"
+        />
+        @if (sperre) {
+          <button type="button" class="knopf still loeschen" (click)="ref.close('loeschen')">
+            <svg lucideTrash2></svg>
+            {{ 'Sperre löschen' | t }}
+          </button>
+        }
+      </div>
+    </app-dialog-rahmen>
+  `,
+  styles: `
+    .loeschen {
+      justify-self: start;
+      margin-left: -12px;
+      padding: 0 12px;
+      color: var(--negative);
+    }
+  `,
+})
+export class SperreDialog {
+  protected readonly ref = inject<DialogRef<SperreDialogErgebnis>>(DialogRef);
+  private readonly daten = inject<SperreDialogDaten>(DIALOG_DATA);
+  protected readonly sperre = this.daten.sperre;
+
+  protected readonly gruende = SPERRGRUENDE;
+  protected readonly anfaenge = UHRZEITEN.slice(0, -1);
+
+  /** Eine laufende Sperre darf ihren Beginn behalten, ein neuer Beginn muss ab heute liegen. */
+  private readonly beginnMoeglich: ValidatorFn = (control) => {
+    const tag = parseDatum(control.value);
+    if (!tag) return datumGueltig(control);
+    const datum = formatDatum(tag);
+    if (datum === this.sperre?.von) return null;
+    if (sortierwert(datum) < sortierwert(heute())) {
+      return fehler({ satz: 'nichtVor', werte: { datum: heute() } });
+    }
+    return sortierwert(datum) > sortierwert(letzterSperrtag())
+      ? fehler({ satz: 'nichtNach', werte: { datum: letzterSperrtag() } })
+      : null;
+  };
+
+  private readonly nichtVorBeginn: ValidatorFn = (control) => {
+    const bis = parseDatum(control.value);
+    if (!bis) return datumGueltig(control);
+    const von = parseDatum(control.parent?.get('von')?.value ?? '');
+    return von && bis < von
+      ? fehler({ satz: 'nichtVor', werte: { datum: formatDatum(von) } })
+      : null;
+  };
+
+  protected readonly form = inject(NonNullableFormBuilder).group({
+    grund: this.sperre?.grund ?? SPERRGRUENDE[0],
+    von: [this.sperre?.von ?? this.daten.tag, this.beginnMoeglich],
+    bis: [this.sperre?.bis ?? this.daten.tag, this.nichtVorBeginn],
+    ganztaegig: !this.sperre?.zeit,
+    zeitVon: this.sperre?.zeit?.von ?? OEFFNET,
+    zeitBis: this.sperre?.zeit?.bis ?? SCHLIESST,
+    notiz: this.sperre?.notiz ?? '',
+  });
+
+  private readonly zeitVon = toSignal(this.form.controls.zeitVon.valueChanges, {
+    initialValue: this.form.controls.zeitVon.value,
+  });
+  /** Zur Auswahl stehen nur Zeiten nach dem Beginn. */
+  protected readonly enden = computed(() => UHRZEITEN.filter((zeit) => zeit > this.zeitVon()));
+
+  constructor() {
+    const { von, bis, zeitVon, zeitBis } = this.form.controls;
+    // „Bis“ geht bei einem einzelnen Tag mit, solange dort niemand selbst etwas eingetragen hat.
+    const einTag = von.value === bis.value;
+    von.valueChanges.pipe(takeUntilDestroyed()).subscribe((datum) => {
+      if (einTag && !bis.dirty) bis.setValue(datum);
+      else bis.updateValueAndValidity();
+    });
+    zeitVon.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (!this.enden().includes(zeitBis.value)) zeitBis.setValue(this.enden()[0]);
+    });
+  }
+
+  protected speichern(): void {
+    this.form.markAllAsTouched();
+    if (this.form.invalid) return;
+    const { grund, von, bis, ganztaegig, zeitVon, zeitBis, notiz } = this.form.getRawValue();
+    this.ref.close({
+      grund,
+      von: formatDatum(parseDatum(von)!),
+      bis: formatDatum(parseDatum(bis)!),
+      zeit: ganztaegig ? null : { von: zeitVon, bis: zeitBis },
+      notiz: notiz.trim(),
+    });
+  }
+}

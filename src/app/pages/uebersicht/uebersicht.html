@@ -11,6 +11,8 @@
     <p>{{ stand() | t }}</p>
   </header>
 
+  <app-arbeitstag />
+
   @if (statistik(); as s) {
     <ul class="kennzahlen">
       @for (k of kennzahlen(); track $index) {

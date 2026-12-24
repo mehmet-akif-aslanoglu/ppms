@@ -1,10 +1,11 @@
 import { ComponentType } from '@angular/cdk/portal';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Dialog } from '@angular/cdk/dialog';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Router, RouterLink } from '@angular/router';
 import {
+  LucideCalendarPlus,
   LucideEllipsis,
   LucidePaperclip,
   LucidePencil,
@@ -15,10 +16,10 @@ import {
   LucideUsers,
   LucideUserX,
 } from '@lucide/angular';
-import { Observable, filter, switchMap } from 'rxjs';
+import { BehaviorSubject, Observable, filter, startWith, switchMap } from 'rxjs';
 import { antragAusAkte } from '../../core/antrag';
 import { beitragsjahre, markeFuer, offeneJahre, zahlbareJahre } from '../../core/beitraege';
-import { jahrVon, volleJahre } from '../../core/datum';
+import { jahrVon, sortierwert, volleJahre } from '../../core/datum';
 import { heute } from '../../core/heute';
 import {
   Detail,
@@ -27,11 +28,15 @@ import {
   NeueBeratung,
   Payment,
   Stammdaten,
+  Termin,
+  TerminStatus,
+  memberKey,
   memberName,
   memberNr,
   topicColor,
 } from '../../core/models';
-import { MemberService } from '../../core/services';
+import { LeistungService, MemberService, TerminService } from '../../core/services';
+import { endeVon } from '../../core/termine';
 import { BetragPipe, SatzPipe, TPipe, ZahlPipe } from '../../i18n/pipes';
 import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
@@ -40,6 +45,8 @@ import { DIALOG, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
 import { DruckService } from '../../shared/druck.service';
 import { MeldungService } from '../../shared/meldung';
 import { StatusLabel } from '../../shared/status-label';
+import { leistungsName } from '../kalender/leistungsinfo';
+import { TerminAktionen } from '../kalender/termin-aktionen';
 import { BeratungDialog, StammdatenDialog, ZahlungDialog } from './dialoge';
 import { stammdatenFelder } from './stammdaten';
 
@@ -60,6 +67,7 @@ const ZUERST = 6;
     SatzPipe,
     ZahlPipe,
     BetragPipe,
+    LucideCalendarPlus,
     LucideEllipsis,
     LucidePaperclip,
     LucidePencil,
@@ -79,6 +87,8 @@ export class Mitglied {
   private readonly sprache = inject(SpracheService);
   private readonly meldung = inject(MeldungService);
   private readonly druck = inject(DruckService);
+  private readonly termineService = inject(TerminService);
+  private readonly terminAktionen = inject(TerminAktionen);
 
   /** Kommt aus der Adresse, z. B. „2019-200716“. */
   readonly nr = input.required<string>();
@@ -89,6 +99,23 @@ export class Mitglied {
   /** Beim Wechsel zu einem anderen Mitglied beginnt die Seite wieder von vorne. */
   protected readonly tab = linkedSignal({ source: this.nr, computation: () => 'Beratungen' });
   protected readonly alleZeigen = linkedSignal({ source: this.nr, computation: () => false });
+
+  /** Meldet jede Änderung an einem Termin, damit die Liste neu geladen wird. */
+  private readonly terminStand = new BehaviorSubject<void>(undefined);
+  protected readonly termine = toSignal(
+    toObservable(this.nr).pipe(
+      switchMap((nr) =>
+        this.terminStand.pipe(
+          switchMap(() => this.termineService.vonMitglied(nr)),
+          // Beim Wechsel nie kurz die Termine des vorigen Mitglieds zeigen.
+          startWith([] as Termin[]),
+        ),
+      ),
+    ),
+    { initialValue: [] as Termin[] },
+  );
+  private readonly leistungen = toSignal(inject(LeistungService).list(), { initialValue: [] });
+  protected readonly terminEnde = endeVon;
 
   protected readonly icon = LucideUsers;
   protected readonly name = memberName;
@@ -112,6 +139,7 @@ export class Mitglied {
     if (!d) return [];
     return [
       { name: 'Beratungen', anzahl: d.beratungen.length },
+      { name: 'Termine', anzahl: this.termine().length },
       { name: 'Zahlungen', anzahl: d.payments.length },
       { name: 'Notizen', anzahl: d.notes.length },
       { name: 'Dokumente', anzahl: d.docs.length },
@@ -133,6 +161,16 @@ export class Mitglied {
       .reverse()
       .map((jahr) => ({ jahr, zahlung: akte.detail.payments.find((p) => p.jahr === jahr) }));
   });
+
+  /** „Vorbei“ wird nur angezeigt, gespeichert bleibt „Geplant“. */
+  protected terminStatus(t: Termin): TerminStatus | 'Vorbei' {
+    const vorbei = sortierwert(t.datum) < sortierwert(heute());
+    return vorbei && t.status === 'Geplant' ? 'Vorbei' : t.status;
+  }
+
+  protected leistung(t: Termin): string {
+    return leistungsName(t, this.leistungen());
+  }
 
   protected readonly jahre = beitragsjahre;
 
@@ -223,6 +261,19 @@ export class Mitglied {
     this.frage<NeueBeratung>(BeratungDialog, 'Beratung erfassen').subscribe((beratung) =>
       this.speichere(this.members.addBeratung(this.nr(), beratung), 'Beratung gespeichert'),
     );
+  }
+
+  protected terminAnlegen({ member }: MemberAkte): void {
+    this.terminAktionen
+      .anlegen({ mitglied: memberKey(member), name: memberName(member) })
+      .subscribe(() => {
+        this.terminStand.next();
+        this.tab.set('Termine');
+      });
+  }
+
+  protected terminBearbeiten(termin: Termin): void {
+    this.terminAktionen.bearbeiten(termin).subscribe(() => this.terminStand.next());
   }
 
   protected zahlungErfassen({ member }: MemberAkte): void {

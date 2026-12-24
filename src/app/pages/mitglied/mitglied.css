@@ -170,7 +170,8 @@ header h1 {
   color: var(--text-3);
 }
 
-@media (min-width: 1200px) {
+/* Zwischen 1440 und 1599px stehen die Stammdaten daneben, dort ist weniger Platz */
+@media (min-width: 1200px) and (max-width: 1439px), (min-width: 1600px) {
   .tabs button {
     padding: 0 12px;
   }
@@ -215,6 +216,14 @@ header h1 {
   gap: 8px 20px;
   padding: 12px 20px;
   border-top: 1px solid var(--line);
+}
+
+.mehr.allein {
+  border-top: 0;
+}
+
+.uhrzeit {
+  display: block;
 }
 
 .liste li {

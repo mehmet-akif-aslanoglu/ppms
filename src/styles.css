@@ -579,13 +579,26 @@ textarea.eingabe {
   }
 }
 
-/* ---------- Drucken: nur das Antragsblatt, genau eine A4-Seite ---------- */
+/* ---------- Drucken: das Antragsblatt auf genau einer A4-Seite oder ein mehrseitiges Druckblatt ---------- */
 @page antrag {
   size: A4 portrait;
   margin: 0;
 }
 
-.druckbereich {
+@page blatt {
+  size: A4 portrait;
+  margin: 15mm;
+
+  @bottom-right {
+    content: counter(page) ' / ' counter(pages);
+    font:
+      400 9pt Nunito,
+      sans-serif;
+  }
+}
+
+.druckbereich,
+.druckblatt {
   display: none;
 }
 
@@ -601,5 +614,19 @@ textarea.eingabe {
     width: 210mm;
     height: 296mm;
     overflow: hidden;
+  }
+
+  /* Druckblätter hängen direkt im body, siehe druckeBlatt() in druck.service.ts */
+  body:has(> .druckblatt) {
+    background: #fff;
+  }
+
+  body:has(> .druckblatt) > :not(.druckblatt) {
+    display: none !important;
+  }
+
+  .druckblatt {
+    display: block;
+    page: blatt;
   }
 }

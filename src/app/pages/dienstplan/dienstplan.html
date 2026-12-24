@@ -1,0 +1,200 @@
+<app-kopfleiste titel="Dienstplan" [icon]="icon">
+  <button type="button" class="knopf primaer" (click)="bearbeiten(null)">
+    <svg lucidePlus></svg>
+    {{ 'Sperre anlegen' | t }}
+  </button>
+</app-kopfleiste>
+
+<div class="seite">
+  <header>
+    <h1>{{ zeitraum() }}</h1>
+    <div class="blaettern">
+      <button
+        type="button"
+        class="knopf nur-icon"
+        [attr.aria-label]="'Zurück' | t"
+        (click)="blaettern(-1)"
+      >
+        <svg lucideChevronLeft></svg>
+      </button>
+      <button type="button" class="knopf" (click)="zeige(null)">{{ 'Heute' | t }}</button>
+      <button
+        type="button"
+        class="knopf nur-icon"
+        [attr.aria-label]="'Weiter' | t"
+        (click)="blaettern(1)"
+      >
+        <svg lucideChevronRight></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Am Handy ist jeder Tag eine Karte, sonst eine Spalte neben den Namen. -->
+  <div class="woche" [style.--personen]="alleBerater.length" [inert]="!!vorgang()">
+    <!-- Nur zum Ansehen: Jeder Schalter nennt die Person selbst. -->
+    <ul class="namen" aria-hidden="true">
+      @for (person of alleBerater; track person) {
+        <li><app-avatar [name]="person" />{{ person }}</li>
+      }
+    </ul>
+    @for (s of spalten(); track s.datum) {
+      <section class="tag" [class.vorbei]="s.vorbei" [attr.aria-label]="s.name">
+        <div class="kopf">
+          <h2 [class.heute]="s.istHeute" [attr.aria-current]="s.istHeute ? 'date' : null">
+            {{ s.titel }}
+            @if (s.geaendert) {
+              <span class="punkt"></span>
+              <span class="nur-vorlesen">, {{ 'Nicht gespeichert' | t }}</span>
+            }
+          </h2>
+          @if (!s.zu) {
+            <p class="klein">
+              @if (s.anwesend; as da) {
+                {{ 'anzahlAnwesend' | satz: { n: da.length, gesamt: alleBerater.length } }}
+              } @else {
+                {{ 'Noch nicht geplant' | t }}
+              }
+            </p>
+            @for (sperre of s.teilweise; track sperre.id) {
+              <p class="klein ganz">
+                <strong>{{ sperre.zeit?.von }}–{{ sperre.zeit?.bis }}</strong>
+                {{ sperre.grund | t }}
+                @if (sperre.notiz) {
+                  <span>· {{ sperre.notiz }}</span>
+                }
+              </p>
+            }
+          }
+          @if (s.unpassend) {
+            <a
+              class="warnung ganz"
+              routerLink="/kalender"
+              [queryParams]="{ ansicht: 'tag', datum: s.datum }"
+            >
+              {{
+                (s.unpassend === 1 ? 'unpassendeTermineEins' : 'unpassendeTermine')
+                  | satz: { n: s.unpassend }
+              }}
+            </a>
+          }
+        </div>
+
+        @if (s.zu; as sperre) {
+          <div class="zu">
+            <strong>{{ sperre.grund | t }}</strong>
+            @if (sperre.notiz) {
+              <span class="klein">{{ sperre.notiz }}</span>
+            }
+          </div>
+        } @else {
+          @for (person of alleBerater; track person) {
+            <button
+              type="button"
+              class="schalter"
+              [class.ungeplant]="!s.anwesend"
+              [disabled]="s.vorbei"
+              [attr.aria-pressed]="!!s.anwesend?.includes(person)"
+              [attr.aria-label]="person + ', ' + s.name"
+              (click)="schalteUm(s.datum, person)"
+            >
+              <app-avatar [name]="person" />
+              <span class="person">{{ person }}</span>
+              <span class="haken"><svg lucideCheck></svg></span>
+            </button>
+          }
+          @if (!s.vorbei) {
+            <div class="fuss">
+              <button type="button" class="knopf still" (click)="setze(s.datum, alleBerater)">
+                {{ 'Alle da' | t }}<span class="nur-vorlesen">, {{ s.name }}</span>
+              </button>
+              @if (s.anwesend) {
+                <button type="button" class="knopf still" (click)="setze(s.datum, null)">
+                  {{ 'Eintrag löschen' | t }}<span class="nur-vorlesen">, {{ s.name }}</span>
+                </button>
+              }
+            </div>
+          }
+        }
+      </section>
+    }
+  </div>
+
+  <h2>{{ 'Gesperrte Zeiten' | t }}</h2>
+  @if (sperren(); as liste) {
+    <section class="karte tabellen-karte" [attr.aria-label]="'Gesperrte Zeiten' | t">
+      @if (liste.length) {
+        <table class="tabelle als-karten">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'Datum' | t }}</th>
+              <th scope="col">{{ 'Uhrzeit' | t }}</th>
+              <th scope="col">{{ 'Grund' | t }}</th>
+              <th scope="col">{{ 'Notiz' | t }}</th>
+              <th scope="col">
+                <span class="nur-vorlesen">{{ 'Bearbeiten' | t }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (sperre of liste; track sperre.id) {
+              <tr>
+                <td class="kartentitel">
+                  <strong>
+                    <span class="nowrap">{{ sperre.von }}</span>
+                    @if (sperre.bis !== sperre.von) {
+                      – <span class="nowrap">{{ sperre.bis }}</span>
+                    }
+                  </strong>
+                </td>
+                <td class="nowrap" [attr.data-titel]="'Uhrzeit' | t">
+                  @if (sperre.zeit; as zeit) {
+                    {{ zeit.von }}–{{ zeit.bis }}
+                  } @else {
+                    {{ 'Ganztägig' | t }}
+                  }
+                </td>
+                <td [attr.data-titel]="'Grund' | t">{{ sperre.grund | t }}</td>
+                <td class="notiz" [class.leer]="!sperre.notiz" [attr.data-titel]="'Notiz' | t">
+                  {{ sperre.notiz }}
+                </td>
+                <td class="rechts">
+                  <button type="button" class="knopf still" (click)="bearbeiten(sperre)">
+                    <svg lucidePencil></svg>
+                    {{ 'Bearbeiten' | t }}
+                    <span class="nur-vorlesen">: {{ sperre.grund | t }}, {{ sperre.von }}</span>
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="keine">{{ 'Keine gesperrten Zeiten' | t }}</p>
+      }
+    </section>
+  }
+</div>
+
+<!-- Steht nach dem Inhalt und klebt am unteren Rand: So verschiebt sie nichts und verdeckt am Seitenende nichts. -->
+<div class="speicherleiste" [class.offen]="ungespeichert()">
+  @if (fehlgeschlagen()) {
+    <p class="fehler" role="alert">
+      <svg lucideCircleAlert></svg>
+      {{ 'Speichern fehlgeschlagen. Bitte noch einmal versuchen.' | t }}
+    </p>
+  }
+  <p role="status">
+    @if (ungespeichert(); as n) {
+      <span class="punkt"></span>
+      {{ 'Ungespeicherte Tage' | t }}: {{ n }}
+    }
+  </p>
+  @if (ungespeichert()) {
+    <button type="button" class="knopf still" [disabled]="!!vorgang()" (click)="zuruecknehmen()">
+      {{ 'Zurücknehmen' | t }}
+    </button>
+    <button type="button" class="knopf primaer" [disabled]="!!vorgang()" (click)="speichern()">
+      {{ 'Änderungen speichern' | t }}
+    </button>
+  }
+</div>

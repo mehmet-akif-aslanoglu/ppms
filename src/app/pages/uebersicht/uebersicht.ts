@@ -16,6 +16,7 @@ import { formatGanzeEuro, formatZahl } from '../../core/zahlen';
 import { SatzPipe, TPipe, ZahlPipe } from '../../i18n/pipes';
 import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
+import { Arbeitstag } from './arbeitstag';
 import { ThemenDiagramm } from './themen-diagramm';
 
 const QUELLEN_FARBEN = ['#35c2d1', '#f2b544', '#ef7b5c', '#5b93d6', '#7db86a', '#d77fa6'];
@@ -25,6 +26,7 @@ const QUELLEN_FARBEN = ['#35c2d1', '#f2b544', '#ef7b5c', '#5b93d6', '#7db86a', '
   imports: [
     RouterLink,
     Kopfleiste,
+    Arbeitstag,
     ThemenDiagramm,
     TPipe,
     SatzPipe,

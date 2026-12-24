@@ -5,27 +5,38 @@ import { formatDatum, jahrVon, liegtZwischen, parseDatum, sortierwert } from '..
 import { heute } from '../heute';
 import {
   KontaktArt,
+  Leistung,
   Member,
   MemberAkte,
   MemberStatus,
   NeueBeratung,
+  NeueLeistung,
+  NeueSperre,
+  NeuerTermin,
   NeuesMitglied,
   Payment,
+  Sperre,
   Stammdaten,
   TOPICS,
+  Tagesplan,
+  Termin,
   memberKey,
 } from '../models';
 import {
   AuthService,
+  DienstplanService,
+  LeistungService,
   MemberListe,
   MemberService,
   ReportService,
   Sitzung,
   Statistik,
   StatsService,
+  TerminService,
   ZahlungsZeile,
 } from '../services';
 import { MemberFilter, passtZuFilter, passtZurSuche } from '../suche';
+import { istFrei, plusTage } from '../termine';
 import { ART_COUNTS, COUNSELLOR_CHART, PERIODS, SOURCE_COUNTS, VORJAHR } from './beispieldaten';
 import { MockStore } from './mock-store';
 
@@ -224,6 +235,149 @@ export class MockMemberService extends MemberService {
   }
 }
 
+// ---------- Leistungen und Termine ----------
+
+@Injectable()
+export class MockLeistungService extends LeistungService {
+  private readonly store = inject(MockStore);
+
+  list(): Observable<Leistung[]> {
+    return antwort(() => [...this.store.leistungen()]);
+  }
+
+  create(neu: NeueLeistung): Observable<Leistung> {
+    return antwort(() => {
+      const leistung = { ...neu, id: crypto.randomUUID() };
+      this.store.leistungen.update((alle) => [...alle, leistung]);
+      return leistung;
+    });
+  }
+
+  update(id: string, werte: NeueLeistung): Observable<Leistung> {
+    return antwort(() => {
+      const leistung = { ...werte, id };
+      this.store.leistungen.update((alle) => alle.map((l) => (l.id === id ? leistung : l)));
+      return leistung;
+    });
+  }
+}
+
+@Injectable()
+export class MockDienstplanService extends DienstplanService {
+  private readonly store = inject(MockStore);
+
+  list(von: string, bis: string): Observable<Tagesplan[]> {
+    return antwort(() => {
+      const tage: Tagesplan[] = [];
+      for (let tag = von; liegtZwischen(tag, von, bis); tag = plusTage(tag, 1)) {
+        tage.push(tagesplan(this.store, tag));
+      }
+      return tage;
+    });
+  }
+
+  setzeAnwesend(datum: string, anwesend: string[] | null): Observable<void> {
+    return antwort(() =>
+      this.store.anwesend.update(({ [datum]: _, ...andere }) =>
+        anwesend ? { ...andere, [datum]: anwesend } : andere,
+      ),
+    );
+  }
+
+  sperreAnlegen(neu: NeueSperre): Observable<Sperre> {
+    return antwort(() => {
+      const sperre = { ...neu, id: crypto.randomUUID() };
+      this.store.sperren.update((alle) => [...alle, sperre]);
+      return sperre;
+    });
+  }
+
+  sperreAendern(id: string, werte: NeueSperre): Observable<Sperre> {
+    return antwort(() => {
+      const sperre = { ...werte, id };
+      this.store.sperren.update((alle) => alle.map((s) => (s.id === id ? sperre : s)));
+      return sperre;
+    });
+  }
+
+  sperreLoeschen(id: string): Observable<void> {
+    return antwort(() => this.store.sperren.update((alle) => alle.filter((s) => s.id !== id)));
+  }
+}
+
+const tagesplan = (store: MockStore, datum: string): Tagesplan => ({
+  datum,
+  anwesend: store.anwesend()[datum] ?? null,
+  sperren: store.sperren().filter((s) => liegtZwischen(datum, s.von, s.bis)),
+});
+
+const zeitpunkt = (t: Termin): string => sortierwert(t.datum) + t.von;
+
+@Injectable()
+export class MockTerminService extends TerminService {
+  private readonly store = inject(MockStore);
+
+  list(von: string, bis: string, mitAbgesagten = false): Observable<Termin[]> {
+    return antwort(() =>
+      this.store
+        .termine()
+        .filter(
+          (t) => (mitAbgesagten || t.status === 'Geplant') && liegtZwischen(t.datum, von, bis),
+        )
+        .sort((a, b) => zeitpunkt(a).localeCompare(zeitpunkt(b))),
+    );
+  }
+
+  vonMitglied(key: string): Observable<Termin[]> {
+    return antwort(() =>
+      this.store
+        .termine()
+        .filter((t) => t.mitglied === key)
+        .sort((a, b) => zeitpunkt(b).localeCompare(zeitpunkt(a))),
+    );
+  }
+
+  create(neu: NeuerTermin): Observable<Termin | null> {
+    return antwort(() => {
+      if (!this.istFrei(neu)) return null;
+      const termin: Termin = { ...neu, id: crypto.randomUUID(), status: 'Geplant' };
+      this.store.termine.update((alle) => [...alle, termin]);
+      return termin;
+    });
+  }
+
+  update(id: string, werte: NeuerTermin): Observable<Termin | null> {
+    return antwort(() => {
+      const alt = this.store.termine().find((t) => t.id === id);
+      const bleibt =
+        alt?.datum === werte.datum &&
+        alt.von === werte.von &&
+        alt.dauer === werte.dauer &&
+        alt.berater === werte.berater;
+      return bleibt || this.istFrei(werte, id) ? this.ersetze(id, werte) : null;
+    });
+  }
+
+  absagen(id: string): Observable<Termin> {
+    return antwort(() => this.ersetze(id, { status: 'Abgesagt' }));
+  }
+
+  private istFrei(neu: NeuerTermin, eigeneId?: string): boolean {
+    const andere = this.store
+      .termine()
+      .filter((t) => t.id !== eigeneId && t.status === 'Geplant' && t.datum === neu.datum);
+    return istFrei(neu, andere, tagesplan(this.store, neu.datum));
+  }
+
+  private ersetze(id: string, werte: Partial<Termin>): Termin {
+    const alt = this.store.termine().find((t) => t.id === id);
+    if (!alt) throw new Error(`Termin ${id} gibt es nicht.`);
+    const neu = { ...alt, ...werte };
+    this.store.termine.update((alle) => alle.map((t) => (t === alt ? neu : t)));
+    return neu;
+  }
+}
+
 // ---------- Übersicht ----------
 
 /**
@@ -346,6 +500,9 @@ export class MockReportService extends ReportService {
 export const provideMockServices = (): Provider[] => [
   { provide: AuthService, useClass: MockAuthService },
   { provide: MemberService, useClass: MockMemberService },
+  { provide: LeistungService, useClass: MockLeistungService },
+  { provide: DienstplanService, useClass: MockDienstplanService },
+  { provide: TerminService, useClass: MockTerminService },
   { provide: StatsService, useClass: MockStatsService },
   { provide: ReportService, useClass: MockReportService },
 ];

@@ -1,11 +1,16 @@
 import { Component, computed, input } from '@angular/core';
-import { CaseStatus, MemberStatus } from '../core/models';
+import { CaseStatus, MemberStatus, TerminStatus } from '../core/models';
 import { TPipe } from '../i18n/pipes';
 
-const FARBEN: Record<MemberStatus | CaseStatus, { grund: string; schrift: string }> = {
+type Status = MemberStatus | CaseStatus | TerminStatus | 'Vorbei';
+
+const FARBEN: Record<Status, { grund: string; schrift: string }> = {
   Aktiv: { grund: '#def2e5', schrift: '#19643d' },
   Passiv: { grund: '#e3eceb', schrift: '#3c5a60' },
   'In Bearbeitung': { grund: '#fdf1d3', schrift: 'var(--pending)' },
+  Geplant: { grund: '#def2e5', schrift: '#19643d' },
+  Vorbei: { grund: '#e3eceb', schrift: '#3c5a60' },
+  Abgesagt: { grund: '#fde5de', schrift: '#97302a' },
   Abgeschlossen: { grund: '#d9f3f6', schrift: '#056472' },
 };
 
@@ -21,6 +26,6 @@ const FARBEN: Record<MemberStatus | CaseStatus, { grund: string; schrift: string
   </span>`,
 })
 export class StatusLabel {
-  readonly status = input.required<MemberStatus | CaseStatus>();
+  readonly status = input.required<Status>();
   protected readonly farbe = computed(() => FARBEN[this.status()]);
 }

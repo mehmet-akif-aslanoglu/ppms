@@ -46,7 +46,8 @@ export class Seitenmenue {
     ),
   );
 
-  protected abmelden(): void {
-    this.auth.logout().subscribe(() => this.router.navigateByUrl('/login'));
+  /** Erst die Seite verlassen: Bei ungespeicherten Änderungen kann man dort noch abbrechen. */
+  protected async abmelden(): Promise<void> {
+    if (await this.router.navigateByUrl('/login')) this.auth.logout().subscribe();
   }
 }

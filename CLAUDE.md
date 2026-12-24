@@ -16,12 +16,19 @@ Antworten, Texte in der Oberfläche, Kommentare und Commit-Nachrichten sind auf 
 - Einfach und gut lesbar schreiben. Nichts einbauen, was nicht verlangt wurde.
 - Kein Angular Material, kein Bootstrap, keine Chart-Bibliothek. Dialoge und Menüs kommen aus `@angular/cdk`, Icons aus `@lucide/angular`.
 - Komponenten holen Daten nur über die Klassen in `src/app/core/services.ts`, nie direkt aus `core/mock`.
-- „Heute“ kommt nur aus `src/app/core/heute.ts`, nie aus `new Date()`.
+- Datum und Uhrzeit von jetzt kommen nur aus `src/app/core/heute.ts`, nie aus `new Date()`.
+- Öffnungszeiten, freie Zeiten und alle Regeln für Termine stehen nur in `src/app/core/termine.ts`. Kund:innen dürfen nur in den Öffnungszeiten buchen, Mitarbeiter:innen auch außerhalb und an jedem Wochentag.
+- Der Dienstplan lässt sich mit ungespeicherten Änderungen nicht verlassen. Das muss auch bei neuen Wegen von der Seite so bleiben.
+- Abfragen, die sich wiederholen, brauchen ein `catchError` im `switchMap`. Sonst legt ein einziger Ausfall die Seite lahm.
+- Die Übersicht ist die Startseite und soll klein bleiben. Große Teile wie den Termin-Dialog erst beim Klick laden.
 - Jeder sichtbare Text braucht auch eine türkische Fassung.
 
 ## Gestaltung
 
 - Farben, Radien und Schatten nur über die CSS-Variablen in `src/styles.css`. Abstände im 4-px-Raster.
+- Auf der Übersicht ist der nächste Termin türkis und ein eigener Termin gelb. Farbe nie als einziges Zeichen verwenden, es steht immer auch ein Text dabei.
+- Neue `:hover`-Regeln nur in `@media (hover: hover)`, sonst bleiben sie am Handy nach dem Antippen stehen.
+- Am Handy zeigen Tag und Woche im Kalender eine Liste statt des Zeitrasters.
 - Das Logo nicht umfärben, beschneiden oder nachzeichnen.
 - Unter 768 px ersetzt die Tab-Leiste unten das Seitenmenü.
 - Änderungen an der Oberfläche auf Deutsch **und** Türkisch und auch in Handy-Breite ansehen (320 bis 430 px). Unterschiedlich lange Wörter verschieben sonst leicht das Layout.

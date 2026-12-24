@@ -2,13 +2,20 @@ import { Signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Art,
+  Leistung,
   Member,
   MemberAkte,
   MemberStatus,
   NeueBeratung,
+  NeueLeistung,
+  NeueSperre,
+  NeuerTermin,
   NeuesMitglied,
   Payment,
   Stammdaten,
+  Sperre,
+  Tagesplan,
+  Termin,
   Topic,
 } from './models';
 import { MemberFilter } from './suche';
@@ -60,6 +67,38 @@ export abstract class MemberService {
   abstract setStatus(key: string, status: MemberStatus): Observable<MemberAkte>;
   abstract updateStammdaten(key: string, stammdaten: Stammdaten): Observable<MemberAkte>;
   abstract remove(key: string): Observable<void>;
+}
+
+export abstract class LeistungService {
+  /** Alle Leistungen, auch die inaktiven. */
+  abstract list(): Observable<Leistung[]>;
+  abstract create(neu: NeueLeistung): Observable<Leistung>;
+  abstract update(id: string, leistung: NeueLeistung): Observable<Leistung>;
+}
+
+export abstract class DienstplanService {
+  /** Ein Eintrag für jeden Tag im Zeitraum. Beide Grenzen zählen mit. */
+  abstract list(von: string, bis: string): Observable<Tagesplan[]>;
+  /** Trägt ein, wer da ist. null löscht den Eintrag wieder. */
+  abstract setzeAnwesend(datum: string, anwesend: string[] | null): Observable<void>;
+  abstract sperreAnlegen(neu: NeueSperre): Observable<Sperre>;
+  abstract sperreAendern(id: string, sperre: NeueSperre): Observable<Sperre>;
+  abstract sperreLoeschen(id: string): Observable<void>;
+}
+
+export abstract class TerminService {
+  /**
+   * Termine im Zeitraum, nach Datum und Uhrzeit sortiert. Beide Grenzen zählen mit.
+   * Abgesagte sind nur auf Wunsch dabei.
+   */
+  abstract list(von: string, bis: string, mitAbgesagten?: boolean): Observable<Termin[]>;
+  /** Alle Termine eines Mitglieds, auch abgesagte, die neuesten zuerst. */
+  abstract vonMitglied(key: string): Observable<Termin[]>;
+  /** Liefert null, wenn in dieser Zeit niemand Passendes mehr frei ist, siehe istFrei() in termine.ts. */
+  abstract create(neu: NeuerTermin): Observable<Termin | null>;
+  /** Wie create(). Bleiben Zeit und Person gleich, gelingt das Speichern immer. */
+  abstract update(id: string, termin: NeuerTermin): Observable<Termin | null>;
+  abstract absagen(id: string): Observable<Termin>;
 }
 
 export interface Statistik {

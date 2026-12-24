@@ -56,8 +56,39 @@ export const SAETZE = {
   },
   angelegtVon: { de: 'Angelegt von {name}', tr: 'Oluşturan: {name}' },
   loeschenFrage: {
-    de: '{name} wird mit allen Beratungen, Zahlungen und Notizen gelöscht. Das lässt sich nicht rückgängig machen.',
-    tr: '{name}, tüm danışmanlık, ödeme ve not kayıtlarıyla birlikte silinecek. Bu işlem geri alınamaz.',
+    de: '{name} wird mit allen Beratungen, Terminen, Zahlungen und Notizen gelöscht. Das lässt sich nicht rückgängig machen.',
+    tr: '{name}, tüm danışmanlık, randevu, ödeme ve not kayıtlarıyla birlikte silinecek. Bu işlem geri alınamaz.',
+  },
+  minuten: { de: '{n} Min.', tr: '{n} dk.' },
+  weitereTermine: { de: '+{n} weitere', tr: '+{n} daha' },
+  kalenderwoche: { de: 'Kalenderwoche {n}', tr: '{n}. hafta' },
+  anzahlTermine: { de: '{n} Termine', tr: '{n} randevu' },
+  anzahlTermineEins: { de: '{n} Termin', tr: '{n} randevu' },
+  anzahlAnwesend: { de: '{n} von {gesamt} da', tr: '{n}/{gesamt} kişi burada' },
+  unpassendeTermine: { de: '{n} Termine passen nicht mehr', tr: '{n} randevu artık uymuyor' },
+  unpassendeTermineEins: { de: '{n} Termin passt nicht mehr', tr: '{n} randevu artık uymuyor' },
+  nochTermine: { de: 'Noch {n} von {gesamt}', tr: '{gesamt} randevudan {n} tanesi kaldı' },
+  freieDauer: { de: 'Je {n} Minuten', tr: 'Her biri {n} dakika' },
+  tageOhnePlan: {
+    de: '{n} Tage ohne Eintrag im Dienstplan',
+    tr: '{n} gün için çalışma planı girilmemiş',
+  },
+  tageOhnePlanEins: {
+    de: '{n} Tag ohne Eintrag im Dienstplan',
+    tr: '{n} gün için çalışma planı girilmemiş',
+  },
+  abTag: { de: 'ab {tag}', tr: '{tag} gününden itibaren' },
+  neuerTerminUm: {
+    de: 'Neuer Termin um {zeit}, {spalte}',
+    tr: 'Saat {zeit} yeni randevu, {spalte}',
+  },
+  absagenFrage: {
+    de: 'Der Termin von {name} am {datum} um {zeit} wird abgesagt und die Zeit wieder frei. {name} wird nicht automatisch benachrichtigt.',
+    tr: '{name} adına {datum} tarihinde saat {zeit} için alınan randevu iptal edilecek ve bu saat yeniden boşalacak. {name} otomatik olarak bilgilendirilmez.',
+  },
+  nichtVor: {
+    de: 'Das Datum darf nicht vor dem {datum} liegen',
+    tr: 'Tarih {datum} tarihinden önce olamaz',
   },
   nichtNach: {
     de: 'Das Datum darf nicht nach dem {datum} liegen',

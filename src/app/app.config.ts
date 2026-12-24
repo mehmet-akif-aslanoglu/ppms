@@ -4,6 +4,7 @@ import {
   provideRouter,
   withComponentInputBinding,
   withInMemoryScrolling,
+  withRouterConfig,
 } from '@angular/router';
 import { provideLucideConfig } from '@lucide/angular';
 import { routes } from './app.routes';
@@ -17,6 +18,8 @@ export const appConfig: ApplicationConfig = {
       routes,
       withComponentInputBinding(),
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }),
+      // Bleibt man nach „Zurück“ doch auf der Seite, stimmt der Verlauf im Browser weiterhin.
+      withRouterConfig({ canceledNavigationResolution: 'computed' }),
     ),
     { provide: TitleStrategy, useExisting: Seitentitel },
     provideLucideConfig({ size: 20, strokeWidth: 1.75 }),

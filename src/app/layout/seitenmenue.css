@@ -126,7 +126,7 @@ nav a.aktiv {
   display: block;
 }
 
-/* Am Handy kommt das Menü von unten. Seiten und Suche stehen schon in den Leisten. */
+/* Am Handy kommt das Menü von unten. Die Suche und die meisten Seiten stehen schon in den Leisten. */
 @media (max-width: 767px) {
   :host {
     padding: 16px;
@@ -138,7 +138,7 @@ nav a.aktiv {
   }
 
   .suche,
-  nav {
+  nav .in-tab-leiste {
     display: none;
   }
 }

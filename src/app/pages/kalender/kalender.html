@@ -1,0 +1,119 @@
+<app-kopfleiste titel="Kalender" [icon]="icon">
+  <button type="button" class="knopf primaer" (click)="anlegen()">
+    <svg lucidePlus></svg>
+    {{ 'Termin anlegen' | t }}
+  </button>
+</app-kopfleiste>
+
+<div class="seite">
+  <header>
+    <div class="titel">
+      <h1>{{ zeitraum() }}</h1>
+      <p role="status">{{ anzahl() | t }}</p>
+    </div>
+    <div class="steuerung">
+      @if (modus() !== 'tag') {
+        <select
+          class="eingabe"
+          [attr.aria-label]="'Berater:in' | t"
+          (change)="zeige({ berater: $any($event.target).value || null })"
+        >
+          <option value="" [selected]="!person()">{{ 'Allgemein' | t }}</option>
+          @for (name of alleBerater; track name) {
+            <option [value]="name" [selected]="name === person()">{{ name }}</option>
+          }
+        </select>
+      }
+      <fieldset class="segment">
+        <legend class="nur-vorlesen">{{ 'Ansicht' | t }}</legend>
+        @for (a of ansichten; track a.wert) {
+          <label>
+            <input
+              type="radio"
+              name="ansicht"
+              [checked]="modus() === a.wert"
+              (change)="zeige({ ansicht: a.wert })"
+            />
+            <span>{{ a.text | t }}</span>
+          </label>
+        }
+      </fieldset>
+      <div class="blaettern">
+        <button
+          type="button"
+          class="knopf nur-icon"
+          [attr.aria-label]="'Zurück' | t"
+          (click)="blaettern(-1)"
+        >
+          <svg lucideChevronLeft></svg>
+        </button>
+        <button type="button" class="knopf" (click)="zuHeute()">{{ 'Heute' | t }}</button>
+        <button
+          type="button"
+          class="knopf nur-icon"
+          [attr.aria-label]="'Weiter' | t"
+          (click)="blaettern(1)"
+        >
+          <svg lucideChevronRight></svg>
+        </button>
+      </div>
+      <button
+        type="button"
+        class="knopf pdf"
+        [attr.aria-label]="'Termine als PDF' | t"
+        [disabled]="laedt()"
+        (click)="alsPdf()"
+      >
+        <svg lucideFileDown></svg>
+        PDF
+      </button>
+    </div>
+  </header>
+
+  @switch (modus()) {
+    @case ('monat') {
+      <app-monat
+        [datum]="tag()"
+        [tage]="gezeigteTage()"
+        [termine]="geplante()"
+        [plaene]="plaene()"
+        [leistungen]="leistungen()"
+        (anlegen)="anlegen($event)"
+        (bearbeiten)="bearbeiten($event)"
+        (oeffneTag)="oeffneTag($event)"
+      />
+    }
+    @case ('liste') {
+      <app-termin-liste
+        [termine]="alleTermine()"
+        [plaene]="plaene()"
+        [leistungen]="leistungen()"
+        (bearbeiten)="bearbeiten($event)"
+        (oeffneTag)="oeffneTag($event)"
+      />
+    }
+    @default {
+      @if (schmal()) {
+        <app-termin-liste
+          [tage]="gezeigteTage()"
+          [termine]="alleTermine()"
+          [plaene]="plaene()"
+          [leistungen]="leistungen()"
+          (bearbeiten)="bearbeiten($event)"
+          (oeffneTag)="oeffneTag($event)"
+        />
+      } @else {
+        <app-raster
+          [modus]="modus() === 'woche' ? 'woche' : 'tag'"
+          [tage]="gezeigteTage()"
+          [termine]="geplante()"
+          [plaene]="plaene()"
+          [leistungen]="leistungen()"
+          (anlegen)="anlegen($event)"
+          (bearbeiten)="bearbeiten($event)"
+          (oeffneTag)="oeffneTag($event)"
+        />
+      }
+    }
+  }
+</div>

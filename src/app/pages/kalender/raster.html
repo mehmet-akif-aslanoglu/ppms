@@ -1,0 +1,122 @@
+<section
+  class="raster"
+  appRasterZoom
+  #zoom="rasterZoom"
+  [class.tag]="modus() === 'tag'"
+  [style.--personen]="spalten().length - 1"
+  [style.--breiten]="breiten()"
+  [attr.aria-label]="zeitraum()"
+>
+  <div class="kopf">
+    <div class="zoom">
+      <button
+        type="button"
+        [attr.aria-label]="'Stunden kleiner' | t"
+        [title]="'Stunden kleiner' | t"
+        [attr.aria-disabled]="zoom.amKleinsten()"
+        (click)="zoom.stufe(-1)"
+      >
+        <svg lucideZoomOut></svg>
+      </button>
+      <button
+        type="button"
+        [attr.aria-label]="'Stunden größer' | t"
+        [title]="'Stunden größer' | t"
+        [attr.aria-disabled]="zoom.amGroessten()"
+        (click)="zoom.stufe(1)"
+      >
+        <svg lucideZoomIn></svg>
+      </button>
+    </div>
+    <div class="seitlich">
+      @for (s of spalten(); track s.id) {
+        <h2 [class.heute]="modus() === 'woche' && s.istHeute">
+          @if (modus() === 'woche') {
+            <button type="button" (click)="oeffneTag.emit(s.datum)">
+              {{ s.titel }}
+              <span class="unterzeile">{{ s.zusatz }}</span>
+            </button>
+          } @else {
+            {{ s.titel }}
+            <span class="unterzeile">{{ s.zusatz }}</span>
+          }
+        </h2>
+      }
+    </div>
+  </div>
+  <div class="koerper">
+    <div class="stunden" aria-hidden="true">
+      @for (stunde of stunden; track stunde) {
+        <span class="klein" [style.--von]="ab(stunde)">{{ stunde }}</span>
+      }
+    </div>
+    <div class="seitlich">
+      @for (s of spalten(); track s.id) {
+        <div
+          class="spalte"
+          [class.allgemein]="!s.berater"
+          [style.--offen-ab]="s.offenAb"
+          [style.--offen-bis]="s.offenBis"
+        >
+          <!-- Nur für die Maus. Mit der Tastatur geht es über „Termin anlegen“. -->
+          @for (zeit of felder; track zeit) {
+            <button
+              type="button"
+              class="frei"
+              tabindex="-1"
+              [class.volle-stunde]="zeit.endsWith(':00')"
+              [disabled]="zu(s, zeit)"
+              [attr.aria-label]="'neuerTerminUm' | satz: { zeit, spalte: s.titel }"
+              (click)="anlegen.emit({ datum: s.datum, von: zeit, berater: s.berater })"
+            >
+              <span>{{ zeit }}</span>
+            </button>
+          }
+          @for (sperre of s.sperren; track sperre.id) {
+            @let f = flaeche(sperre);
+            @if (f.dauer > 0) {
+              <div class="sperre" [style.--von]="f.von" [style.--dauer]="f.dauer">
+                <strong>{{ sperre.grund | t }}</strong>
+                @if (sperre.zeit; as zeit) {
+                  <span>{{ zeit.von }}–{{ zeit.bis }}</span>
+                }
+                @if (sperre.notiz) {
+                  <span>{{ sperre.notiz }}</span>
+                }
+              </div>
+            }
+          }
+          @for (p of s.termine; track p.termin.id) {
+            @let t = p.termin;
+            <button
+              type="button"
+              class="termin"
+              [class.verbunden]="verbunden() === t.id"
+              [style.--farbe]="farbe(t)"
+              [style.--von]="ab(t.von)"
+              [style.--dauer]="t.dauer"
+              [style.--spur]="p.spur"
+              [style.--spuren]="p.spuren"
+              [title]="hinweis(t)"
+              (mouseenter)="verbinde(t)"
+              (mouseleave)="verbunden.set(null)"
+              (focus)="beiFokus(t, $event)"
+              (blur)="verbunden.set(null)"
+              (click)="bearbeiten.emit(t)"
+            >
+              <span class="inhalt">
+                <strong>{{ t.von }} {{ t.name }}</strong>
+                <span class="zusatz">
+                  <span>{{ leistung(t) | t }}</span>
+                  @if (t.berater && !s.berater) {
+                    <span class="berater">{{ t.berater }}</span>
+                  }
+                </span>
+              </span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</section>

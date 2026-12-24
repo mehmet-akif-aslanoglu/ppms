@@ -1,11 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon, LucideMenu } from '@lucide/angular';
 import { TPipe } from '../i18n/pipes';
 import { MenueZustand } from './menue-zustand';
 import { aktiverMenuepunkt, MENUE } from './menuepunkte';
 
-/** Feste Leiste unten am Handy. „Menü“ öffnet Sprache und Abmelden. */
+/** Feste Leiste unten am Handy. „Menü“ öffnet die übrigen Seiten, Sprache und Abmelden. */
 @Component({
   selector: 'app-tab-leiste',
   imports: [RouterLink, TPipe, LucideDynamicIcon, LucideMenu],
@@ -19,12 +19,13 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
           [attr.aria-label]="punkt.text | t"
         >
           <span class="symbol"><svg [lucideIcon]="punkt.icon"></svg></span>
-          <span>{{ punkt.kurz | t }}</span>
+          <span>{{ punkt.kurz! | t }}</span>
         </a>
       }
       <button
         #knopf
         type="button"
+        [class.aktiv]="imMenue()"
         [attr.aria-expanded]="menue.offen()"
         (click)="menue.oeffne(knopf)"
       >
@@ -99,6 +100,10 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
 })
 export class TabLeiste {
   protected readonly menue = inject(MenueZustand);
-  protected readonly punkte = MENUE;
+  protected readonly punkte = MENUE.filter((p) => p.kurz);
   protected readonly aktiv = aktiverMenuepunkt();
+  /** Die offene Seite steht nicht in der Leiste, sondern unter „Menü“. */
+  protected readonly imMenue = computed(() =>
+    MENUE.some((p) => !p.kurz && p.link === this.aktiv()),
+  );
 }

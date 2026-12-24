@@ -1,0 +1,313 @@
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+
+h1 {
+  font-size: 28px;
+  line-height: 36px;
+}
+
+.blaettern {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- Woche ---------- */
+.woche {
+  --avatar-groesse: 32px;
+  --avatar-schrift: 13px;
+}
+
+.woche h2 {
+  position: relative;
+  padding: 4px 8px;
+  border-radius: var(--radius-innen);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.woche .heute {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* Kennzeichnet ungespeicherte Tage. Die Speicherleiste zeigt denselben Punkt mit Text. */
+.punkt {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--pending);
+}
+
+/* Auf der Ecke, damit nichts verrutscht */
+.woche .punkt {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+}
+
+.warnung {
+  padding: 4px 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--pending);
+}
+
+.zu {
+  display: grid;
+  align-content: center;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.schalter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.schalter:disabled {
+  cursor: default;
+}
+
+.schalter:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Nur mit Maus: Am Touchscreen bliebe die Farbe nach dem Antippen stehen. */
+@media (hover: hover) {
+  .schalter:enabled:hover {
+    background: var(--raised);
+  }
+}
+
+.haken {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  color: transparent;
+}
+
+.haken svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ungeplant .haken {
+  border-style: dashed;
+}
+
+[aria-pressed='true'] .haken {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.vorbei h2 {
+  color: var(--text-3);
+}
+
+.vorbei .haken {
+  border-color: var(--line);
+}
+
+.vorbei [aria-pressed='true'] .haken {
+  background: var(--raised);
+  color: var(--text-2);
+}
+
+.fuss .knopf {
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 15px;
+  line-height: 20px;
+  white-space: normal;
+  color: var(--accent);
+}
+
+/* ---------- Gesperrte Zeiten ---------- */
+td .knopf {
+  padding: 0 12px;
+  color: var(--accent);
+}
+
+.notiz {
+  overflow-wrap: anywhere;
+}
+
+.keine {
+  padding: 20px;
+  color: var(--text-2);
+}
+
+/* Beim Springen mit der Tabulatortaste bleibt der Fokus über der Speicherleiste sichtbar. */
+.schalter,
+.fuss .knopf,
+.warnung,
+td .knopf {
+  scroll-margin-bottom: 128px;
+}
+
+/* ---------- Ab Tablet: eine Spalte pro Tag, alle Zeilen auf gleicher Höhe ---------- */
+@media (min-width: 768px) {
+  .woche {
+    display: grid;
+    grid-template-columns: clamp(152px, 16vw, 224px) repeat(5, minmax(0, 1fr));
+    grid-template-rows: auto repeat(var(--personen), minmax(56px, auto)) auto;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-karte);
+    background: var(--card);
+    box-shadow: var(--schatten);
+  }
+
+  .namen,
+  .tag {
+    display: grid;
+    grid-template-rows: subgrid;
+  }
+
+  .namen {
+    grid-row: 2 / span var(--personen);
+  }
+
+  .namen li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px 4px 16px;
+    line-height: 20px;
+  }
+
+  .tag {
+    grid-row: 1 / -1;
+    border-left: 1px solid var(--line);
+  }
+
+  .kopf {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: 4px;
+    padding: 12px 8px;
+    text-align: center;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+
+  .schalter {
+    justify-content: center;
+    border-top: 1px solid var(--line);
+  }
+
+  .schalter app-avatar,
+  .person {
+    display: none;
+  }
+
+  .zu {
+    grid-row: 2 / -1;
+    justify-items: center;
+    padding: 12px 8px;
+    background: var(--page);
+    text-align: center;
+  }
+
+  /* Platz für beide Knöpfe, damit beim ersten Klick nichts verrutscht */
+  .fuss {
+    display: grid;
+    align-content: start;
+    min-height: 100px;
+    padding: 4px;
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* ---------- Handy: eine Karte pro Tag ---------- */
+@media (max-width: 767px) {
+  h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .blaettern {
+    width: 100%;
+  }
+
+  .blaettern .knopf:not(.nur-icon) {
+    flex: 1;
+  }
+
+  .woche {
+    display: grid;
+    gap: 12px;
+  }
+
+  .namen,
+  .notiz.leer {
+    display: none;
+  }
+
+  .tag {
+    display: grid;
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-karte);
+    background: var(--card);
+    box-shadow: var(--schatten);
+  }
+
+  .kopf {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-bottom: 8px;
+  }
+
+  .kopf h2 {
+    margin-left: -8px;
+  }
+
+  .ganz {
+    width: 100%;
+  }
+
+  .warnung {
+    padding: 12px 0;
+  }
+
+  .schalter {
+    padding: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .person {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .fuss {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    margin: 0 -8px;
+    padding-top: 4px;
+    border-top: 1px solid var(--line);
+  }
+}

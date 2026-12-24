@@ -1,0 +1,72 @@
+<div class="karte tabellen-karte">
+  @for (gruppe of gruppen(); track gruppe.datum) {
+    <section>
+      <h2>
+        <button
+          type="button"
+          class="tag"
+          [class.heute]="gruppe.datum === heute"
+          [attr.aria-current]="gruppe.datum === heute ? 'date' : null"
+          [attr.aria-label]="sprache.tagLang(gruppe.datum)"
+          (click)="oeffneTag.emit(gruppe.datum)"
+        >
+          <span class="nummer">{{ gruppe.nummer }}</span>
+          <span>{{ gruppe.text }}</span>
+        </button>
+      </h2>
+      <ul>
+        @for (s of gruppe.sperren; track s.id) {
+          <li class="zeile sperre">
+            @if (s.zeit) {
+              <span class="zeit">
+                <span>{{ s.zeit.von }}</span>
+                <span class="strich">–</span>
+                <span class="bis">{{ s.zeit.bis }}</span>
+              </span>
+            } @else {
+              <span class="zeit ganztags">{{ 'Ganztägig' | t }}</span>
+            }
+            <span class="name">{{ s.grund | t }}</span>
+            @if (s.text) {
+              <span class="text">{{ s.text }}</span>
+            }
+          </li>
+        }
+        @for (t of gruppe.termine; track t.id) {
+          <li>
+            <!-- Abgesagte Termine bleiben sichtbar, lassen sich aber nicht mehr öffnen. -->
+            <button
+              type="button"
+              class="zeile"
+              [disabled]="t.status === 'Abgesagt'"
+              (click)="bearbeiten.emit(t)"
+            >
+              <span class="punkt" [style.background]="farbe(t, leistungen())"></span>
+              <span class="zeit">
+                <span>{{ t.von }}</span>
+                <span class="strich">–</span>
+                <span class="bis">{{ ende(t) }}</span>
+              </span>
+              <strong class="name">{{ t.name }}</strong>
+              <span class="leistung">{{ leistung(t, leistungen()) | t }}</span>
+              <span class="berater" [class.klein]="!t.berater">
+                {{ t.berater ?? 'Allgemein' | t }}
+              </span>
+              @if (t.notiz) {
+                <span class="notiz klein">{{ t.notiz }}</span>
+              }
+              @if (t.status === 'Abgesagt') {
+                <span class="nur-vorlesen">{{ 'Abgesagt' | t }}</span>
+              }
+            </button>
+          </li>
+        }
+        @if (gruppe.leer) {
+          <li class="leer">{{ 'Keine Termine' | t }}</li>
+        }
+      </ul>
+    </section>
+  } @empty {
+    <p class="leer">{{ 'Keine Termine' | t }}</p>
+  }
+</div>

@@ -1,0 +1,83 @@
+/* Nur für Papier, daher Maße in pt und mm. Lesbar auch ohne Farben und Hintergründe. */
+:host {
+  font-size: 10pt;
+  line-height: 14pt;
+}
+
+header {
+  margin-bottom: 6mm;
+}
+
+h1 {
+  font-size: 20pt;
+  line-height: 26pt;
+}
+
+header p {
+  font-size: 12pt;
+  line-height: 17pt;
+}
+
+table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+/* Der Kopf wiederholt sich dadurch auf jeder Seite. */
+thead {
+  display: table-header-group;
+}
+
+thead,
+tr,
+.zusammen {
+  break-inside: avoid;
+}
+
+th,
+td {
+  padding: 1.5mm 3mm 1.5mm 0;
+  border-bottom: 0.5pt solid var(--text-3);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+thead th {
+  border-bottom: 1pt solid var(--text);
+  font-weight: 600;
+}
+
+.zeit {
+  width: 27mm;
+}
+
+.person {
+  width: 34mm;
+}
+
+.leistung {
+  width: 38mm;
+}
+
+.berater {
+  width: 27mm;
+}
+
+.telefon {
+  width: 28mm;
+}
+
+.tag {
+  padding-top: 5mm;
+  border-bottom: 1pt solid var(--text);
+  font-size: 12pt;
+  line-height: 16pt;
+  font-weight: 800;
+}
+
+.name,
+.sperre {
+  font-weight: 600;
+}

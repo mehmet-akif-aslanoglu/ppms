@@ -12,6 +12,7 @@
   @for (punkt of menue; track punkt.link) {
     <a
       [routerLink]="punkt.link"
+      [class.in-tab-leiste]="punkt.kurz"
       [class.aktiv]="aktiv() === punkt.link"
       [attr.aria-current]="aktiv() === punkt.link ? 'page' : null"
     >

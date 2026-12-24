@@ -1,0 +1,122 @@
+<app-dialog-rahmen
+  [titel]="termin ? 'Termin bearbeiten' : 'Termin anlegen'"
+  (speichern)="speichern()"
+>
+  <div class="feld-raster" [formGroup]="form">
+    @if (mitglied()) {
+      <div class="feld breit">
+        <span class="beschriftung">{{ 'Mitglied' | t }}</span>
+        <div class="gewaehlt">
+          <strong>{{ form.controls.name.value }}</strong>
+          @if (termin) {
+            <button type="button" class="knopf still" (click)="oeffneMitglied()">
+              <svg lucideUser></svg>
+              {{ 'Akte öffnen' | t }}
+            </button>
+          }
+          <button
+            type="button"
+            class="knopf still nur-icon"
+            [attr.aria-label]="'Andere Person wählen' | t"
+            [title]="'Andere Person wählen' | t"
+            (click)="loeseMitglied()"
+          >
+            <svg lucideX></svg>
+          </button>
+        </div>
+      </div>
+    } @else {
+      <div class="breit person">
+        <app-textfeld label="Name oder Mitgliedsnr." [control]="form.controls.name" />
+        @if (treffer().length) {
+          <ul [attr.aria-label]="'Mitglieder' | t">
+            @for (m of treffer(); track m.num) {
+              <li>
+                <button type="button" (click)="waehle(m)">
+                  <strong>{{ mitgliedName(m) }}</strong>
+                  <span class="klein">{{ nr(m) }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+        <p class="klein">
+          {{
+            'Mitglied aus der Liste wählen oder bei Nichtmitgliedern nur den Namen eintragen' | t
+          }}
+        </p>
+      </div>
+      <app-textfeld
+        class="breit"
+        label="Telefon"
+        platzhalter="Optional"
+        [control]="form.controls.telefon"
+      />
+    }
+
+    <div class="feld breit">
+      <label for="leistung">{{ 'Leistung' | t }}</label>
+      <select id="leistung" class="eingabe" formControlName="leistungId">
+        @for (l of leistungen; track l.id) {
+          <option [value]="l.id">{{ l.name | t }}</option>
+        }
+      </select>
+    </div>
+    <div class="feld">
+      <label for="berater">{{ 'Berater:in' | t }}</label>
+      <select id="berater" class="eingabe" formControlName="berater">
+        <option [ngValue]="null">{{ 'Allgemein' | t }}</option>
+        @for (name of berater; track name) {
+          <option [ngValue]="name">{{ name }}</option>
+        }
+      </select>
+    </div>
+    <div class="feld">
+      <label for="dauer">{{ 'Dauer' | t }}</label>
+      <select id="dauer" class="eingabe" formControlName="dauer">
+        @for (n of dauern; track n) {
+          <option [ngValue]="n">{{ 'minuten' | satz: { n } }}</option>
+        }
+      </select>
+    </div>
+    <app-textfeld label="Datum" art="datum" [control]="form.controls.datum" />
+    <div class="feld">
+      <label for="von">{{ 'Freie Zeiten' | t }}</label>
+      <select
+        id="von"
+        class="eingabe"
+        formControlName="von"
+        [attr.aria-invalid]="zeitFehler ? true : null"
+        [attr.aria-describedby]="
+          zeitFehler ? 'von-fehler' : ausserhalbGewaehlt ? 'von-hinweis' : null
+        "
+      >
+        <option value="" disabled>{{ 'Bitte wählen' | t }}</option>
+        @for (gruppe of zeitgruppen(); track gruppe.titel) {
+          <optgroup [label]="gruppe.titel | t">
+            @for (zeit of gruppe.zeiten; track zeit) {
+              <option [value]="zeit">{{ zeit }}</option>
+            }
+          </optgroup>
+        }
+      </select>
+      @if (zeitFehler; as text) {
+        <p class="feld-fehler" id="von-fehler" role="alert">{{ text | t }}</p>
+      } @else if (ausserhalbGewaehlt) {
+        <p class="klein" id="von-hinweis">
+          {{ 'Außerhalb der Öffnungszeiten, nur durch Mitarbeiter:innen möglich' | t }}
+        </p>
+      }
+    </div>
+    <div class="feld breit">
+      <label for="notiz">{{ 'Notiz' | t }}</label>
+      <textarea id="notiz" class="eingabe" formControlName="notiz"></textarea>
+    </div>
+    @if (termin) {
+      <button type="button" class="knopf still absagen" (click)="absagen()">
+        <svg lucideCalendarX></svg>
+        {{ 'Termin absagen' | t }}
+      </button>
+    }
+  </div>
+</app-dialog-rahmen>

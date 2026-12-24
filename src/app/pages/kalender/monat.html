@@ -1,0 +1,97 @@
+<div class="karte tabellen-karte">
+  <table [attr.aria-label]="sprache.monatJahr(datum())">
+    <thead>
+      <tr>
+        <td class="woche"></td>
+        @for (tag of wochentage(); track $index) {
+          <th scope="col" [attr.aria-label]="tag.lang">
+            <span class="lang">{{ tag.lang }}</span>
+            <span class="kurz">{{ tag.kurz }}</span>
+          </th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (woche of wochen(); track $index) {
+        <tr>
+          <th
+            scope="row"
+            class="woche"
+            [attr.aria-label]="'kalenderwoche' | satz: { n: woche.nummer }"
+            [title]="'kalenderwoche' | satz: { n: woche.nummer }"
+          >
+            {{ woche.nummer }}
+          </th>
+          @for (z of woche.zellen; track z.datum) {
+            <td
+              [class.ruhig]="z.ruhig"
+              [class.anderer-monat]="!z.imMonat"
+              [class.heute]="z.istHeute"
+              [attr.aria-current]="z.istHeute ? 'date' : null"
+            >
+              @if (z.buchbar) {
+                <!-- Nur für die Maus. Mit der Tastatur geht es über „Termin anlegen“. -->
+                <button
+                  type="button"
+                  class="frei"
+                  tabindex="-1"
+                  [attr.aria-label]="('Termin anlegen' | t) + ', ' + z.name"
+                  (click)="anlegen.emit({ datum: z.datum })"
+                ></button>
+              }
+              <button
+                type="button"
+                class="nummer"
+                [attr.aria-label]="z.name"
+                (click)="oeffneTag.emit(z.datum)"
+              >
+                {{ z.nummer }}
+              </button>
+
+              @if (z.sperre) {
+                <p class="sperre" [title]="z.sperrHinweis">{{ z.sperre }}</p>
+              }
+
+              @if (z.anzahl) {
+                <ul>
+                  @for (e of z.sichtbar; track e.termin.id) {
+                    <li>
+                      <button
+                        type="button"
+                        class="zeile"
+                        [title]="e.hinweis"
+                        (click)="bearbeiten.emit(e.termin)"
+                      >
+                        <span class="punkt" [style.background]="e.farbe"></span>
+                        <span>{{ e.termin.von }}</span>
+                        <span class="name">{{ e.termin.name }}</span>
+                      </button>
+                    </li>
+                  }
+                  @if (z.weitere) {
+                    <li>
+                      <button type="button" class="zeile mehr" (click)="oeffneTag.emit(z.datum)">
+                        <span class="name">{{ 'weitereTermine' | satz: { n: z.weitere } }}</span>
+                        <span class="nur-vorlesen">, {{ z.name }}</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+
+                <p class="kompakt">
+                  @for (e of z.punkte; track e.termin.id) {
+                    <span class="punkt" [style.background]="e.farbe"></span>
+                  }
+                  <span aria-hidden="true">{{ z.anzahl }}</span>
+                  <span class="nur-vorlesen">{{
+                    (z.anzahl === 1 ? 'anzahlTermineEins' : 'anzahlTermine') | satz: { n: z.anzahl }
+                  }}</span>
+                </p>
+              }
+            </td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

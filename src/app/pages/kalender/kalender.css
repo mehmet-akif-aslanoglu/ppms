@@ -1,0 +1,54 @@
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+
+h1 {
+  font-size: 28px;
+  line-height: 36px;
+}
+
+.titel p {
+  color: var(--text-2);
+}
+
+.steuerung,
+.blaettern {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.steuerung select {
+  width: 200px;
+}
+
+@media (max-width: 767px) {
+  h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .steuerung,
+  .steuerung select {
+    width: 100%;
+  }
+
+  .segment,
+  .blaettern,
+  .pdf {
+    flex: 1 1 auto;
+  }
+
+  /* Schmaler, damit Blättern und PDF auch bei 320px in einer Zeile stehen */
+  .steuerung .knopf:not(.nur-icon) {
+    padding: 0 12px;
+  }
+
+  .blaettern .knopf:not(.nur-icon) {
+    flex: 1;
+  }
+}

@@ -11,7 +11,7 @@ export const DIALOG = {
   autoFocus: '.eingabe, [data-fokus]',
 };
 
-/** Rahmen mit Titel, Schließen-Knopf, Inhalt und Knopfleiste. */
+/** Rahmen mit Titel, Schließen-Knopf, Inhalt und Knopfleiste. Ein Knopf mit `zusatzknopf` steht dort in der Mitte. */
 @Component({
   selector: 'app-dialog-rahmen',
   imports: [TPipe, LucideX],
@@ -33,6 +33,7 @@ export const DIALOG = {
         <button type="button" class="knopf still" (click)="ref.close()">
           {{ 'Abbrechen' | t }}
         </button>
+        <ng-content select="[zusatzknopf]" />
         <button
           type="submit"
           class="knopf"
@@ -87,6 +88,10 @@ export const DIALOG = {
       .inhalt,
       footer {
         padding-inline: 16px;
+      }
+      /* Drei Knöpfe passen nicht nebeneinander. */
+      footer:has(> :nth-child(3)) {
+        flex-direction: column;
       }
     }
   `,

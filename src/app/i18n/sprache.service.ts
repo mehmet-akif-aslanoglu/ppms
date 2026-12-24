@@ -37,6 +37,40 @@ export class SpracheService {
     return this.datumMit(datum, { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
+  /** „Do., 10.12.“ */
+  tagKurz(datum: string): string {
+    return this.datumMit(datum, { weekday: 'short', day: 'numeric', month: 'numeric' });
+  }
+
+  /** „Donnerstag, 10. Dezember 2026“ */
+  tagLang(datum: string): string {
+    return this.datumMit(datum, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  }
+
+  /** „7.–11. Dezember 2026“ */
+  spanne(von: string, bis: string): string {
+    return new Intl.DateTimeFormat(this.sprache() === 'tr' ? 'tr-TR' : 'de-AT', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).formatRange(parseDatum(von)!, parseDatum(bis)!);
+  }
+
+  /** „Dezember 2026“ */
+  monatJahr(datum: string): string {
+    return this.datumMit(datum, { month: 'long', year: 'numeric' });
+  }
+
+  /** „Donnerstag“ oder kurz „Do.“ */
+  wochentag(datum: string, laenge: 'long' | 'short' = 'long'): string {
+    return this.datumMit(datum, { weekday: laenge });
+  }
+
   monat(datum: string): string {
     return this.datumMit(datum, { month: 'long' });
   }
