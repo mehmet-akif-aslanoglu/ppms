@@ -1,8 +1,36 @@
 # PPMS-Frontend
 
-Mitgliederverwaltung des Vereins Perspektive in Wien. Aufbau, Befehle, Übersetzungen und der Weg zum Backend stehen im [README](README.md), bitte zuerst lesen. Hier stehen nur die Regeln, die beim Arbeiten gelten.
+Mitgliederverwaltung des Vereins Perspektive in Wien. Aufbau, Befehle, Übersetzungen und der Weg zum Backend stehen im [README](README.md), bitte zuerst lesen. Hier stehen die Regeln, die beim Arbeiten gelten, und das Projektgedächtnis: was entschieden wurde und was offen ist.
 
 Antworten, Texte in der Oberfläche, Kommentare und Commit-Nachrichten sind auf Deutsch.
+
+## Projektgedächtnis
+
+Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes löschen. Nur Dinge, die nicht schon im Code oder im README stehen, und nichts Internes, denn die Datei ist öffentlich.
+
+**Ziel**
+
+- Alle Aufgaben des Vereins in einem eigenen System, auch die Terminbuchung, die bisher in einem fremden Programm läuft. Es soll einfacher zu bedienen sein als dieses.
+- Geplant sind zwei Websites, eine für Mitarbeiter:innen (dieses Projekt) und später eine für Kund:innen. Beide nutzen ein gemeinsames Backend.
+
+**Entschieden**
+
+- Kund:innen verlangen selten eine bestimmte Person. Termine sind deshalb normalerweise „Allgemein“. Dort stehen alle Termine, eine eigene Spalte bekommt nur, wer einen eigenen Termin hat.
+- Alle können jede Leistung übernehmen. Es gibt keine Zuordnung von Personen zu Leistungen.
+- Gearbeitet wird in Teilzeit. Ein Häkchen im Dienstplan heißt „da während der Öffnungszeiten“, halbe Tage gibt es nicht.
+- Namen und Dauer der Leistungen sind vom Verein vorgegeben. Nicht umbenennen oder kürzen.
+- Auf der Übersicht stehen volle Namen, nicht abgekürzt.
+
+**Nur angenommen, noch nicht bestätigt**
+
+- Mitarbeiter:innen tragen Termine zwischen 8 und 17 Uhr ein.
+
+**Offen**
+
+- Backend, echte Anmeldung und Fehlermeldungen beim Laden, siehe README.
+- Website für Kund:innen mit Online-Buchung, SMS an Kund:innen.
+- Weitere Ideen für die Übersicht: wer heute im Dienst ist, Auslastung der Woche, nächste Schließtage.
+- Den Zoom im Kalender auf einem echten iPad ausprobieren. In Safari am Mac geht er vermutlich nur über die Knöpfe.
 
 ## Daten und Datenschutz
 
