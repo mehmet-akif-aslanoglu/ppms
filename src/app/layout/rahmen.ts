@@ -38,7 +38,7 @@ import { TabLeiste } from './tab-leiste';
       width: 256px;
       overflow-y: auto;
       border-right: 1px solid var(--line);
-      background: var(--accent-soft);
+      background: var(--menue-grund);
     }
     main {
       min-height: 100dvh;

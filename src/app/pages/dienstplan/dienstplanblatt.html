@@ -1,0 +1,60 @@
+<h1>{{ 'Dienstplan' | t }}</h1>
+<p class="zeitraum">{{ zeitraum() }}</p>
+
+<table>
+  <thead>
+    <tr>
+      <th class="person">{{ 'Name' | t }}</th>
+      @for (tag of tage(); track tag.datum) {
+        <th>
+          {{ tag.titel }}
+          @if (tag.geaendert) {
+            <p>{{ 'Nicht gespeichert' | t }}</p>
+          }
+          @if (!tag.zu) {
+            @for (sperre of tag.teilweise; track sperre.id) {
+              <p>
+                <strong>{{ sperre.zeit?.von }}–{{ sperre.zeit?.bis }}</strong>
+                {{ sperre.grund | t }}
+                @if (sperre.notiz) {
+                  · {{ sperre.notiz }}
+                }
+              </p>
+            }
+          }
+        </th>
+      }
+    </tr>
+  </thead>
+  <tbody>
+    @for (person of alleBerater; track person; let erste = $first) {
+      <tr>
+        <th class="person">{{ person }}</th>
+        @for (tag of tage(); track tag.datum) {
+          @if (!tag.zu && tag.anwesend; as da) {
+            <td>
+              @if (da.includes(person)) {
+                <svg lucideCheck></svg>
+                <span class="nur-vorlesen">{{ 'Anwesend' | t }}</span>
+              } @else {
+                –
+              }
+            </td>
+          } @else if (erste) {
+            <!-- Geschlossen oder nicht geplant gilt für alle, daher ein Feld über alle Zeilen. -->
+            <td [attr.rowspan]="alleBerater.length">
+              @if (tag.zu; as sperre) {
+                <strong>{{ sperre.grund | t }}</strong>
+                @if (sperre.notiz) {
+                  <p>{{ sperre.notiz }}</p>
+                }
+              } @else {
+                {{ 'Noch nicht geplant' | t }}
+              }
+            </td>
+          }
+        }
+      </tr>
+    }
+  </tbody>
+</table>

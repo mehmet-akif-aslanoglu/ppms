@@ -1,8 +1,9 @@
 import { Component, computed, input } from '@angular/core';
 
-const PASTELL = ['#fde5de', '#d9f3f6', '#fdf1d3', '#e1edfa', '#def2e5', '#f6e1ec'];
+/** So viele Farben gibt es in styles.css: --avatar-1 bis --avatar-6. */
+const FARBEN = 6;
 
-/** Initialen auf einer Pastellfarbe, die fest vom Namen abhängt. */
+/** Initialen auf einer Farbe, die fest vom Namen abhängt. */
 @Component({
   selector: 'app-avatar',
   template: `{{ initialen() }}`,
@@ -33,6 +34,6 @@ export class Avatar {
 
   protected readonly farbe = computed(() => {
     const summe = [...this.name()].reduce((s, zeichen) => s + zeichen.codePointAt(0)!, 0);
-    return PASTELL[summe % PASTELL.length];
+    return `var(--avatar-${(summe % FARBEN) + 1})`;
   });
 }

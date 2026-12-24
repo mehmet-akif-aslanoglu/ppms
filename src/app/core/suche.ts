@@ -11,6 +11,10 @@ export interface MemberFilter {
 /** Kleinschreibung nach türkischen Regeln: İ wird zu i und I wird zu ı. */
 export const klein = (text: string): string => text.normalize('NFC').toLocaleLowerCase('tr');
 
+/** Wie klein(), aber ohne türkische Sonderzeichen: „kirdal“ findet dann auch „Kırdal“. */
+export const einfach = (text: string): string =>
+  klein(text).replaceAll('ı', 'i').normalize('NFD').replace(/\p{M}/gu, '');
+
 const nameEnthaelt = (name: string, suche: string): boolean =>
   klein(name).includes(klein(suche.trim()));
 
@@ -33,7 +37,7 @@ export function passtZurSuche(m: Member, eingabe: string): boolean {
   const woerter = eingabe.split(/\s+/).filter((wort) => /\p{L}/u.test(wort));
   const ziffern = nurZiffern(eingabe);
   return (
-    woerter.every((wort) => nameEnthaelt(memberName(m), wort)) &&
+    woerter.every((wort) => einfach(memberName(m)).includes(einfach(wort))) &&
     (zifferEnthaelt(m.svn, ziffern) || zifferEnthaelt(`${m.year}${m.num}`, ziffern))
   );
 }
@@ -43,8 +47,8 @@ export function teileTreffer(
   name: string,
   suche: string,
 ): { vor: string; treffer: string; nach: string } {
-  const gesucht = klein(suche.trim());
-  const start = gesucht ? klein(name).indexOf(gesucht) : -1;
+  const gesucht = einfach(suche.trim());
+  const start = gesucht ? einfach(name).indexOf(gesucht) : -1;
   if (start < 0) return { vor: name, treffer: '', nach: '' };
   const ende = start + gesucht.length;
   return { vor: name.slice(0, start), treffer: name.slice(start, ende), nach: name.slice(ende) };

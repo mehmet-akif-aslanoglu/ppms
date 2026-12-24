@@ -1,6 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { Leistung, MemberAkte, Sperre, Termin, memberKey } from '../models';
 import { TOTAL_MEMBERS, generateDetail, initialMembers } from './beispieldaten';
+import { BEISPIELNACHRICHTEN, MockUnterhaltung } from './beispielnachrichten';
 import { ANWESEND, LEISTUNGEN, SPERREN, TERMINE } from './beispieltermine';
 
 /** Der gemeinsame Speicher aller Mock-Services. Beim Neuladen der Seite ist alles wieder wie am Anfang. */
@@ -20,6 +21,9 @@ export class MockStore {
   /** Wer an welchem Tag da ist. Tage ohne Eintrag fehlen. */
   readonly anwesend = signal<Readonly<Record<string, string[]>>>(ANWESEND);
   readonly sperren = signal<readonly Sperre[]>(SPERREN);
+
+  /** Die mit der neuesten Nachricht zuerst. */
+  readonly unterhaltungen = signal<readonly MockUnterhaltung[]>(BEISPIELNACHRICHTEN);
 
   /** Im Speicher liegen 25 Beispiele, gezählt werden alle Mitglieder des Vereins. */
   readonly gesamt = computed(() => TOTAL_MEMBERS + this.akten().length - this.start.length);

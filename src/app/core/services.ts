@@ -7,7 +7,9 @@ import {
   MemberAkte,
   MemberStatus,
   NeueBeratung,
+  Nachricht,
   NeueLeistung,
+  NeueNachricht,
   NeueSperre,
   NeuerTermin,
   NeuesMitglied,
@@ -17,6 +19,7 @@ import {
   Tagesplan,
   Termin,
   Topic,
+  Unterhaltung,
 } from './models';
 import { MemberFilter } from './suche';
 
@@ -99,6 +102,22 @@ export abstract class TerminService {
   /** Wie create(). Bleiben Zeit und Person gleich, gelingt das Speichern immer. */
   abstract update(id: string, termin: NeuerTermin): Observable<Termin | null>;
   abstract absagen(id: string): Observable<Termin>;
+}
+
+/** Der Chat zwischen den Mitarbeiter:innen. Man sieht nur Unterhaltungen, bei denen man dabei ist. */
+export abstract class NachrichtenService {
+  /** Die mit der neuesten Nachricht zuerst. */
+  abstract unterhaltungen(): Observable<Unterhaltung[]>;
+  /** Die älteste zuerst. Nach einem Jahr sind Nachrichten gelöscht. */
+  abstract nachrichten(unterhaltungId: string): Observable<Nachricht[]>;
+  abstract senden(unterhaltungId: string, neu: NeueNachricht): Observable<Nachricht>;
+  /** Merkt, dass alles bis zu dieser Nachricht gelesen ist. */
+  abstract gelesen(unterhaltungId: string, nachrichtId: string): Observable<void>;
+  /**
+   * Mit einer Person: die Direktnachrichten mit ihr, auch wenn es sie schon gibt.
+   * Mit mehreren: eine neue Gruppe, dann braucht sie einen Namen.
+   */
+  abstract beginnen(personen: string[], name: string): Observable<Unterhaltung>;
 }
 
 export interface Statistik {

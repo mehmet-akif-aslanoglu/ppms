@@ -11,7 +11,7 @@ const FARBEN: Record<Status, { grund: string; schrift: string }> = {
   Geplant: { grund: '#def2e5', schrift: '#19643d' },
   Vorbei: { grund: '#e3eceb', schrift: '#3c5a60' },
   Abgesagt: { grund: '#fde5de', schrift: '#97302a' },
-  Abgeschlossen: { grund: '#d9f3f6', schrift: '#056472' },
+  Abgeschlossen: { grund: 'var(--accent-soft)', schrift: 'var(--accent-hover)' },
 };
 
 @Component({

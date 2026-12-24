@@ -4,6 +4,11 @@
   gap: 16px;
   min-height: 100%;
   padding: 12px;
+  color: var(--menue-text);
+}
+
+.klein {
+  color: var(--menue-text-2);
 }
 
 .logo {
@@ -69,17 +74,34 @@ nav a {
   padding: 0 12px;
   border-radius: var(--radius-feld);
   text-decoration: none;
-  color: var(--text);
+  color: inherit;
 }
 
 nav a:hover {
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--menue-hover);
+}
+
+@media (hover: hover) {
+  .unten .knopf:hover {
+    background: var(--menue-hover);
+  }
 }
 
 nav a.aktiv {
-  background: var(--accent);
+  background: var(--menue-aktiv);
   font-weight: 600;
-  color: #fff;
+  color: var(--menue-aktiv-text);
+}
+
+nav app-ungelesen {
+  margin-left: auto;
+  background: var(--menue-aktiv);
+  color: var(--menue-aktiv-text);
+}
+
+.aktiv app-ungelesen {
+  background: var(--menue-aktiv-text);
+  color: var(--menue-aktiv);
 }
 
 .anzahl {
@@ -107,12 +129,19 @@ nav a.aktiv {
   width: 124px;
 }
 
+.darstellung {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 0 12px;
+  font-weight: 400;
+}
+
 .person {
   display: flex;
   align-items: center;
   gap: 12px;
   padding-top: 16px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--menue-linie);
 }
 
 .person p {

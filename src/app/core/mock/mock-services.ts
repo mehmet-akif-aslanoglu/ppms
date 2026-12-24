@@ -2,7 +2,7 @@ import { Injectable, Provider, inject, signal } from '@angular/core';
 import { Observable, defer, of } from 'rxjs';
 import { formatAdresse, kontaktWerte } from '../antrag';
 import { formatDatum, jahrVon, liegtZwischen, parseDatum, sortierwert } from '../datum';
-import { heute } from '../heute';
+import { heute, jetzt } from '../heute';
 import {
   KontaktArt,
   Leistung,
@@ -10,7 +10,9 @@ import {
   MemberAkte,
   MemberStatus,
   NeueBeratung,
+  Nachricht,
   NeueLeistung,
+  NeueNachricht,
   NeueSperre,
   NeuerTermin,
   NeuesMitglied,
@@ -20,7 +22,10 @@ import {
   TOPICS,
   Tagesplan,
   Termin,
+  Unterhaltung,
+  Verweis,
   memberKey,
+  memberName,
 } from '../models';
 import {
   AuthService,
@@ -28,6 +33,7 @@ import {
   LeistungService,
   MemberListe,
   MemberService,
+  NachrichtenService,
   ReportService,
   Sitzung,
   Statistik,
@@ -35,9 +41,11 @@ import {
   TerminService,
   ZahlungsZeile,
 } from '../services';
+import { istAbgelaufen } from '../nachrichten';
 import { MemberFilter, passtZuFilter, passtZurSuche } from '../suche';
 import { istFrei, plusTage } from '../termine';
 import { ART_COUNTS, COUNSELLOR_CHART, PERIODS, SOURCE_COUNTS, VORJAHR } from './beispieldaten';
+import { MockNachricht, MockUnterhaltung } from './beispielnachrichten';
 import { MockStore } from './mock-store';
 
 /** Führt die Arbeit wie ein HTTP-Aufruf erst beim Abonnieren aus. */
@@ -378,6 +386,118 @@ export class MockTerminService extends TerminService {
   }
 }
 
+// ---------- Nachrichten ----------
+
+@Injectable()
+export class MockNachrichtenService extends NachrichtenService {
+  private readonly store = inject(MockStore);
+  private readonly sitzung = inject(AuthService).sitzung;
+
+  unterhaltungen(): Observable<Unterhaltung[]> {
+    return antwort(() => this.meine().map((u) => this.zeige(u)));
+  }
+
+  nachrichten(unterhaltungId: string): Observable<Nachricht[]> {
+    return antwort(() => this.verlauf(this.finde(unterhaltungId)).map((n) => this.loeseAuf(n)));
+  }
+
+  senden(unterhaltungId: string, neu: NeueNachricht): Observable<Nachricht> {
+    return antwort(() => {
+      const alt = this.finde(unterhaltungId);
+      const nachricht: MockNachricht = {
+        ...neu,
+        id: crypto.randomUUID(),
+        von: this.ich(),
+        datum: heute(),
+        zeit: jetzt(),
+      };
+      this.nachVorne({
+        ...alt,
+        nachrichten: [...alt.nachrichten, nachricht],
+        gelesenBis: nachricht.id,
+      });
+      return this.loeseAuf(nachricht);
+    });
+  }
+
+  gelesen(unterhaltungId: string, nachrichtId: string): Observable<void> {
+    return antwort(() => {
+      const alt = this.finde(unterhaltungId);
+      this.store.unterhaltungen.update((alle) =>
+        alle.map((u) => (u === alt ? { ...alt, gelesenBis: nachrichtId } : u)),
+      );
+    });
+  }
+
+  beginnen(personen: string[], name: string): Observable<Unterhaltung> {
+    return antwort(() => {
+      const direkt = personen.length === 1;
+      const vorhanden = this.meine().find(
+        (u) => direkt && u.art === 'direkt' && u.personen.includes(personen[0]),
+      );
+      if (vorhanden) return this.zeige(vorhanden);
+      const neu: MockUnterhaltung = {
+        id: crypto.randomUUID(),
+        art: direkt ? 'direkt' : 'gruppe',
+        name: direkt ? '' : name,
+        personen: [this.ich(), ...personen],
+        nachrichten: [],
+        gelesenBis: null,
+      };
+      this.nachVorne(neu);
+      return this.zeige(neu);
+    });
+  }
+
+  private ich(): string {
+    return this.sitzung()?.name ?? '';
+  }
+
+  private meine(): MockUnterhaltung[] {
+    return this.store.unterhaltungen().filter((u) => u.personen.includes(this.ich()));
+  }
+
+  private finde(id: string): MockUnterhaltung {
+    const unterhaltung = this.meine().find((u) => u.id === id);
+    if (!unterhaltung) throw new Error(`Unterhaltung ${id} gibt es nicht.`);
+    return unterhaltung;
+  }
+
+  private nachVorne(neu: MockUnterhaltung): void {
+    this.store.unterhaltungen.update((alle) => [neu, ...alle.filter((u) => u.id !== neu.id)]);
+  }
+
+  private verlauf = (u: MockUnterhaltung): MockNachricht[] =>
+    u.nachrichten.filter((n) => !istAbgelaufen(n.datum));
+
+  private zeige(u: MockUnterhaltung): Unterhaltung {
+    const { id, art, name, personen } = u;
+    const verlauf = this.verlauf(u);
+    const letzte = verlauf.at(-1);
+    const neue = verlauf.slice(verlauf.findIndex((n) => n.id === u.gelesenBis) + 1);
+    return {
+      id,
+      art,
+      name,
+      personen,
+      ungelesen: neue.filter((n) => n.von !== this.ich()).length,
+      letzte: letzte ? this.loeseAuf(letzte) : null,
+    };
+  }
+
+  /** Setzt ein, wie das Mitglied und der Termin jetzt heißen. Gelöschte sind null. */
+  private loeseAuf(n: MockNachricht): Nachricht {
+    const verweise = n.verweise.map(({ art, id }): Verweis => {
+      if (art === 'termin') {
+        return { art, id, termin: this.store.termine().find((t) => t.id === id) ?? null };
+      }
+      const akte = this.store.finde(id);
+      return { art, id, name: akte ? memberName(akte.member) : null };
+    });
+    return { ...n, verweise };
+  }
+}
+
 // ---------- Übersicht ----------
 
 /**
@@ -503,6 +623,7 @@ export const provideMockServices = (): Provider[] => [
   { provide: LeistungService, useClass: MockLeistungService },
   { provide: DienstplanService, useClass: MockDienstplanService },
   { provide: TerminService, useClass: MockTerminService },
+  { provide: NachrichtenService, useClass: MockNachrichtenService },
   { provide: StatsService, useClass: MockStatsService },
   { provide: ReportService, useClass: MockReportService },
 ];

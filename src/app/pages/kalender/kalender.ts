@@ -6,7 +6,6 @@ import {
   LucideChevronLeft,
   LucideChevronRight,
   LucideFileDown,
-  LucidePlus,
 } from '@lucide/angular';
 import { forkJoin, fromEvent, map, switchMap } from 'rxjs';
 import { formatDatum, parseDatum, sortierwert } from '../../core/datum';
@@ -51,7 +50,6 @@ const LISTENTAGE = 60;
     LucideChevronLeft,
     LucideChevronRight,
     LucideFileDown,
-    LucidePlus,
   ],
   templateUrl: './kalender.html',
   styleUrl: './kalender.css',
@@ -236,13 +234,19 @@ export class Kalender {
 
   // ---------- Termine ----------
 
-  protected anlegen(vorgabe: Partial<NeuerTermin> = {}): void {
+  /** Neue Termine stehen zuerst auf dem gezeigten Tag und bei der gewählten Person. */
+  protected readonly terminVorgabe = computed((): Partial<NeuerTermin> => {
     const vorbei = sortierwert(this.tag()) < sortierwert(heute());
     const tag = vorbei ? heute() : this.tag();
     // Nur wer den Tag selbst vor sich hat, meint auch einen Montag oder Sonntag.
     const datum = this.modus() === 'tag' ? tag : oeffnungstagAus(tag);
+    return { datum, berater: this.gefiltert() };
+  });
+
+  protected anlegen(vorgabe: Partial<NeuerTermin>): void {
+    const { datum, berater } = this.terminVorgabe();
     this.aktionen
-      .anlegen({ datum, ...vorgabe, berater: vorgabe.berater ?? this.gefiltert() })
+      .anlegen({ datum, ...vorgabe, berater: vorgabe.berater ?? berater })
       .subscribe(() => this.neuLaden());
   }
 
@@ -250,7 +254,7 @@ export class Kalender {
     this.aktionen.bearbeiten(termin).subscribe(() => this.neuLaden());
   }
 
-  private neuLaden(): void {
+  protected neuLaden(): void {
     this.stand.update((n) => n + 1);
   }
 }

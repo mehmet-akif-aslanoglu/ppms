@@ -1,0 +1,55 @@
+<div #inhalt>
+  <p class="klein frist">{{ 'Nachrichten werden nach 1 Jahr gelöscht.' | t }}</p>
+  @if (zeilen()?.length === 0) {
+    <p class="leer">{{ 'Hier steht noch nichts. Schreib die erste Nachricht.' | t }}</p>
+  }
+  <ul>
+    @for (n of zeilen(); track n.id) {
+      @if (n.neuerTag) {
+        <li class="tag">{{ tag(n.datum) }}</li>
+      }
+      <li class="nachricht" [class.eigene]="n.eigene">
+        @if (!n.eigene) {
+          <app-avatar [name]="n.von" />
+        }
+        <div>
+          <p class="klein wer">
+            <strong>{{ n.eigene ? ('Du' | t) : n.von }}</strong>
+            <span>{{ n.zeit }}</span>
+          </p>
+          <div class="blase">
+            @for (teil of n.teile; track $index) {
+              @if (teil.text !== undefined) {
+                <span class="text">{{ teil.text }}</span>
+              } @else if (teil.verweis; as v) {
+                @if (v.art === 'mitglied' && v.name) {
+                  <a class="verweis" [routerLink]="['/mitglieder', v.id]">
+                    <svg lucideUser size="16"></svg>
+                    <span>{{ verweisText(v) }}</span>
+                  </a>
+                } @else if (v.art === 'mitglied') {
+                  <span class="verweis weg">
+                    <svg lucideUserX size="16"></svg>
+                    <span>{{ verweisText(v) | t }}</span>
+                  </span>
+                } @else if (v.termin?.status === 'Geplant') {
+                  <button type="button" class="verweis" (click)="oeffne(v.termin!)">
+                    <svg lucideCalendarDays size="16"></svg>
+                    <span>{{ verweisText(v) }}</span>
+                  </button>
+                } @else {
+                  <span class="verweis weg">
+                    <svg lucideCalendarX size="16"></svg>
+                    <span
+                      >{{ verweisText(v) | t }}{{ v.termin ? ' · ' + ('Abgesagt' | t) : '' }}</span
+                    >
+                  </span>
+                }
+              }
+            }
+          </div>
+        </div>
+      </li>
+    }
+  </ul>
+</div>

@@ -2,12 +2,7 @@
   titel="Neues Mitglied"
   [icon]="icon"
   [oberseite]="{ text: 'Mitglieder', link: '/mitglieder' }"
->
-  <a class="knopf" routerLink="/mitglieder">
-    <svg lucideX></svg>
-    {{ 'Abbrechen' | t }}
-  </a>
-</app-kopfleiste>
+/>
 
 <div class="seite">
   <header>
@@ -29,6 +24,12 @@
         </li>
       }
     </ol>
+    <div class="seitenknoepfe">
+      <a class="knopf" routerLink="/mitglieder">
+        <svg lucideX></svg>
+        {{ 'Abbrechen' | t }}
+      </a>
+    </div>
   </header>
 
   <div class="spalten">

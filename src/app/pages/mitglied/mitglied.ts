@@ -26,6 +26,7 @@ import {
   Member,
   MemberAkte,
   NeueBeratung,
+  NeuerTermin,
   Payment,
   Stammdaten,
   Termin,
@@ -263,13 +264,19 @@ export class Mitglied {
     );
   }
 
-  protected terminAnlegen({ member }: MemberAkte): void {
-    this.terminAktionen
-      .anlegen({ mitglied: memberKey(member), name: memberName(member) })
-      .subscribe(() => {
-        this.terminStand.next();
-        this.tab.set('Termine');
-      });
+  /** Termine aus der Akte sind immer für dieses Mitglied. */
+  protected readonly terminVorgabe = computed((): Partial<NeuerTermin> => {
+    const akte = this.akte();
+    return akte ? { mitglied: memberKey(akte.member), name: memberName(akte.member) } : {};
+  });
+
+  protected terminAnlegen(): void {
+    this.terminAktionen.anlegen(this.terminVorgabe()).subscribe(() => this.zeigeTermine());
+  }
+
+  protected zeigeTermine(): void {
+    this.terminStand.next();
+    this.tab.set('Termine');
   }
 
   protected terminBearbeiten(termin: Termin): void {

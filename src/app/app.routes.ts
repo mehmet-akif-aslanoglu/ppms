@@ -53,6 +53,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/mitglied/mitglied').then((m) => m.Mitglied),
       },
       {
+        path: 'nachrichten',
+        title: 'Nachrichten',
+        loadComponent: () => import('./pages/nachrichten/nachrichten').then((m) => m.Nachrichten),
+      },
+      {
         path: 'berichte',
         title: 'Berichte',
         loadComponent: () => import('./pages/berichte/berichte').then((m) => m.Berichte),

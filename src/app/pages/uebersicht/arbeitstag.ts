@@ -1,19 +1,8 @@
-import { Component, Injector, computed, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { LucideChevronRight, LucidePlus } from '@lucide/angular';
-import {
-  BehaviorSubject,
-  EMPTY,
-  catchError,
-  Observable,
-  finalize,
-  forkJoin,
-  from,
-  interval,
-  merge,
-  switchMap,
-} from 'rxjs';
+import { BehaviorSubject, EMPTY, catchError, forkJoin, interval, merge, switchMap } from 'rxjs';
 import { heute, jetzt } from '../../core/heute';
 import { Tagesplan, Termin } from '../../core/models';
 import {
@@ -35,7 +24,7 @@ import {
 import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
 import { leistungsFarbe, leistungsName } from '../kalender/leistungsinfo';
-import type { TerminAktionen } from '../kalender/termin-aktionen';
+import { TerminOeffner } from '../kalender/termin-oeffner';
 
 /** So weit wird nach freien Zeiten und offenen Aufgaben gesucht: heute und die 13 Tage danach. */
 const LETZTER_TAG = 13;
@@ -59,7 +48,7 @@ interface FreieZeit {
   styleUrl: './arbeitstag.css',
 })
 export class Arbeitstag {
-  private readonly injector = inject(Injector);
+  private readonly oeffner = inject(TerminOeffner);
   private readonly termine = inject(TerminService);
   private readonly dienstplan = inject(DienstplanService);
   protected readonly sprache = inject(SpracheService);
@@ -164,26 +153,17 @@ export class Arbeitstag {
   });
 
   protected anlegen({ datum, von }: FreieZeit): void {
-    this.oeffne((aktionen) => aktionen.anlegen({ datum, von }));
+    this.oeffner
+      .oeffne((aktionen) => aktionen.anlegen({ datum, von }))
+      .subscribe(() => this.neuLaden());
   }
 
   protected bearbeiten(termin: Termin): void {
-    this.oeffne((aktionen) => aktionen.bearbeiten(termin));
+    this.oeffner.oeffne((aktionen) => aktionen.bearbeiten(termin)).subscribe(() => this.neuLaden());
   }
 
-  /** Solange der Dialog lädt oder offen ist. Ein Doppelklick würde ihn sonst zweimal öffnen. */
-  private offen = false;
-
-  /** Der Termin-Dialog wird erst beim Klick geladen, damit die Startseite klein bleibt. */
-  private oeffne(aktion: (aktionen: TerminAktionen) => Observable<Termin>): void {
-    if (this.offen) return;
-    this.offen = true;
-    from(import('../kalender/termin-aktionen'))
-      .pipe(
-        switchMap((m) => aktion(this.injector.get(m.TerminAktionen))),
-        finalize(() => (this.offen = false)),
-      )
-      .subscribe(() => this.stand.next());
+  neuLaden(): void {
+    this.stand.next();
   }
 }
 

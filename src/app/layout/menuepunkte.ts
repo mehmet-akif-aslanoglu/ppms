@@ -7,26 +7,26 @@ import {
   LucideClipboardList,
   LucideFileText,
   LucideLayoutDashboard,
-  LucideUserPlus,
+  LucideMessageSquare,
   LucideUsers,
 } from '@lucide/angular';
 import { filter, map, startWith } from 'rxjs';
 
 /**
- * Die Menüpunkte für Seitenmenü und Tab-Leiste. In der Tab-Leiste ist nur Platz für vier,
- * dort steht der kurze Text. Punkte ohne kurzen Text stehen am Handy unter „Menü“.
+ * Die Menüpunkte für Seitenmenü und Tab-Leiste. In der Tab-Leiste ist nur Platz für wenige,
+ * die übrigen stehen am Handy unter „Menü“. „Neues Mitglied“ steht auf jeder Seite oben.
  */
 export const MENUE = [
-  { text: 'Übersicht', kurz: 'Übersicht', link: '/', icon: LucideLayoutDashboard },
-  { text: 'Kalender', kurz: 'Kalender', link: '/kalender', icon: LucideCalendarDays },
-  { text: 'Mitglieder', kurz: 'Mitglieder', link: '/mitglieder', icon: LucideUsers },
-  { text: 'Neues Mitglied', kurz: 'Neu', link: '/mitglieder/neu', icon: LucideUserPlus },
-  { text: 'Dienstplan', kurz: null, link: '/dienstplan', icon: LucideCalendarClock },
-  { text: 'Leistungen', kurz: null, link: '/leistungen', icon: LucideClipboardList },
-  { text: 'Berichte', kurz: null, link: '/berichte', icon: LucideFileText },
+  { text: 'Übersicht', inTabLeiste: true, link: '/', icon: LucideLayoutDashboard },
+  { text: 'Kalender', inTabLeiste: true, link: '/kalender', icon: LucideCalendarDays },
+  { text: 'Mitglieder', inTabLeiste: true, link: '/mitglieder', icon: LucideUsers },
+  { text: 'Nachrichten', inTabLeiste: true, link: '/nachrichten', icon: LucideMessageSquare },
+  { text: 'Dienstplan', inTabLeiste: false, link: '/dienstplan', icon: LucideCalendarClock },
+  { text: 'Leistungen', inTabLeiste: false, link: '/leistungen', icon: LucideClipboardList },
+  { text: 'Berichte', inTabLeiste: false, link: '/berichte', icon: LucideFileText },
 ];
 
-/** Link des aktiven Menüpunkts. Die Detailseite eines Mitglieds gehört zu „Mitglieder“. */
+/** Link des aktiven Menüpunkts. Die Akte und „Neues Mitglied“ gehören zu „Mitglieder“. */
 export function aktiverMenuepunkt(): Signal<string> {
   const router = inject(Router);
   const pfad = toSignal(
@@ -37,5 +37,5 @@ export function aktiverMenuepunkt(): Signal<string> {
     ),
     { requireSync: true },
   );
-  return computed(() => (/^\/mitglieder\/(?!neu$)/.test(pfad()) ? '/mitglieder' : pfad()));
+  return computed(() => (pfad().startsWith('/mitglieder/') ? '/mitglieder' : pfad()));
 }

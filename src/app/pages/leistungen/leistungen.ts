@@ -17,17 +17,20 @@ import { LeistungDialog } from './leistung-dialog';
   selector: 'app-leistungen',
   imports: [Kopfleiste, TPipe, SatzPipe, ZahlPipe, LucideGlobe, LucidePencil, LucidePlus],
   template: `
-    <app-kopfleiste titel="Leistungen" [icon]="icon">
-      <button type="button" class="knopf primaer" (click)="bearbeiten(null)">
-        <svg lucidePlus></svg>
-        {{ 'Leistung anlegen' | t }}
-      </button>
-    </app-kopfleiste>
+    <app-kopfleiste titel="Leistungen" [icon]="icon" />
 
     <div class="seite">
-      <h1>
-        {{ 'Leistungen' | t }} <span class="anzahl">{{ leistungen().length | zahl }}</span>
-      </h1>
+      <header>
+        <h1>
+          {{ 'Leistungen' | t }} <span class="anzahl">{{ leistungen().length | zahl }}</span>
+        </h1>
+        <div class="seitenknoepfe">
+          <button type="button" class="knopf" (click)="bearbeiten(null)">
+            <svg lucidePlus></svg>
+            {{ 'Leistung anlegen' | t }}
+          </button>
+        </div>
+      </header>
       @for (gruppe of gruppen(); track gruppe.name) {
         <section class="karte tabellen-karte">
           <h2>{{ gruppe.name | t }}</h2>
@@ -77,7 +80,15 @@ import { LeistungDialog } from './leistung-dialog';
     .anzahl {
       color: var(--text-3);
     }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
     /* Auf breiten Bildschirmen bleiben Name und Dauer so nah beieinander. */
+    header,
     .karte {
       max-width: 960px;
     }

@@ -1,0 +1,94 @@
+<app-kopfleiste
+  [titel]="handy() && offene() ? name(offene()!) : 'Nachrichten'"
+  [icon]="icon"
+  [oberseite]="handy() && offene() ? { text: 'Nachrichten', link: '/nachrichten' } : undefined"
+  (terminAngelegt)="stand.neuLaden()"
+/>
+
+<div class="seite">
+  <h1>{{ 'Nachrichten' | t }}</h1>
+
+  <div class="flaeche" [class.ohne-liste]="stand.listeAusgeblendet() && offene()">
+    <nav class="karte liste" [attr.aria-label]="'Unterhaltungen' | t">
+      <button type="button" class="knopf" (click)="neueUnterhaltung()">
+        <svg lucidePlus></svg>
+        {{ 'Neue Unterhaltung' | t }}
+      </button>
+      @for (gruppe of gruppen(); track gruppe.titel) {
+        @if (gruppe.unterhaltungen.length) {
+          <h2>{{ gruppe.titel | t }}</h2>
+          <ul>
+            @for (u of gruppe.unterhaltungen; track u.id) {
+              <li>
+                <button
+                  type="button"
+                  class="unterhaltung"
+                  [id]="'chat-' + u.id"
+                  [class.neu]="u.ungelesen"
+                  [class.offen]="u.id === offene()?.id"
+                  [attr.aria-current]="u.id === offene()?.id ? 'true' : null"
+                  (click)="oeffne(u.id)"
+                >
+                  @if (u.art === 'direkt') {
+                    <app-avatar [name]="name(u)" />
+                  } @else {
+                    <span class="teambild"><svg lucideUsers></svg></span>
+                  }
+                  <strong>{{ name(u) }}</strong>
+                  <span class="klein zeit">{{ zeit(u) }}</span>
+                  <span class="klein auszug">{{ auszug(u) }}</span>
+                  @if (u.ungelesen) {
+                    <app-ungelesen [anzahl]="u.ungelesen" />
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      }
+    </nav>
+
+    <!-- Jede Unterhaltung bekommt einen eigenen Verlauf und ein eigenes Eingabefeld. -->
+    @for (u of offene() ? [offene()!] : []; track u.id) {
+      <section class="karte chat" [attr.aria-label]="name(u)">
+        <header>
+          @let zu = stand.listeAusgeblendet();
+          @let text = (zu ? 'Liste einblenden' : 'Liste ausblenden') | t;
+          <button
+            type="button"
+            class="knopf still nur-icon listenknopf"
+            [title]="text"
+            (click)="stand.listeAusgeblendet.set(!zu)"
+          >
+            <span class="nur-vorlesen">{{ text }}</span>
+            @if (zu) {
+              <svg lucidePanelLeftOpen></svg>
+              @if (stand.ungelesen(); as n) {
+                <app-ungelesen class="am-symbol" [anzahl]="n" />
+              }
+            } @else {
+              <svg lucidePanelLeftClose></svg>
+            }
+          </button>
+          @if (u.art === 'direkt') {
+            <app-avatar [name]="name(u)" />
+          } @else {
+            <span class="teambild"><svg lucideUsers></svg></span>
+          }
+          <div>
+            <h2 #chatname tabindex="-1">{{ name(u) }}</h2>
+            @if (u.art !== 'direkt') {
+              <p class="klein">{{ mitglieder(u) | t }}</p>
+            }
+          </div>
+        </header>
+        <app-verlauf [nachrichten]="verlauf()?.id === u.id ? verlauf()?.nachrichten : undefined" />
+        <app-schreibfeld [unterhaltung]="u.id" />
+      </section>
+    } @empty {
+      @if (stand.unterhaltungen() && !handy()) {
+        <p class="karte keine">{{ 'Bitte eine Unterhaltung auswählen' | t }}</p>
+      }
+    }
+  </div>
+</div>

@@ -1,13 +1,12 @@
-/* Nunito kommt lokal aus dem npm-Paket, nicht von Google (DSGVO). */
-@import '@fontsource/nunito/400.css';
-@import '@fontsource/nunito/600.css';
-@import '@fontsource/nunito/700.css';
-@import '@fontsource/nunito/800.css';
+@import './schriften.css';
 
-/* ---------- Farben und Maße ---------- */
-:root {
-  color-scheme: light;
-
+/* ---------- Farben ---------- */
+/*
+ * Türkis ist der Standard. Die anderen Varianten weiter unten ändern nur, was hier anders ist.
+ * Das Attribut steht am html-Element, siehe darstellung.service.ts, und an den Farbmustern der Auswahl.
+ */
+:root,
+[data-farbe='tuerkis'] {
   --accent: #067a8a;
   --accent-hover: #056472;
   --accent-bright: #35c2d1;
@@ -29,6 +28,112 @@
   --kpi-beitraege: #fdf1d3;
   --kpi-neue: #fde5de;
   --kpi-beratungen: #e1edfa;
+  /* Eigene Termine auf der Übersicht, in jeder Variante gelb */
+  --eigener-termin: #fdf1d3;
+
+  /* Seitenmenü */
+  --menue-grund: var(--accent-soft);
+  --menue-text: var(--text);
+  --menue-text-2: var(--text-3);
+  --menue-hover: rgba(255, 255, 255, 0.7);
+  --menue-aktiv: var(--accent);
+  --menue-aktiv-text: #fff;
+  --menue-linie: var(--line);
+
+  /* Avatare */
+  --avatar-1: #fde5de;
+  --avatar-2: #d9f3f6;
+  --avatar-3: #fdf1d3;
+  --avatar-4: #e1edfa;
+  --avatar-5: #def2e5;
+  --avatar-6: #f6e1ec;
+}
+
+/* Gilt nur am Bildschirm: Gedruckt sehen die Blätter für alle gleich aus. */
+@media screen {
+  /* Kräftiger, wie das Logo */
+  [data-farbe='perspektive'] {
+    --accent: #0b6a96;
+    --accent-hover: #085578;
+    --accent-bright: #4cc5ed;
+    --accent-soft: #d3effb;
+    --page: #f5fafd;
+    --raised: #e2f2fa;
+    --text: #12303f;
+    --text-2: #3a5566;
+    --text-3: #4d6778;
+    --line: rgba(11, 106, 150, 0.18);
+    --field-line: rgba(11, 106, 150, 0.5);
+    --negative: #a5302a;
+
+    --kpi-mitglieder: #bfe8f9;
+    --kpi-beitraege: #ffe9ad;
+    --kpi-neue: #ffd5c8;
+    --kpi-beratungen: #cfdffb;
+    --eigener-termin: #ffe9ad;
+
+    --menue-grund: var(--accent);
+    --menue-text: #fff;
+    --menue-text-2: #fff;
+    --menue-hover: rgba(255, 255, 255, 0.16);
+    --menue-aktiv: #fff;
+    --menue-aktiv-text: var(--accent);
+    --menue-linie: rgba(255, 255, 255, 0.3);
+  }
+
+  [data-farbe='grau'] {
+    --accent: #3d4449;
+    --accent-hover: #2b3135;
+    --accent-bright: #8a949a;
+    --accent-soft: #e6e8ea;
+    --page: #f4f5f6;
+    --raised: #eaecee;
+    --text: #1f2427;
+    --text-2: #4a5257;
+    --text-3: #5c6469;
+    --line: rgba(40, 48, 53, 0.15);
+    --field-line: rgba(40, 48, 53, 0.45);
+
+    --kpi-mitglieder: #e6e8ea;
+    --kpi-beitraege: #e6e8ea;
+    --kpi-neue: #e6e8ea;
+    --kpi-beratungen: #e6e8ea;
+
+    /* Wie oben, aber hier noch einmal nötig: Sonst erbt das Farbmuster die gewählte Variante. */
+    --menue-grund: var(--accent-soft);
+
+    --avatar-1: #e1e4e6;
+    --avatar-2: #e1e4e6;
+    --avatar-3: #e1e4e6;
+    --avatar-4: #e1e4e6;
+    --avatar-5: #e1e4e6;
+    --avatar-6: #e1e4e6;
+  }
+}
+
+/* ---------- Schrift ---------- */
+:root,
+[data-schrift='inter'] {
+  --schrift: Inter;
+}
+
+@media screen {
+  [data-schrift='nunito'] {
+    --schrift: Nunito;
+  }
+
+  [data-schrift='source'] {
+    --schrift: 'Source Sans 3';
+  }
+
+  [data-schrift='atkinson'] {
+    --schrift: 'Atkinson Hyperlegible Next';
+  }
+}
+
+/* ---------- Themen und Maße ---------- */
+:root {
+  color-scheme: light;
 
   /* Themen der Beratungen */
   --topic-tax: #f2b544;
@@ -45,6 +150,8 @@
   --radius-innen: 10px;
   /* Höhe der Leiste unten, die es nur am Handy gibt */
   --tab-leiste: 0px;
+  /* So weit über dem unteren Rand stehen kurze Meldungen wie „Termin gespeichert“ */
+  --meldung-abstand: 24px;
   --kurve: cubic-bezier(0.22, 1, 0.36, 1);
   --schatten: 0 1px 3px rgba(23, 52, 58, 0.06);
   --schatten-hoch: 0 8px 24px rgba(23, 52, 58, 0.16);
@@ -71,12 +178,28 @@
   }
 }
 
+/* In den Nachrichten steht unten das Eingabefeld. Eine Meldung soll es nicht verdecken. */
+:root:has(app-nachrichten) {
+  --meldung-abstand: 96px;
+}
+
+/* Eine offene Unterhaltung nutzt am Handy den ganzen Schirm, auch den Platz der Tab-Leiste. */
+@media (max-width: 767px) {
+  :root:has(app-nachrichten.im-chat) {
+    --tab-leiste: 0px;
+  }
+
+  :root:has(app-nachrichten.im-chat) app-tab-leiste {
+    display: none;
+  }
+}
+
 body {
   margin: 0;
   background: var(--page);
   color: var(--text);
   font:
-    400 17px/26px Nunito,
+    400 17px/26px var(--schrift),
     system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
@@ -231,6 +354,13 @@ a.knopf {
 .knopf.nur-icon {
   width: 48px;
   padding: 0;
+}
+
+/* Knöpfe, die nur zu dieser Seite gehören, stehen im header der Seite neben der Überschrift. */
+.seitenknoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* ---------- Felder ---------- */
@@ -500,8 +630,20 @@ textarea.eingabe {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Knöpfe in der oberen Leiste füllen die Breite */
-  app-kopfleiste .knopf:not(.nur-icon) {
+  /* Die Knöpfe der Seite bilden mit der oberen Leiste eine weiße Fläche und füllen die Breite. */
+  .seite > header > .seitenknoepfe {
+    position: relative;
+    grid-column: 1 / -1;
+    flex: none;
+    order: -1;
+    width: calc(100% + 32px);
+    margin: -17px -16px 0;
+    padding: 0 16px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+  }
+
+  .seitenknoepfe .knopf:not(.nur-icon) {
     flex: 1 1 auto;
   }
 
@@ -592,7 +734,7 @@ textarea.eingabe {
   @bottom-right {
     content: counter(page) ' / ' counter(pages);
     font:
-      400 9pt Nunito,
+      400 9pt Inter,
       sans-serif;
   }
 }

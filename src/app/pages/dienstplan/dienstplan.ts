@@ -8,6 +8,7 @@ import {
   LucideChevronLeft,
   LucideChevronRight,
   LucideCircleAlert,
+  LucideFileDown,
   LucidePencil,
   LucidePlus,
 } from '@lucide/angular';
@@ -39,7 +40,9 @@ import { Kopfleiste } from '../../layout/kopfleiste';
 import { MenueZustand } from '../../layout/menue-zustand';
 import { Avatar } from '../../shared/avatar';
 import { DIALOG, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
+import { DruckService } from '../../shared/druck.service';
 import { MeldungService } from '../../shared/meldung';
+import { Dienstplanblatt } from './dienstplanblatt';
 import {
   SperreDialog,
   SperreDialogDaten,
@@ -68,6 +71,7 @@ const gleich = (a: string[] | null, b: string[] | null): boolean =>
     LucideChevronLeft,
     LucideChevronRight,
     LucideCircleAlert,
+    LucideFileDown,
     LucidePencil,
     LucidePlus,
   ],
@@ -81,6 +85,7 @@ export class Dienstplan {
   private readonly menue = inject(MenueZustand);
   private readonly sprache = inject(SpracheService);
   private readonly meldung = inject(MeldungService);
+  private readonly druck = inject(DruckService);
   private readonly dienstplan = inject(DienstplanService);
   private readonly termine = inject(TerminService);
 
@@ -137,6 +142,10 @@ export class Dienstplan {
     computation: () => false,
   });
 
+  protected neuLaden(): void {
+    this.stand.update((n) => n + 1);
+  }
+
   protected readonly spalten = computed(() => {
     const { plaene, termine } = this.geladen();
     const entwurf = this.entwurf();
@@ -160,6 +169,9 @@ export class Dienstplan {
       };
     });
   });
+
+  /** Beim Blättern stehen bis zum Ende des Ladens noch die Tage der vorigen Woche da. */
+  protected readonly laedt = computed(() => this.spalten()[0]?.datum !== this.tage()[0]);
 
   /** Alle Sperren ab heute, die nächste zuerst. */
   protected readonly sperren = toSignal(
@@ -189,6 +201,18 @@ export class Dienstplan {
       replaceUrl: true,
       scroll: 'manual',
     });
+  }
+
+  // ---------- PDF ----------
+
+  /** Öffnet den Druckdialog mit der gezeigten Woche. Dort gibt es „Als PDF speichern“. */
+  protected alsPdf(): void {
+    const tage = this.tage();
+    this.druck.druckeBlatt(
+      Dienstplanblatt,
+      { zeitraum: this.zeitraum(), tage: this.spalten() },
+      `${this.sprache.t('Dienstplan')} ${tage[0]} – ${tage.at(-1)}`,
+    );
   }
 
   // ---------- Anwesenheit ----------
@@ -234,7 +258,7 @@ export class Dienstplan {
     }));
     this.entwurf.set(Object.fromEntries(offen));
     this.vorgang.set(null);
-    this.stand.update((n) => n + 1);
+    this.neuLaden();
     if (offen.length) {
       this.fehlgeschlagen.set(true);
       return false;
@@ -319,7 +343,7 @@ export class Dienstplan {
         }),
       )
       .subscribe((text) => {
-        this.stand.update((n) => n + 1);
+        this.neuLaden();
         this.meldung.zeige(text);
       });
   }

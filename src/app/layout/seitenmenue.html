@@ -12,7 +12,7 @@
   @for (punkt of menue; track punkt.link) {
     <a
       [routerLink]="punkt.link"
-      [class.in-tab-leiste]="punkt.kurz"
+      [class.in-tab-leiste]="punkt.inTabLeiste"
       [class.aktiv]="aktiv() === punkt.link"
       [attr.aria-current]="aktiv() === punkt.link ? 'page' : null"
     >
@@ -20,6 +20,8 @@
       <span>{{ punkt.text | t }}</span>
       @if (punkt.link === '/mitglieder' && anzahl(); as n) {
         <span class="anzahl">{{ n | zahl }}</span>
+      } @else if (punkt.link === '/nachrichten' && stand.ungelesen(); as n) {
+        <app-ungelesen [anzahl]="n" />
       }
     </a>
   }
@@ -30,6 +32,10 @@
     <span class="klein">{{ 'Sprache' | t }}</span>
     <app-sprachumschalter />
   </div>
+  <button type="button" class="knopf still darstellung" (click)="darstellung.oeffne()">
+    <svg lucidePalette></svg>
+    {{ 'Darstellung' | t }}
+  </button>
   @if (sitzung(); as s) {
     <div class="person">
       <app-avatar [name]="s.name" />

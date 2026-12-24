@@ -122,7 +122,7 @@ li + li {
 
 /* Eigene Termine bleiben gelb, auch wenn sie als Nächstes dran sind. */
 .eigener {
-  background: var(--kpi-beitraege);
+  background: var(--eigener-termin);
 }
 
 .mein {

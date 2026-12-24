@@ -1,12 +1,15 @@
 import { Component, inject, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { LucideDynamicIcon, LucideLogOut, LucideSearch } from '@lucide/angular';
+import { LucideDynamicIcon, LucideLogOut, LucidePalette, LucideSearch } from '@lucide/angular';
 import { filter, startWith, switchMap } from 'rxjs';
 import { AuthService, MemberService } from '../core/services';
 import { TPipe, ZahlPipe } from '../i18n/pipes';
 import { Avatar } from '../shared/avatar';
+import { NachrichtenStand } from '../shared/nachrichten-stand';
 import { Sprachumschalter } from '../shared/sprachumschalter';
+import { Ungelesen } from '../shared/ungelesen';
+import { DarstellungAuswahl } from './darstellung-auswahl';
 import { aktiverMenuepunkt, MENUE } from './menuepunkte';
 
 @Component({
@@ -17,9 +20,11 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
     ZahlPipe,
     Avatar,
     Sprachumschalter,
+    Ungelesen,
     LucideDynamicIcon,
     LucideSearch,
     LucideLogOut,
+    LucidePalette,
   ],
   templateUrl: './seitenmenue.html',
   styleUrl: './seitenmenue.css',
@@ -32,6 +37,8 @@ export class Seitenmenue {
   /** Jemand hat auf „Mitglied suchen“ geklickt. */
   readonly suchen = output();
 
+  protected readonly darstellung = inject(DarstellungAuswahl);
+  protected readonly stand = inject(NachrichtenStand);
   protected readonly menue = MENUE;
   protected readonly aktiv = aktiverMenuepunkt();
   protected readonly sitzung = this.auth.sitzung;

@@ -1,0 +1,135 @@
+@if (auswahl(); as a) {
+  @let titel = a.art === 'termin' ? 'Termin einfügen' : 'Mitglied einfügen';
+  <!-- mousedown: Der Cursor bleibt im Eingabefeld. -->
+  <div class="auswahl" [style.max-height.px]="platz()" (mousedown)="$event.preventDefault()">
+    <h3>{{ titel | t }}</h3>
+    @if (a.treffer.length) {
+      <ul id="treffer" role="listbox" tabindex="-1" [attr.aria-label]="titel | t">
+        @for (x of a.treffer; track x.verweis.id) {
+          <li
+            role="option"
+            [id]="'treffer-' + $index"
+            [class.gewaehlt]="$index === aktiv()"
+            [attr.aria-selected]="$index === aktiv()"
+            (mousemove)="aktiv.set($index)"
+            (click)="waehle($index)"
+          >
+            @if (x.termin; as termin) {
+              <svg lucideCalendarDays></svg>
+              <span>{{ sprache.tagKurz(termin.datum) }}, {{ termin.von }}</span>
+              @if (termin.status === 'Abgesagt') {
+                <span class="klein">{{ 'Abgesagt' | t }}</span>
+              } @else if (termin.datum === heute) {
+                <span class="klein">{{ 'Heute' | t }}</span>
+              }
+              <span class="klein unter">
+                <strong>{{ termin.name }}</strong> · {{ leistung(termin, leistungen()) | t }}
+              </span>
+            } @else if (x.verweis.art === 'mitglied') {
+              <svg lucideUser></svg>
+              <strong>{{ x.verweis.name }}</strong>
+              <span class="klein">{{ x.verweis.id.replace('-', ' ') }}</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (a.mehr || !a.treffer.length) {
+      <p class="klein">
+        {{ (a.mehr ? 'Weitertippen, um mehr zu finden' : 'Keine Treffer') | t }}
+      </p>
+    }
+  </div>
+}
+
+<div class="rahmen">
+  <div
+    #feld
+    class="eingabe"
+    contenteditable="true"
+    role="textbox"
+    aria-multiline="true"
+    aria-autocomplete="list"
+    aria-haspopup="listbox"
+    aria-describedby="bedienung"
+    enterkeyhint="send"
+    spellcheck="true"
+    [attr.aria-label]="'Nachricht schreiben' | t"
+    [attr.aria-controls]="auswahl()?.treffer?.length ? 'treffer' : null"
+    [attr.aria-activedescendant]="auswahl()?.treffer?.length ? 'treffer-' + aktiv() : null"
+    (keydown)="taste($event)"
+    (beforeinput)="vorEingabe($event)"
+    (input)="getippt($event)"
+    (document:selectionchange)="cursorBewegt()"
+    (blur)="brichAb()"
+    (mousedown)="gedrueckt($event)"
+    (click)="geklickt($event)"
+    (copy)="kopiere($event, false)"
+    (cut)="kopiere($event, true)"
+    (paste)="fuegeZwischenablageEin($event)"
+    (drop)="$event.preventDefault()"
+  ></div>
+  @if (!inhalt().text) {
+    <!-- Je nach Breite des Feldes ist einer davon zu sehen. -->
+    <p class="platzhalter" aria-hidden="true">
+      <span class="lang">{{ 'Nachricht schreiben, / für Termin, \\ für Mitglied' | t }}</span>
+      <span class="mittel">{{ 'Nachricht schreiben' | t }}</span>
+      <span class="kurz">{{ 'Nachricht' | t }}</span>
+    </p>
+  }
+</div>
+
+<div class="knoepfe" (mousedown)="$event.preventDefault()">
+  <button
+    type="button"
+    class="knopf"
+    [attr.aria-label]="'Termin einfügen' | t"
+    [title]="'Termin einfügen' | t"
+    (click)="perKnopf('termin')"
+  >
+    <svg lucideCalendarDays></svg>
+  </button>
+  <button
+    type="button"
+    class="knopf"
+    [attr.aria-label]="'Mitglied einfügen' | t"
+    [title]="'Mitglied einfügen' | t"
+    (click)="perKnopf('mitglied')"
+  >
+    <svg lucideUser></svg>
+  </button>
+  <button
+    type="button"
+    class="knopf primaer senden"
+    [attr.aria-label]="'Senden' | t"
+    [title]="'Senden' | t"
+    [disabled]="!kannSenden()"
+    (click)="sende()"
+  >
+    <svg lucideSend></svg>
+  </button>
+</div>
+
+<div class="fehler" role="alert">
+  @if (zuLang()) {
+    <p class="feld-fehler">{{ 'Zu lang. Erlaubt sind höchstens 4.000 Zeichen.' | t }}</p>
+  }
+</div>
+<p id="bedienung" class="nur-vorlesen">
+  {{ 'Schrägstrich fügt einen Termin ein, umgekehrter Schrägstrich ein Mitglied.' | t }}
+</p>
+<p class="nur-vorlesen" role="status">{{ ansage() }}</p>
+
+<!-- Vorlagen für die Marken im Feld, siehe marke() -->
+<div hidden>
+  <span #terminVorlage class="verweis" contenteditable="false">
+    <svg lucideCalendarDays size="16"></svg>
+    <span></span>
+    <button type="button" tabindex="-1"><svg lucideX size="16"></svg></button>
+  </span>
+  <span #mitgliedVorlage class="verweis" contenteditable="false">
+    <svg lucideUser size="16"></svg>
+    <span></span>
+    <button type="button" tabindex="-1"><svg lucideX size="16"></svg></button>
+  </span>
+</div>

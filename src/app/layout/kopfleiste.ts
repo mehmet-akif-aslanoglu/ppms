@@ -1,20 +1,40 @@
-import { Component, inject, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, DestroyRef, inject, input, output } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink, RouterLinkActive } from '@angular/router';
 import {
+  LucideCalendarPlus,
+  LucideChevronLeft,
   LucideChevronRight,
   LucideDynamicIcon,
   LucideIcon,
   LucideMenu,
   LucideSearch,
+  LucideUserPlus,
 } from '@lucide/angular';
+import { NeuerTermin } from '../core/models';
 import { TPipe } from '../i18n/pipes';
+import { TerminOeffner } from '../pages/kalender/termin-oeffner';
 import { MenueZustand } from './menue-zustand';
 import { SucheService } from './suche.service';
 
-/** Obere Leiste: links Breadcrumb, rechts die Aktionen der Seite (als Inhalt übergeben). */
+/**
+ * Obere Leiste: links, wo man ist, rechts auf jeder Seite „Neues Mitglied“ und „Neuer Termin“.
+ * Knöpfe, die nur zu einer Seite gehören, stehen dort neben der Überschrift (`.seitenknoepfe`).
+ */
 @Component({
   selector: 'app-kopfleiste',
-  imports: [RouterLink, TPipe, LucideMenu, LucideSearch, LucideChevronRight, LucideDynamicIcon],
+  imports: [
+    RouterLink,
+    RouterLinkActive,
+    TPipe,
+    LucideCalendarPlus,
+    LucideChevronLeft,
+    LucideChevronRight,
+    LucideDynamicIcon,
+    LucideMenu,
+    LucideSearch,
+    LucideUserPlus,
+  ],
   template: `
     <button
       #knopf
@@ -26,23 +46,48 @@ import { SucheService } from './suche.service';
     >
       <svg lucideMenu></svg>
     </button>
-    <nav [attr.aria-label]="'Du bist hier' | t">
-      <svg [lucideIcon]="icon()"></svg>
+    <nav [class.mit-oberseite]="oberseite()" [attr.aria-label]="'Du bist hier' | t">
+      <svg class="seitensymbol" [lucideIcon]="icon()"></svg>
       @if (oberseite(); as o) {
-        <a [routerLink]="o.link">{{ o.text | t }}</a>
-        <svg lucideChevronRight></svg>
+        <a [routerLink]="o.link">
+          <svg class="zurueck" lucideChevronLeft></svg>
+          {{ o.text | t }}
+        </a>
+        <svg class="trenner" lucideChevronRight></svg>
       }
       <span aria-current="page">{{ titel() | t }}</span>
     </nav>
-    <button
-      type="button"
-      class="knopf nur-icon such-knopf"
-      [attr.aria-label]="'Mitglied suchen' | t"
-      (click)="suche.oeffne()"
-    >
-      <svg lucideSearch></svg>
-    </button>
-    <div class="aktionen"><ng-content /></div>
+    <div class="aktionen">
+      <a
+        class="knopf"
+        routerLink="/mitglieder/neu"
+        routerLinkActive="hier"
+        ariaCurrentWhenActive="page"
+        [attr.aria-label]="'Neues Mitglied' | t"
+        [title]="'Neues Mitglied' | t"
+      >
+        <svg lucideUserPlus></svg>
+        <span>{{ 'Neues Mitglied' | t }}</span>
+      </a>
+      <button
+        type="button"
+        class="knopf primaer"
+        [attr.aria-label]="'Neuer Termin' | t"
+        [title]="'Neuer Termin' | t"
+        (click)="neuerTermin()"
+      >
+        <svg lucideCalendarPlus></svg>
+        <span>{{ 'Neuer Termin' | t }}</span>
+      </button>
+      <button
+        type="button"
+        class="knopf nur-icon such-knopf"
+        [attr.aria-label]="'Mitglied suchen' | t"
+        (click)="suche.oeffne()"
+      >
+        <svg lucideSearch></svg>
+      </button>
+    </div>
   `,
   styles: `
     :host {
@@ -51,17 +96,15 @@ import { SucheService } from './suche.service';
       z-index: 10;
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 12px 16px;
+      gap: 16px;
       min-height: 72px;
       padding: 12px 24px;
       border-bottom: 1px solid var(--line);
       background: var(--card);
     }
-    /* Reicht der Platz nicht für beides, rutschen die Aktionen in eine zweite Zeile. */
     nav {
       display: flex;
-      flex: 1 1 auto;
+      flex: 1;
       align-items: center;
       gap: 8px;
       min-width: 0;
@@ -71,8 +114,10 @@ import { SucheService } from './suche.service';
       color: inherit;
       text-decoration: none;
     }
-    nav a:hover {
-      text-decoration: underline;
+    @media (hover: hover) {
+      nav a:hover {
+        text-decoration: underline;
+      }
     }
     nav span {
       min-width: 0;
@@ -81,10 +126,14 @@ import { SucheService } from './suche.service';
     }
     .aktionen {
       display: flex;
-      flex-wrap: wrap;
+      flex: none;
       gap: 8px;
     }
-    .aktionen:empty,
+    .hier {
+      border: 2px solid var(--accent);
+      background: var(--accent-soft);
+    }
+    .zurueck,
     .menue-knopf,
     .such-knopf {
       display: none;
@@ -94,35 +143,58 @@ import { SucheService } from './suche.service';
         display: inline-flex;
       }
     }
+    /* Am Handy nur Symbole, das Menü steht dort in der Tab-Leiste. */
     @media (max-width: 767px) {
       :host {
         position: static;
+        gap: 8px;
         padding-inline: 16px;
       }
-      nav {
-        flex-basis: 0;
-      }
-      /* Für Seiten, deren Aktion am Handy schon in der Tab-Leiste steht („Neu“) */
-      :host(.aktionen-ab-tablet) .aktionen {
-        display: none;
-      }
-      /* Das Menü steht am Handy in der Tab-Leiste, hier bleibt die Suche. */
-      .menue-knopf {
+      .menue-knopf,
+      .aktionen span {
         display: none;
       }
       .such-knopf {
         display: inline-flex;
       }
-      .aktionen {
-        flex: 1 1 100%;
+      .aktionen .knopf {
+        width: 48px;
+        padding: 0;
+      }
+      /* Statt des ganzen Pfads nur der Weg zurück, der Titel steht gleich darunter. */
+      .mit-oberseite > :not(a) {
+        display: none;
+      }
+      .mit-oberseite a {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 48px;
+        font-weight: 600;
+      }
+      .zurueck {
+        display: block;
       }
     }
   `,
 })
 export class Kopfleiste {
+  private readonly termine = inject(TerminOeffner);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly menue = inject(MenueZustand);
   protected readonly suche = inject(SucheService);
   readonly icon = input.required<LucideIcon>();
   readonly titel = input.required<string>();
   readonly oberseite = input<{ text: string; link: string }>();
+  /** Womit der Termin-Dialog ausgefüllt ist, z. B. mit dem Mitglied, dessen Akte offen ist. */
+  readonly terminVorgabe = input<Partial<NeuerTermin>>({});
+  /** Ein neuer Termin ist gespeichert. Seiten, die Termine zeigen, laden dann neu. */
+  readonly terminAngelegt = output();
+
+  protected neuerTermin(): void {
+    this.termine
+      .oeffne((aktionen) => aktionen.anlegen(this.terminVorgabe()))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.terminAngelegt.emit());
+  }
 }

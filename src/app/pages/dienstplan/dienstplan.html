@@ -1,13 +1,14 @@
-<app-kopfleiste titel="Dienstplan" [icon]="icon">
-  <button type="button" class="knopf primaer" (click)="bearbeiten(null)">
-    <svg lucidePlus></svg>
-    {{ 'Sperre anlegen' | t }}
-  </button>
-</app-kopfleiste>
+<app-kopfleiste titel="Dienstplan" [icon]="icon" (terminAngelegt)="neuLaden()" />
 
 <div class="seite">
   <header>
     <h1>{{ zeitraum() }}</h1>
+    <div class="seitenknoepfe">
+      <button type="button" class="knopf" (click)="bearbeiten(null)">
+        <svg lucidePlus></svg>
+        {{ 'Sperre anlegen' | t }}
+      </button>
+    </div>
     <div class="blaettern">
       <button
         type="button"
@@ -25,6 +26,16 @@
         (click)="blaettern(1)"
       >
         <svg lucideChevronRight></svg>
+      </button>
+      <button
+        type="button"
+        class="knopf"
+        [attr.aria-label]="'Dienstplan als PDF' | t"
+        [disabled]="laedt()"
+        (click)="alsPdf()"
+      >
+        <svg lucideFileDown></svg>
+        PDF
       </button>
     </div>
   </header>

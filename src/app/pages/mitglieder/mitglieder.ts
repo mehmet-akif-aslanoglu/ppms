@@ -2,7 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
-import { LucideUserPlus, LucideUsers, LucideX } from '@lucide/angular';
+import { LucideUsers, LucideX } from '@lucide/angular';
 import { filter, map, startWith, switchMap } from 'rxjs';
 import { letzteVierJahre } from '../../core/beitraege';
 import { memberKey, memberName } from '../../core/models';
@@ -42,7 +42,6 @@ const VOM_FILTER = 'vom-filter';
     TPipe,
     SatzPipe,
     ZahlPipe,
-    LucideUserPlus,
     LucideX,
   ],
   templateUrl: './mitglieder.html',

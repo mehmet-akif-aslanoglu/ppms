@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { Antragsblatt } from './shared/antragsblatt';
+import { DarstellungService } from './shared/darstellung.service';
 import { DruckService } from './shared/druck.service';
 import { MeldungAnzeige } from './shared/meldung';
 
@@ -17,5 +18,7 @@ import { MeldungAnzeige } from './shared/meldung';
   `,
 })
 export class App {
+  /** Setzt gleich beim Start die gewählte Farbe und Schrift. */
+  private readonly darstellung = inject(DarstellungService);
   protected readonly druck = inject(DruckService);
 }

@@ -38,7 +38,7 @@ export class MeldungService {
   styles: `
     div {
       position: fixed;
-      inset: auto 16px calc(var(--tab-leiste) + 24px);
+      inset: auto 16px calc(var(--tab-leiste) + var(--meldung-abstand));
       z-index: 50;
       display: flex;
       justify-content: center;

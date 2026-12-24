@@ -20,6 +20,10 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 - Gearbeitet wird in Teilzeit. Ein Häkchen im Dienstplan heißt „da während der Öffnungszeiten“, halbe Tage gibt es nicht.
 - Namen und Dauer der Leistungen sind vom Verein vorgegeben. Nicht umbenennen oder kürzen.
 - Auf der Übersicht stehen volle Namen, nicht abgekürzt.
+- „Neues Mitglied“ und „Neuer Termin“ stehen auf jeder Seite oben, immer am selben Platz. Die Knöpfe einer Seite stehen getrennt davon neben der Überschrift und sind hell. Kräftig gefärbt ist oben nur „Neuer Termin“.
+- Farbe und Schrift wählt jede Person selbst, weil die Mitarbeiter:innen Verschiedenes wollten. Standard sind Türkis und Inter.
+- Der Chat „Nachrichten“ ist nur für Mitarbeiter:innen, mit Team-Chats und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Nachrichten werden nach 1 Jahr gelöscht.
+- Im Chat haben die Nachrichten möglichst viel Platz: am Computer lässt sich die Liste ausblenden, am Handy fehlt im offenen Chat die Tab-Leiste. Die randlose Variante wurde verworfen, sie wirkte überladen.
 
 **Nur angenommen, noch nicht bestätigt**
 
@@ -27,6 +31,8 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 
 **Offen**
 
+- Chat: Es fehlt noch das Backend. Offen ist auch, wer Gruppen ändern darf.
+- Den Chat auf einem echten Handy und iPad ausprobieren, vor allem mit offener Bildschirmtastatur.
 - Backend, echte Anmeldung und Fehlermeldungen beim Laden, siehe README.
 - Website für Kund:innen mit Online-Buchung, SMS an Kund:innen.
 - Weitere Ideen für die Übersicht: wer heute im Dienst ist, Auslastung der Woche, nächste Schließtage.
@@ -36,8 +42,8 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 
 - **Dieses Repo ist öffentlich.** Keine echten Mitgliederdaten, Zugangsdaten oder internen Unterlagen ins Projekt, auch nicht in Tests, Kommentare oder Screenshots.
 - Beispieldaten immer neu erfinden und nie aus Vorlagen oder Unterlagen des Vereins übernehmen. Erfundene SVN haben absichtlich eine falsche Prüfziffer, E-Mail-Adressen enden auf `example.com`. Tests prüfen das.
-- Im `localStorage` liegen nur Demo-Sitzung und Sprache, alles andere nur im Speicher.
-- Nichts von fremden Servern laden, auch keine Schriften (DSGVO). Nunito kommt aus `@fontsource/nunito`.
+- Im `localStorage` liegen nur Demo-Sitzung, Sprache, Farbe und Schrift, alles andere nur im Speicher.
+- Nichts von fremden Servern laden, auch keine Schriften (DSGVO). Die Schriften kommen aus `@fontsource/*`, siehe `src/schriften.css`.
 
 ## Code
 
@@ -54,7 +60,8 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 ## Gestaltung
 
 - Farben, Radien und Schatten nur über die CSS-Variablen in `src/styles.css`. Abstände im 4-px-Raster.
-- Auf der Übersicht ist der nächste Termin türkis und ein eigener Termin gelb. Farbe nie als einziges Zeichen verwenden, es steht immer auch ein Text dabei.
+- Neue Farben in allen drei Farbvarianten ansehen. Die Varianten gelten nur am Bildschirm, gedruckt wird immer Türkis mit Inter.
+- Auf der Übersicht ist der nächste Termin in der Akzentfarbe getönt und ein eigener Termin gelb, auch in den anderen Farbvarianten. Farbe nie als einziges Zeichen verwenden, es steht immer auch ein Text dabei.
 - Neue `:hover`-Regeln nur in `@media (hover: hover)`, sonst bleiben sie am Handy nach dem Antippen stehen.
 - Am Handy zeigen Tag und Woche im Kalender eine Liste statt des Zeitrasters.
 - Das Logo nicht umfärben, beschneiden oder nachzeichnen.

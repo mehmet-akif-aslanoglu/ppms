@@ -1,12 +1,12 @@
 header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px 24px;
+  gap: 16px 8px;
 }
 
 h1 {
+  margin-right: auto;
   font-size: 28px;
   line-height: 36px;
 }
@@ -248,8 +248,10 @@ td .knopf {
     width: 100%;
   }
 
+  /* Schmaler, damit Blättern und PDF auch bei 320px in einer Zeile stehen */
   .blaettern .knopf:not(.nur-icon) {
     flex: 1;
+    padding: 0 12px;
   }
 
   .woche {

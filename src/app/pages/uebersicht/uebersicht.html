@@ -1,9 +1,4 @@
-<app-kopfleiste class="aktionen-ab-tablet" titel="Übersicht" [icon]="icon">
-  <a class="knopf primaer" routerLink="/mitglieder/neu">
-    <svg lucideUserPlus></svg>
-    {{ 'Neues Mitglied' | t }}
-  </a>
-</app-kopfleiste>
+<app-kopfleiste titel="Übersicht" [icon]="icon" (terminAngelegt)="arbeitstag.neuLaden()" />
 
 <div class="seite">
   <header>
@@ -11,7 +6,15 @@
     <p>{{ stand() | t }}</p>
   </header>
 
-  <app-arbeitstag />
+  @if (nachrichten.ungelesen(); as n) {
+    <a class="karte neue-nachrichten" routerLink="/nachrichten">
+      <svg lucideMessageSquare></svg>
+      {{ (n === 1 ? 'neueNachrichtenEins' : 'neueNachrichten') | satz: { n } }}
+      <svg lucideChevronRight></svg>
+    </a>
+  }
+
+  <app-arbeitstag #arbeitstag />
 
   @if (statistik(); as s) {
     <ul class="kennzahlen">

@@ -1,0 +1,111 @@
+:host {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+
+:host(:focus-visible) {
+  outline-offset: -3px;
+}
+
+.frist {
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.leer {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-2);
+}
+
+ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.tag {
+  justify-self: center;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--raised);
+  font-size: 15px;
+  line-height: 28px;
+  color: var(--text-2);
+}
+
+.nachricht {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(100%, 560px);
+}
+
+.nachricht > div {
+  min-width: 0;
+}
+
+.wer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 0 4px;
+}
+
+.wer strong {
+  color: var(--text-2);
+}
+
+.blase {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px 16px 16px 4px;
+  background: var(--page);
+  line-height: 32px;
+  overflow-wrap: anywhere;
+}
+
+.blase .text {
+  white-space: pre-wrap;
+}
+
+.eigene {
+  justify-self: end;
+}
+
+.eigene .wer {
+  justify-content: flex-end;
+}
+
+.eigene .blase {
+  width: fit-content;
+  margin-left: auto;
+  border-color: var(--field-line);
+  border-radius: 16px 16px 4px;
+  background: var(--accent-soft);
+}
+
+/* Lässt sich nicht öffnen */
+.verweis.weg {
+  border-style: dashed;
+  border-color: var(--text-3);
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+@media (hover: hover) {
+  a.verweis:hover,
+  button.verweis:hover {
+    background: var(--raised);
+  }
+}
+
+@media (max-width: 767px), (max-height: 539px) {
+  :host {
+    padding: 16px;
+  }
+}

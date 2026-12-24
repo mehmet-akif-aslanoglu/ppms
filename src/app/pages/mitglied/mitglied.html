@@ -3,31 +3,12 @@
     [icon]="icon"
     [oberseite]="{ text: 'Mitglieder', link: '/mitglieder' }"
     [titel]="name(a.member)"
-  >
-    <button
-      type="button"
-      class="knopf nur-icon"
-      [cdkMenuTriggerFor]="weitere"
-      [attr.aria-label]="'Weitere Aktionen' | t"
-    >
-      <svg lucideEllipsis></svg>
-    </button>
-    <button type="button" class="knopf" (click)="zahlungErfassen(a)">
-      <svg lucidePlus></svg>
-      {{ 'Zahlung erfassen' | t }}
-    </button>
-    <button type="button" class="knopf primaer" (click)="beratungErfassen()">
-      <svg lucidePlus></svg>
-      {{ 'Beratung erfassen' | t }}
-    </button>
-  </app-kopfleiste>
+    [terminVorgabe]="terminVorgabe()"
+    (terminAngelegt)="zeigeTermine()"
+  />
 
   <ng-template #weitere>
     <div class="menue-liste" cdkMenu>
-      <button type="button" cdkMenuItem (cdkMenuItemTriggered)="terminAnlegen(a)">
-        <svg lucideCalendarPlus></svg>
-        {{ 'Termin anlegen' | t }}
-      </button>
       <button type="button" cdkMenuItem (cdkMenuItemTriggered)="statusWechseln(a)">
         @if (a.member.status === 'Aktiv') {
           <svg lucideUserX></svg>
@@ -51,27 +32,58 @@
   <div class="seite">
     <header>
       <app-avatar [name]="name(a.member)" />
-      <div>
+      <div class="name">
         <h1>{{ name(a.member) }}</h1>
         <app-status-label [status]="a.member.status" />
-        <ul class="eckdaten">
-          <li>
-            {{ 'Mitgliedsnr.' | t }} <strong>{{ nummer(a.member) }}</strong>
-          </li>
-          <li>
-            {{ 'SVN' | t }} <strong>{{ a.member.svn || '–' }}</strong>
-          </li>
-          <li>
-            {{ 'Geboren' | t }} <strong>{{ a.member.geburt }}</strong>
-          </li>
-          <li>
-            <strong>{{ alter(a.member) | t }}</strong>
-          </li>
-          <li>
-            {{ 'Mitglied seit' | t }} <strong>{{ a.member.seit }}</strong>
-          </li>
-        </ul>
       </div>
+      <div class="seitenknoepfe">
+        <!-- Neben dem Namen ist nur auf breiten Bildschirmen Platz für den ganzen Text. -->
+        <button
+          type="button"
+          class="knopf"
+          [attr.aria-label]="'Zahlung erfassen' | t"
+          (click)="zahlungErfassen(a)"
+        >
+          <svg lucidePlus></svg>
+          <span class="lang">{{ 'Zahlung erfassen' | t }}</span>
+          <span class="kurz">{{ 'Zahlung' | t }}</span>
+        </button>
+        <button
+          type="button"
+          class="knopf"
+          [attr.aria-label]="'Beratung erfassen' | t"
+          (click)="beratungErfassen()"
+        >
+          <svg lucidePlus></svg>
+          <span class="lang">{{ 'Beratung erfassen' | t }}</span>
+          <span class="kurz">{{ 'Beratung' | t }}</span>
+        </button>
+        <button
+          type="button"
+          class="knopf nur-icon"
+          [cdkMenuTriggerFor]="weitere"
+          [attr.aria-label]="'Weitere Aktionen' | t"
+        >
+          <svg lucideEllipsis></svg>
+        </button>
+      </div>
+      <ul class="eckdaten">
+        <li>
+          {{ 'Mitgliedsnr.' | t }} <strong>{{ nummer(a.member) }}</strong>
+        </li>
+        <li>
+          {{ 'SVN' | t }} <strong>{{ a.member.svn || '–' }}</strong>
+        </li>
+        <li>
+          {{ 'Geboren' | t }} <strong>{{ a.member.geburt }}</strong>
+        </li>
+        <li>
+          <strong>{{ alter(a.member) | t }}</strong>
+        </li>
+        <li>
+          {{ 'Mitglied seit' | t }} <strong>{{ a.member.seit }}</strong>
+        </li>
+      </ul>
     </header>
 
     <section class="karte beitraege">
@@ -243,7 +255,7 @@
               }
               <p class="mehr" [class.allein]="!termine().length">
                 <span class="klein">{{ termine().length ? '' : ('Keine Termine' | t) }}</span>
-                <button type="button" class="knopf" (click)="terminAnlegen(a)">
+                <button type="button" class="knopf" (click)="terminAnlegen()">
                   <svg lucideCalendarPlus></svg>
                   {{ 'Termin anlegen' | t }}
                 </button>

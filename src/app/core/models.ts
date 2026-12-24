@@ -239,6 +239,44 @@ export interface Termin {
   status: TerminStatus;
 }
 
+/**
+ * Ein Termin oder Mitglied in einer Nachricht. Gespeichert wird nur die id, beim Mitglied der Schlüssel
+ * „2019-200716“. Name und Termin kommen beim Laden dazu und sind null, wenn es sie nicht mehr gibt.
+ */
+export type Verweis =
+  | { art: 'termin'; id: string; termin: Termin | null }
+  | { art: 'mitglied'; id: string; name: string | null };
+
+/** Im Text steht für jeden Verweis das Zeichen VERWEIS, siehe core/nachrichten.ts. */
+export interface NachrichtInhalt {
+  text: string;
+  verweise: Verweis[];
+}
+
+export interface Nachricht extends NachrichtInhalt {
+  id: string;
+  von: string;
+  datum: string;
+  zeit: string;
+}
+
+export interface NeueNachricht {
+  text: string;
+  verweise: Pick<Verweis, 'art' | 'id'>[];
+}
+
+/** „alle“ gibt es genau einmal, „direkt“ einmal für je zwei Personen. */
+export interface Unterhaltung {
+  id: string;
+  art: 'alle' | 'gruppe' | 'direkt';
+  /** Nur bei Gruppen, sonst leer. */
+  name: string;
+  /** Alle, die mitlesen, auch man selbst. */
+  personen: string[];
+  ungelesen: number;
+  letzte: Nachricht | null;
+}
+
 export type NeueLeistung = Omit<Leistung, 'id'>;
 export type NeuerTermin = Omit<Termin, 'id' | 'status'>;
 

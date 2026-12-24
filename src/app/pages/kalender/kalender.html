@@ -1,9 +1,9 @@
-<app-kopfleiste titel="Kalender" [icon]="icon">
-  <button type="button" class="knopf primaer" (click)="anlegen()">
-    <svg lucidePlus></svg>
-    {{ 'Termin anlegen' | t }}
-  </button>
-</app-kopfleiste>
+<app-kopfleiste
+  titel="Kalender"
+  [icon]="icon"
+  [terminVorgabe]="terminVorgabe()"
+  (terminAngelegt)="neuLaden()"
+/>
 
 <div class="seite">
   <header>

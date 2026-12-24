@@ -94,6 +94,13 @@ export const SAETZE = {
     de: 'Das Datum darf nicht nach dem {datum} liegen',
     tr: 'Tarih {datum} tarihinden sonra olamaz',
   },
+  neueNachrichten: { de: '{n} neue Nachrichten', tr: '{n} yeni mesaj' },
+  neueNachrichtenEins: { de: '{n} neue Nachricht', tr: '{n} yeni mesaj' },
+  ungelesen: { de: '{n} ungelesen', tr: '{n} okunmamış' },
+  mitarbeiter: { de: '{n} Mitarbeiter:innen', tr: '{n} çalışan' },
+  anzahlTreffer: { de: '{n} Treffer', tr: '{n} sonuç' },
+  entfernen: { de: '{text} entfernen', tr: '{text}: kaldır' },
+  hoechstensZeichen: { de: 'Höchstens {n} Zeichen', tr: 'En fazla {n} karakter' },
   exportiert: { de: '{n} Einträge exportiert', tr: '{n} kayıt dışa aktarıldı' },
   exportiertEins: { de: '{n} Eintrag exportiert', tr: '{n} kayıt dışa aktarıldı' },
 } as const;

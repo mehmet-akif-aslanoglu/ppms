@@ -2,13 +2,15 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon, LucideMenu } from '@lucide/angular';
 import { TPipe } from '../i18n/pipes';
+import { NachrichtenStand } from '../shared/nachrichten-stand';
+import { Ungelesen } from '../shared/ungelesen';
 import { MenueZustand } from './menue-zustand';
 import { aktiverMenuepunkt, MENUE } from './menuepunkte';
 
 /** Feste Leiste unten am Handy. „Menü“ öffnet die übrigen Seiten, Sprache und Abmelden. */
 @Component({
   selector: 'app-tab-leiste',
-  imports: [RouterLink, TPipe, LucideDynamicIcon, LucideMenu],
+  imports: [RouterLink, TPipe, Ungelesen, LucideDynamicIcon, LucideMenu],
   template: `
     <nav [attr.aria-label]="'Menü' | t">
       @for (punkt of punkte; track punkt.link) {
@@ -16,10 +18,14 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
           [routerLink]="punkt.link"
           [class.aktiv]="aktiv() === punkt.link"
           [attr.aria-current]="aktiv() === punkt.link ? 'page' : null"
-          [attr.aria-label]="punkt.text | t"
         >
-          <span class="symbol"><svg [lucideIcon]="punkt.icon"></svg></span>
-          <span>{{ punkt.kurz! | t }}</span>
+          <span class="symbol">
+            <svg [lucideIcon]="punkt.icon"></svg>
+            @if (punkt.link === '/nachrichten' && stand.ungelesen(); as n) {
+              <app-ungelesen class="am-symbol" [anzahl]="n" />
+            }
+          </span>
+          <span>{{ punkt.text | t }}</span>
         </a>
       }
       <button
@@ -58,7 +64,7 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
       display: flex;
       height: 100%;
     }
-    /* Breite nach Textlänge, damit auch am kleinsten Handy alles in 15px lesbar bleibt */
+    /* Breite nach Textlänge, damit die Schrift möglichst groß bleibt */
     a,
     button {
       display: flex;
@@ -83,6 +89,7 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
       border-radius: var(--radius-innen);
     }
     .symbol {
+      position: relative;
       display: grid;
       place-items: center;
       width: 40px;
@@ -96,14 +103,22 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
       background: var(--accent);
       color: #fff;
     }
+    /* Fünf Punkte passen unter 375 px nicht in 15px nebeneinander. */
+    @media (max-width: 374px) {
+      a,
+      button {
+        font-size: 13px;
+      }
+    }
   `,
 })
 export class TabLeiste {
   protected readonly menue = inject(MenueZustand);
-  protected readonly punkte = MENUE.filter((p) => p.kurz);
+  protected readonly stand = inject(NachrichtenStand);
+  protected readonly punkte = MENUE.filter((p) => p.inTabLeiste);
   protected readonly aktiv = aktiverMenuepunkt();
   /** Die offene Seite steht nicht in der Leiste, sondern unter „Menü“. */
   protected readonly imMenue = computed(() =>
-    MENUE.some((p) => !p.kurz && p.link === this.aktiv()),
+    MENUE.some((p) => !p.inTabLeiste && p.link === this.aktiv()),
   );
 }

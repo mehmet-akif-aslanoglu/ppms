@@ -61,7 +61,7 @@ export class DruckService {
       // Ohne das Laden vorab fehlten Schriftdateien, die der Bildschirm noch nicht gebraucht hat.
       await Promise.allSettled(
         [400, 600, 800].map((staerke) =>
-          document.fonts.load(`${staerke} 16px Nunito`, element.textContent),
+          document.fonts.load(`${staerke} 16px Inter`, element.textContent),
         ),
       );
       document.title = titel;

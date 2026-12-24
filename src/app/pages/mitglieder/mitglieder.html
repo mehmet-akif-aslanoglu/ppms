@@ -1,9 +1,4 @@
-<app-kopfleiste class="aktionen-ab-tablet" titel="Mitglieder" [icon]="icon">
-  <a class="knopf primaer" routerLink="/mitglieder/neu">
-    <svg lucideUserPlus></svg>
-    {{ 'Neues Mitglied' | t }}
-  </a>
-</app-kopfleiste>
+<app-kopfleiste titel="Mitglieder" [icon]="icon" />
 
 <div class="seite">
   @if (liste(); as l) {

@@ -61,6 +61,8 @@ describe('Türkische Suche', () => {
     for (const eingabe of ['kırsoy erdal', 'ERDAL', '4736 17', '2019 200716', 'kırsoy 4736', '']) {
       expect(passtZurSuche(m, eingabe), eingabe).toBe(true);
     }
+    // Auf deutschen Tastaturen fehlen ı, ş und ğ.
+    expect(passtZurSuche(m, 'kirsoy')).toBe(true);
     for (const eingabe of ['mehmet', '9999', 'kırsoy 9999']) {
       expect(passtZurSuche(m, eingabe), eingabe).toBe(false);
     }
@@ -68,6 +70,7 @@ describe('Türkische Suche', () => {
 
   it('teilt den Namen rund um den Treffer', () => {
     expect(teileTreffer('Kırdal', 'KIR')).toEqual({ vor: '', treffer: 'Kır', nach: 'dal' });
+    expect(teileTreffer('Kırdal', 'kir')).toEqual({ vor: '', treffer: 'Kır', nach: 'dal' });
     expect(teileTreffer('İsmail', 'i')).toEqual({ vor: '', treffer: 'İ', nach: 'smail' });
     expect(teileTreffer('Kumsal', 'xyz')).toEqual({ vor: 'Kumsal', treffer: '', nach: '' });
     expect(teileTreffer('Kumsal', '')).toEqual({ vor: 'Kumsal', treffer: '', nach: '' });
