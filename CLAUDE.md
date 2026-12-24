@@ -33,10 +33,21 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 
 - Chat: Es fehlt noch das Backend. Offen ist auch, wer Gruppen ändern darf.
 - Den Chat auf einem echten Handy und iPad ausprobieren, vor allem mit offener Bildschirmtastatur.
-- Backend, echte Anmeldung und Fehlermeldungen beim Laden, siehe README.
+- Fehlermeldungen beim Laden fehlen fast überall, siehe README.
 - Website für Kund:innen mit Online-Buchung, SMS an Kund:innen.
 - Weitere Ideen für die Übersicht: wer heute im Dienst ist, Auslastung der Woche, nächste Schließtage.
 - Den Zoom im Kalender auf einem echten iPad ausprobieren. In Safari am Mac geht er vermutlich nur über die Knöpfe.
+
+**Backend, der nächste Schritt**
+
+- Das Frontend hat genug Funktionen. Neue kommen erst wieder dazu, wenn das Backend steht.
+- Reihenfolge: zuerst Anmeldung und Mitglieder, dann Leistungen, Termine und Dienstplan, dann Übersicht und Berichte, der Chat zum Schluss. Danach die Website für Kund:innen.
+- Vorgesehen ist FastAPI, siehe README. Das Datenbankmodell ist für PostgreSQL entworfen und mit erfundenen Daten geprüft, vom Verein aber noch nicht bestätigt.
+- Die Schnittstelle ist `src/app/core/services.ts`. Worauf der Server achten muss, steht im README unter „Darauf muss das Backend achten“.
+- Mitarbeiter:innen werden nicht gelöscht, nur inaktiv gesetzt (Annahme aus dem Modell).
+- Zu klären, bevor echte Daten hineinkommen: Rollen und Rechte, Fristen zum Aufbewahren und Löschen, wo der Server steht, welche alten Daten übernommen werden.
+- Im Frontend dafür zu ändern: Die Personen stehen als feste Liste `BERATER` in `models.ts`. Adresse und Kontakte sind beim Bearbeiten der Stammdaten ein einziger Text. Notizen, Sperrliste und Dokumente lassen sich nur ansehen. Der Status einer Beratung lässt sich nicht ändern.
+- Die öffentliche Seite auf GitHub Pages ist eine Demo und bleibt bei den Beispieldaten. Beim Anschließen darf sie weder kaputtgehen noch echte Daten zeigen.
 
 ## Daten und Datenschutz
 
