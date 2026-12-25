@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { CaseStatus, MemberStatus, TerminStatus } from '../core/models';
 import { TPipe } from '../i18n/pipes';
 
-type Status = MemberStatus | CaseStatus | TerminStatus | 'Vorbei';
+type Status = MemberStatus | CaseStatus | TerminStatus | 'Vorbei' | 'Gesperrt';
 
 const FARBEN: Record<Status, { grund: string; schrift: string }> = {
   Aktiv: { grund: '#def2e5', schrift: '#19643d' },
@@ -11,6 +11,7 @@ const FARBEN: Record<Status, { grund: string; schrift: string }> = {
   Geplant: { grund: '#def2e5', schrift: '#19643d' },
   Vorbei: { grund: '#e3eceb', schrift: '#3c5a60' },
   Abgesagt: { grund: '#fde5de', schrift: '#97302a' },
+  Gesperrt: { grund: '#fde5de', schrift: '#97302a' },
   Abgeschlossen: { grund: 'var(--accent-soft)', schrift: 'var(--accent-hover)' },
 };
 

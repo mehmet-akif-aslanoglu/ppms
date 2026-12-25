@@ -3,18 +3,21 @@ import { firstValueFrom } from 'rxjs';
 import { liegtZwischen } from '../datum';
 import { heute } from '../heute';
 import { NeuerTermin } from '../models';
+import { MeldungService } from '../../shared/meldung';
 import { DienstplanService, LeistungService, MemberService, TerminService } from '../services';
 import { OEFFNET, SCHLIESST, endeVon, istFrei, istOeffnungstag, ganzeWoche } from '../termine';
-import { ANWESEND, LEISTUNGEN, SPERREN, TERMINE } from './beispieltermine';
+import { DIENSTE, LEISTUNGEN, SPERREN, TERMINE } from './beispieltermine';
 import { provideMockServices } from './mock-services';
+import { MockStore } from './mock-store';
+import { PERSONEN } from './beispielpersonen';
 
 const neu: NeuerTermin = {
   datum: '17.12.2026',
   von: '09:00',
   dauer: 60,
   leistungId: 'l2',
-  berater: 'Taner Kumsal',
-  mitglied: '2019-200716',
+  beraterId: 'p2',
+  mitgliedNr: '2019-200716',
   name: 'Erdal Kırsoy',
   telefon: '',
   notiz: '',
@@ -35,8 +38,10 @@ describe('Mock-Termine', () => {
       const andere = TERMINE.filter(
         (a) => a !== t && a.datum === t.datum && a.status === 'Geplant',
       );
+      const dienst = DIENSTE[t.datum];
       const plan = {
-        anwesend: ANWESEND[t.datum] ?? null,
+        anwesend: PERSONEN.filter((p) => dienst?.anwesend.includes(p.id) ?? true),
+        rezeptionId: dienst?.rezeptionId ?? '',
         sperren: SPERREN.filter((s) => liegtZwischen(t.datum, s.von, s.bis)),
       };
       expect(istFrei(t, andere, plan), t.id).toBe(true);
@@ -60,17 +65,15 @@ describe('Mock-Termine', () => {
     const erster = await firstValueFrom(termine.create(neu));
     expect(erster).not.toBeNull();
     expect(await firstValueFrom(termine.create({ ...neu, von: '09:30' }))).toBeNull();
-    expect(
-      await firstValueFrom(termine.create({ ...neu, berater: 'Selin Arıkol' })),
-    ).not.toBeNull();
+    expect(await firstValueFrom(termine.create({ ...neu, beraterId: 'p5' }))).not.toBeNull();
     // Der eigene Termin steht beim Verschieben nicht im Weg.
-    const verschoben = await firstValueFrom(termine.update(erster!.id, { ...neu, von: '09:30' }));
+    const verschoben = await firstValueFrom(termine.update(erster!, { ...neu, von: '09:30' }));
     expect(verschoben?.von).toBe('09:30');
   });
 
   it('gibt die Zeit nach dem Absagen frei und behält den Termin beim Mitglied', async () => {
     const termin = (await firstValueFrom(termine.create(neu)))!;
-    await firstValueFrom(termine.absagen(termin.id));
+    await firstValueFrom(termine.absagen(termin));
     expect(await firstValueFrom(termine.list(neu.datum, neu.datum))).toEqual([]);
     const beimMitglied = await firstValueFrom(termine.vonMitglied('2019-200716'));
     expect(beimMitglied[0]).toMatchObject({ id: termin.id, status: 'Abgesagt' });
@@ -81,7 +84,7 @@ describe('Mock-Termine', () => {
     await firstValueFrom(TestBed.inject(MemberService).remove('2019-200716'));
     const alle = await firstValueFrom(termine.list('01.01.2026', '31.12.2026'));
     expect(alle.length).toBeGreaterThan(0);
-    expect(alle.some((t) => t.mitglied === '2019-200716')).toBe(false);
+    expect(alle.some((t) => t.mitgliedNr === '2019-200716')).toBe(false);
   });
 
   it('beachtet den Dienstplan, behält aber die Zeit bestehender Termine', async () => {
@@ -97,23 +100,75 @@ describe('Mock-Termine', () => {
       }),
     );
     expect(await firstValueFrom(termine.create({ ...neu, von: '11:00' }))).toBeNull();
-    const geaendert = await firstValueFrom(termine.update(termin.id, { ...neu, notiz: 'Neu' }));
+    const geaendert = await firstValueFrom(termine.update(termin, { ...neu, notiz: 'Neu' }));
     expect(geaendert?.notiz).toBe('Neu');
     await firstValueFrom(dienstplan.sperreLoeschen(id));
 
-    await firstValueFrom(dienstplan.setzeAnwesend(neu.datum, ['Selin Arıkol']));
+    await firstValueFrom(
+      dienstplan.setzeDienst(neu.datum, null, { anwesend: ['p5'], rezeptionId: '' }),
+    );
     expect(await firstValueFrom(termine.create({ ...neu, von: '11:00' }))).toBeNull();
-    await firstValueFrom(dienstplan.setzeAnwesend(neu.datum, null));
+    await firstValueFrom(dienstplan.setzeDienst(neu.datum, null, null));
     const [plan] = await firstValueFrom(dienstplan.list(neu.datum, neu.datum));
-    expect(plan).toEqual({ datum: neu.datum, anwesend: null, sperren: [] });
+    expect(plan).toEqual({
+      datum: neu.datum,
+      eingetragen: false,
+      anwesend: PERSONEN.map(({ id, name }) => ({ id, name })),
+      rezeptionId: '',
+      sperren: [],
+    });
+  });
+
+  const inaktiv = (id: string) =>
+    TestBed.inject(MockStore).personen.update((alle) =>
+      alle.map((p) => (p.id === id ? { ...p, aktiv: false } : p)),
+    );
+
+  it('zeigt Inaktive an vergangenen Tagen, ab heute nicht mehr, ihr Name bleibt', async () => {
+    inaktiv('p5');
+    const dienstplan = TestBed.inject(DienstplanService);
+    const [gestern, heutig] = await firstValueFrom(dienstplan.list('09.12.2026', '10.12.2026'));
+    expect(gestern.anwesend.map((p) => p.id)).toContain('p5');
+    expect(heutig.anwesend.map((p) => p.id)).not.toContain('p5');
+    const berater = await firstValueFrom(TestBed.inject(MemberService).berater());
+    expect(berater.map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
+
+    inaktiv('p2');
+    const [termin] = await firstValueFrom(termine.list('03.12.2026', '03.12.2026'));
+    expect([termin.beraterId, termin.berater]).toEqual(['p2', 'Taner Kumsal']);
+  });
+
+  it('setzt beim Mitglied den heutigen Namen und kein Telefon', async () => {
+    const termin = await firstValueFrom(
+      termine.create({ ...neu, name: 'Falsch', telefon: '+43 660 000' }),
+    );
+    expect([termin?.name, termin?.telefon, termin?.berater]).toEqual([
+      'Erdal Kırsoy',
+      '',
+      'Taner Kumsal',
+    ]);
+  });
+
+  it('ändert einen abgesagten Termin nicht und keine vergangenen Tage im Dienstplan', async () => {
+    const meldung = TestBed.inject(MeldungService);
+    const termin = (await firstValueFrom(termine.create(neu)))!;
+    await firstValueFrom(termine.absagen(termin));
+    expect(await firstValueFrom(termine.update(termin, neu), { defaultValue: 'nichts' })).toBe(
+      'nichts',
+    );
+    expect(meldung.meldung()?.text).toContain('inzwischen geändert');
+
+    const dienstplan = TestBed.inject(DienstplanService);
+    expect(await firstValueFrom(dienstplan.setzeDienst('09.12.2026', null, null))).toBe(false);
+    const [plan] = await firstValueFrom(dienstplan.list('09.12.2026', '09.12.2026'));
+    expect(plan.eingetragen).toBe(true);
   });
 
   it('legt Leistungen an und ändert sie', async () => {
     const service = TestBed.inject(LeistungService);
-    const { id, ...werte } = await firstValueFrom(
-      service.create({ ...LEISTUNGEN[0], name: 'Test' }),
-    );
-    await firstValueFrom(service.update(id, { ...werte, aktiv: false }));
+    const neue = await firstValueFrom(service.create({ ...LEISTUNGEN[0], name: 'Test' }));
+    const { id, ...werte } = neue;
+    await firstValueFrom(service.update(neue, { ...werte, aktiv: false }));
     const alle = await firstValueFrom(service.list());
     expect(alle).toHaveLength(LEISTUNGEN.length + 1);
     expect(alle.at(-1)).toMatchObject({ id, name: 'Test', aktiv: false });

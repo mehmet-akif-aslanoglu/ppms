@@ -1,19 +1,38 @@
-import { Injectable, Provider, inject, signal } from '@angular/core';
-import { Observable, defer, of } from 'rxjs';
+import {
+  Injectable,
+  Injector,
+  Provider,
+  inject,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
+import { EMPTY, Observable, defaultIfEmpty, defer, map, of, switchMap } from 'rxjs';
+import { MeldungService } from '../../shared/meldung';
 import { formatAdresse, kontaktWerte } from '../antrag';
+import { markeNachZahlung, mitDezember } from '../beitraege';
 import { formatDatum, jahrVon, liegtZwischen, parseDatum, sortierwert } from '../datum';
+import { DEMO_LOGIN } from '../demo';
 import { heute, jetzt } from '../heute';
 import {
+  Aufgabe,
+  Berater,
+  Datei,
+  DateiAngaben,
+  Dienst,
+  GeloeschteDatei,
   KontaktArt,
   Leistung,
   Member,
   MemberAkte,
   MemberStatus,
+  NeueAufgabe,
   NeueBeratung,
   Nachricht,
   NeueLeistung,
   NeueNachricht,
   NeueSperre,
+  Ordner,
+  OrdnerAngaben,
   NeuerTermin,
   NeuesMitglied,
   Payment,
@@ -23,19 +42,25 @@ import {
   Tagesplan,
   Termin,
   Unterhaltung,
+  Vereinsangaben,
   Verweis,
   memberKey,
   memberName,
 } from '../models';
 import {
+  AufgabenService,
   AuthService,
+  DateienService,
+  ErledigteAufgaben,
   DienstplanService,
   LeistungService,
   MemberListe,
   MemberService,
   NachrichtenService,
+  PRO_SEITE,
   ReportService,
   Sitzung,
+  VereinService,
   Statistik,
   StatsService,
   TerminService,
@@ -46,6 +71,7 @@ import { MemberFilter, passtZuFilter, passtZurSuche } from '../suche';
 import { istFrei, plusTage } from '../termine';
 import { ART_COUNTS, COUNSELLOR_CHART, PERIODS, SOURCE_COUNTS, VORJAHR } from './beispieldaten';
 import { MockNachricht, MockUnterhaltung } from './beispielnachrichten';
+import { PERSONEN } from './beispielpersonen';
 import { MockStore } from './mock-store';
 
 /** Führt die Arbeit wie ein HTTP-Aufruf erst beim Abonnieren aus. */
@@ -54,6 +80,24 @@ const antwort = <T>(arbeit: () => T): Observable<T> => defer(() => of(arbeit()))
 // ---------- Anmeldung ----------
 
 const SITZUNG = 'ppms.sitzung';
+/** Die Demo darf alles, was es in ihr gibt. Zugänge gibt es dort nicht. */
+const RECHTE = [
+  'mitglieder',
+  'mitglied_loeschen',
+  'aufgaben',
+  'dateien',
+  'fremdes_loeschen',
+  'termine',
+  'dienstplan',
+  'leistungen',
+];
+
+const demoSitzung = (name: string, rolle: string): Sitzung => ({
+  id: PERSONEN.find((p) => p.name === name)?.id ?? '',
+  name,
+  rolle,
+  rechte: RECHTE,
+});
 
 /** Keine echte Anmeldung, nur für die Demo. */
 @Injectable()
@@ -63,8 +107,10 @@ export class MockAuthService extends AuthService {
 
   login(benutzername: string, passwort: string): Observable<boolean> {
     return antwort(() => {
-      if (benutzername.trim() !== 'defne.duru' || passwort !== 'demo1234') return false;
-      const sitzung: Sitzung = { name: 'Defne Duru', rolle: 'Beraterin' };
+      const passt =
+        benutzername.trim() === DEMO_LOGIN.benutzername && passwort === DEMO_LOGIN.passwort;
+      if (!passt) return false;
+      const sitzung = demoSitzung('Defne Duru', 'Beraterin');
       localStorage.setItem(SITZUNG, JSON.stringify(sitzung));
       this._sitzung.set(sitzung);
       return true;
@@ -82,7 +128,8 @@ export class MockAuthService extends AuthService {
 function liesSitzung(): Sitzung | null {
   try {
     const sitzung = JSON.parse(localStorage.getItem(SITZUNG) ?? 'null');
-    return typeof sitzung?.name === 'string' ? sitzung : null;
+    // Ältere gespeicherte Sitzungen haben noch keine id und keine Rechte.
+    return typeof sitzung?.name === 'string' ? demoSitzung(sitzung.name, sitzung.rolle) : null;
   } catch {
     return null; // Unlesbarer Eintrag: wie nicht angemeldet.
   }
@@ -102,11 +149,17 @@ export class MockMemberService extends MemberService {
   /** Pro Benutzer die geöffneten Akten, die neueste zuerst. Nur im Speicher, nach dem Neuladen leer. */
   private readonly geoeffnet = new Map<string, string[]>();
 
-  list(filter: MemberFilter): Observable<MemberListe> {
-    return antwort(() => ({
-      treffer: this.finde((m) => passtZuFilter(m, filter)),
-      gesamt: this.store.gesamt(),
-    }));
+  list(filter: MemberFilter, seite: number): Observable<MemberListe> {
+    return antwort(() => {
+      const alle = this.finde((m) => passtZuFilter(m, filter));
+      const da = Math.max(1, Math.min(seite, Math.ceil(alle.length / PRO_SEITE)));
+      return {
+        treffer: alle.slice((da - 1) * PRO_SEITE, da * PRO_SEITE),
+        anzahl: alle.length,
+        seite: da,
+        gesamt: this.store.gesamt(),
+      };
+    });
   }
 
   search(eingabe: string): Observable<Member[]> {
@@ -136,18 +189,19 @@ export class MockMemberService extends MemberService {
     });
   }
 
-  nextNumber(): Observable<{ year: number; num: number }> {
-    return antwort(() => ({ year: jahrVon(heute()), num: this.store.naechsteNummer }));
+  berater(): Observable<Berater[]> {
+    return antwort(() => aktive(this.store));
   }
 
   create(neu: NeuesMitglied): Observable<MemberAkte> {
     return antwort(() => {
       const kontakt = (art: KontaktArt): string => kontaktWerte(neu.kontakte, art);
-      const { titel, geschlecht, staatsangehoerigkeit, herkunft, antragUnterschrieben } = neu;
+      const { titel, geschlecht, staatsangehoerigkeit, herkunft } = neu;
+      const eintritt = { year: jahrVon(heute()), seit: heute() };
 
       return this.store.hinzufuegen({
         member: {
-          year: jahrVon(heute()),
+          ...eintritt,
           num: this.store.naechsteNummer,
           vorname: neu.vorname.trim(),
           nachname: neu.nachname.trim(),
@@ -155,39 +209,72 @@ export class MockMemberService extends MemberService {
           svn: neu.svn,
           plz: neu.plz.trim(),
           ort: neu.ort.trim(),
-          // Nur das wirklich bezahlte Jahr bekommt die Marke, alle anderen bleiben offen.
-          marks: { [neu.zahlung.jahr]: 'bezahlt' },
+          // Nur das Jahr der Zahlung bekommt eine Marke, alle anderen bleiben offen.
+          marks: neu.zahlung
+            ? mitDezember(
+                eintritt,
+                { [neu.zahlung.jahr]: markeNachZahlung([neu.zahlung], neu.zahlung.jahr) },
+                [neu.zahlung],
+              )
+            : {},
           status: 'Aktiv',
-          seit: heute(),
         },
         detail: {
           beratungen: [],
-          payments: [neu.zahlung],
+          payments: neu.zahlung ? [neu.zahlung] : [],
           notes: [],
-          docs: neu.antragDatei ? [{ name: neu.antragDatei.name, datum: heute() }] : [],
+          docs: [],
           sperrliste: [],
           survey: neu.quelle,
+          titel: titel.trim(),
+          geschlecht,
+          staatsangehoerigkeit,
+          herkunft,
           adresse: formatAdresse(neu),
           mobil: kontakt('Mobil'),
           festnetz: kontakt('Festnetz'),
           arbeit: kontakt('Arbeit'),
           email: kontakt('E-Mail'),
           sprache: kontakt('Sprache'),
-          arbeitgeber: kontakt('Arbeitgeber'),
+          dienstgeber: neu.dienstgeber.trim(),
+          dienstgeberAdresse: neu.dienstgeberAdresse.trim(),
+          dienstgeberTelefon: neu.dienstgeberTelefon.trim(),
           partnerLabel: 'Partner:in',
           partner: '',
           kinder: '',
           angelegtVon: this.auth.sitzung()?.name ?? '',
-          aufnahme: { titel, geschlecht, staatsangehoerigkeit, herkunft, antragUnterschrieben },
+          aufnahme: { antragUnterschrieben: false },
         },
       });
     });
   }
 
+  antragAblegen(
+    key: string,
+    antragUnterschrieben: boolean,
+    datei: File | null,
+  ): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => ({
+      member,
+      detail: {
+        ...detail,
+        docs: datei ? [{ name: datei.name, datum: heute() }, ...detail.docs] : detail.docs,
+        aufnahme: detail.aufnahme && { ...detail.aufnahme, antragUnterschrieben },
+      },
+    }));
+  }
+
+  /** In der Demo gibt es keine Dateien zum Abrufen. */
+  dokumentAdresse(): null {
+    return null;
+  }
+
   addBeratung(key: string, beratung: NeueBeratung): Observable<MemberAkte> {
     return this.aendern(key, ({ member, detail }) => {
+      const { beraterId, ...werte } = beratung;
       const neu = {
-        ...beratung,
+        ...werte,
+        berater: this.store.personName(beraterId),
         id: crypto.randomUUID(),
         datum: heute(),
         attachment: false,
@@ -197,17 +284,28 @@ export class MockMemberService extends MemberService {
   }
 
   addPayment(key: string, zahlung: Payment): Observable<MemberAkte> {
-    return this.aendern(key, ({ member, detail }) => ({
-      member: { ...member, marks: { ...member.marks, [zahlung.jahr]: 'bezahlt' } },
-      detail: { ...detail, payments: [...detail.payments, zahlung].sort(neuesteZuerst) },
-    }));
+    return this.aendern(key, ({ member, detail }) => {
+      const payments = [...detail.payments, zahlung].sort(neuesteZuerst);
+      const marke = markeNachZahlung(payments, zahlung.jahr);
+      return {
+        member: {
+          ...member,
+          marks: mitDezember(member, { ...member.marks, [zahlung.jahr]: marke }, payments),
+        },
+        detail: { ...detail, payments },
+      };
+    });
   }
 
   setStatus(key: string, status: MemberStatus): Observable<MemberAkte> {
     return this.aendern(key, ({ member, detail }) => ({ member: { ...member, status }, detail }));
   }
 
-  updateStammdaten(key: string, stammdaten: Stammdaten): Observable<MemberAkte> {
+  updateStammdaten(
+    key: string,
+    _vorher: Stammdaten,
+    stammdaten: Stammdaten,
+  ): Observable<MemberAkte> {
     return this.aendern(key, ({ member, detail }) => {
       // Der Wohnort in der Mitgliederliste folgt der Adresse, z. B. „…, 1100 Wien“.
       const wohnort = /,\s*(\d{4,5})\s+([^,]+)/.exec(stammdaten.adresse);
@@ -243,6 +341,172 @@ export class MockMemberService extends MemberService {
   }
 }
 
+// ---------- Aufgaben ----------
+
+/** Ohne Datum ans Ende. */
+const faelligkeit = (a: Aufgabe): string => (a.bis ? sortierwert(a.bis) : '9');
+
+@Injectable()
+export class MockAufgabenService extends AufgabenService {
+  private readonly store = inject(MockStore);
+  private readonly auth = inject(AuthService);
+
+  offene(): Observable<Aufgabe[]> {
+    return antwort(() =>
+      this.store
+        .aufgaben()
+        .filter((a) => !a.erledigtAm)
+        .sort(
+          (a, b) =>
+            faelligkeit(a).localeCompare(faelligkeit(b)) ||
+            sortierwert(a.angelegtAm).localeCompare(sortierwert(b.angelegtAm)),
+        )
+        .map((a) => this.zeige(a)),
+    );
+  }
+
+  erledigte(seite: number): Observable<ErledigteAufgaben> {
+    return antwort(() => {
+      // Im Speicher steht die zuletzt abgehakte vorne.
+      const alle = this.store.aufgaben().filter((a) => a.erledigtAm);
+      const da = Math.max(1, Math.min(seite, Math.ceil(alle.length / PRO_SEITE)));
+      return {
+        aufgaben: alle.slice((da - 1) * PRO_SEITE, da * PRO_SEITE).map((a) => this.zeige(a)),
+        anzahl: alle.length,
+        seite: da,
+      };
+    });
+  }
+
+  create(neu: NeueAufgabe): Observable<Aufgabe> {
+    return antwort(() => {
+      const aufgabe: Aufgabe = {
+        ...this.werte(neu),
+        id: crypto.randomUUID(),
+        mitglied: '',
+        angelegtVonId: this.auth.sitzung()?.id ?? '',
+        angelegtVon: this.ich(),
+        angelegtAm: heute(),
+        erledigtVon: '',
+        erledigtAm: '',
+      };
+      this.store.aufgaben.update((alle) => [...alle, aufgabe]);
+      return this.zeige(aufgabe);
+    });
+  }
+
+  update(id: string, aufgabe: NeueAufgabe): Observable<Aufgabe> {
+    return antwort(() => {
+      const neu = { ...this.finde(id), ...this.werte(aufgabe) };
+      this.store.aufgaben.update((alle) => alle.map((a) => (a.id === id ? neu : a)));
+      return this.zeige(neu);
+    });
+  }
+
+  erledigen(id: string, erledigt: boolean): Observable<Aufgabe> {
+    return antwort(() => {
+      const alt = this.finde(id);
+      // Nochmaliges Abhaken ändert nichts, es bleibt die erste Person.
+      if (erledigt === !!alt.erledigtAm) return this.zeige(alt);
+      const neu = {
+        ...alt,
+        erledigtVon: erledigt ? this.ich() : '',
+        erledigtAm: erledigt ? heute() : '',
+      };
+      this.store.aufgaben.update((alle) => [neu, ...alle.filter((a) => a.id !== id)]);
+      return this.zeige(neu);
+    });
+  }
+
+  remove(id: string): Observable<void> {
+    return antwort(() => this.store.aufgaben.update((alle) => alle.filter((a) => a.id !== id)));
+  }
+
+  private werte(neu: NeueAufgabe): NeueAufgabe & { fuer: string } {
+    return { ...neu, fuer: this.store.personName(neu.fuerId) };
+  }
+
+  /** Der Name des Mitglieds ist immer der heutige. */
+  private zeige(a: Aufgabe): Aufgabe {
+    const akte = this.store.finde(a.mitgliedNr);
+    return { ...a, mitglied: akte ? memberName(akte.member) : '' };
+  }
+
+  private finde(id: string): Aufgabe {
+    const aufgabe = this.store.aufgaben().find((a) => a.id === id);
+    if (!aufgabe) throw new Error(`Aufgabe ${id} gibt es nicht.`);
+    return aufgabe;
+  }
+
+  private ich(): string {
+    return this.auth.sitzung()?.name ?? '';
+  }
+}
+
+// ---------- Dateien ----------
+
+/** Die Demo der Dateien (mock-dateien.ts) wird erst geladen, wenn man sie braucht. */
+@Injectable()
+export class MockDateienService extends DateienService {
+  private readonly injector = inject(Injector);
+  private geladen?: DateienService;
+  private laedt?: Promise<DateienService>;
+
+  private mit<T>(tun: (dienst: DateienService) => Observable<T>): Observable<T> {
+    return defer(
+      () =>
+        (this.laedt ??= import('./mock-dateien').then(
+          (m) => (this.geladen = runInInjectionContext(this.injector, () => new m.DateienDemo())),
+        )),
+    ).pipe(switchMap(tun));
+  }
+
+  ordner(): Observable<Ordner[]> {
+    return this.mit((d) => d.ordner());
+  }
+
+  ordnerAnlegen(neu: OrdnerAngaben): Observable<Ordner> {
+    return this.mit((d) => d.ordnerAnlegen(neu));
+  }
+
+  ordnerAendern(id: string, angaben: OrdnerAngaben): Observable<Ordner> {
+    return this.mit((d) => d.ordnerAendern(id, angaben));
+  }
+
+  ordnerLoeschen(id: string): Observable<void> {
+    return this.mit((d) => d.ordnerLoeschen(id));
+  }
+
+  dateien(ordnerId: string, suche: string): Observable<Datei[]> {
+    return this.mit((d) => d.dateien(ordnerId, suche));
+  }
+
+  hochladen(ordnerId: string, datei: File): Observable<Datei> {
+    return this.mit((d) => d.hochladen(ordnerId, datei));
+  }
+
+  /** Erst möglich, wenn eine Liste da ist, und dann ist auch die Demo geladen. */
+  dateiAdresse(id: string): string | null {
+    return this.geladen?.dateiAdresse(id) ?? null;
+  }
+
+  aendern(id: string, angaben: DateiAngaben): Observable<Datei> {
+    return this.mit((d) => d.aendern(id, angaben));
+  }
+
+  loeschen(id: string): Observable<void> {
+    return this.mit((d) => d.loeschen(id));
+  }
+
+  papierkorb(): Observable<GeloeschteDatei[]> {
+    return this.mit((d) => d.papierkorb());
+  }
+
+  wiederherstellen(id: string): Observable<Datei> {
+    return this.mit((d) => d.wiederherstellen(id));
+  }
+}
+
 // ---------- Leistungen und Termine ----------
 
 @Injectable()
@@ -261,7 +525,7 @@ export class MockLeistungService extends LeistungService {
     });
   }
 
-  update(id: string, werte: NeueLeistung): Observable<Leistung> {
+  update({ id }: Leistung, werte: NeueLeistung): Observable<Leistung> {
     return antwort(() => {
       const leistung = { ...werte, id };
       this.store.leistungen.update((alle) => alle.map((l) => (l.id === id ? leistung : l)));
@@ -269,6 +533,22 @@ export class MockLeistungService extends LeistungService {
     });
   }
 }
+
+@Injectable()
+export class MockVereinService extends VereinService {
+  angaben(): Observable<Vereinsangaben> {
+    return antwort(() => ({
+      datenschutzPerson: 'Frau Defne Duru',
+      datenschutzEmail: 'datenschutz@example.com',
+    }));
+  }
+}
+
+/** Was der Server bei einer abgelehnten Anfrage tut: Meldung zeigen, ohne Wert enden. */
+const abgelehnt = (meldung: MeldungService, text: string): Observable<never> => {
+  meldung.zeige(text, 'hinweis');
+  return EMPTY;
+};
 
 @Injectable()
 export class MockDienstplanService extends DienstplanService {
@@ -284,12 +564,16 @@ export class MockDienstplanService extends DienstplanService {
     });
   }
 
-  setzeAnwesend(datum: string, anwesend: string[] | null): Observable<void> {
-    return antwort(() =>
-      this.store.anwesend.update(({ [datum]: _, ...andere }) =>
-        anwesend ? { ...andere, [datum]: anwesend } : andere,
-      ),
-    );
+  /** In der Demo gibt es nur eine Person, `vorher` braucht es hier nicht. */
+  setzeDienst(datum: string, _vorher: Dienst | null, neu: Dienst | null): Observable<boolean> {
+    return antwort(() => {
+      // Vergangene Tage lassen sich weder eintragen noch leeren.
+      if (istVorbei(datum)) return false;
+      this.store.dienste.update(({ [datum]: _, ...andere }) =>
+        neu ? { ...andere, [datum]: neu } : andere,
+      );
+      return true;
+    });
   }
 
   sperreAnlegen(neu: NeueSperre): Observable<Sperre> {
@@ -300,7 +584,7 @@ export class MockDienstplanService extends DienstplanService {
     });
   }
 
-  sperreAendern(id: string, werte: NeueSperre): Observable<Sperre> {
+  sperreAendern({ id }: Sperre, werte: NeueSperre): Observable<Sperre> {
     return antwort(() => {
       const sperre = { ...werte, id };
       this.store.sperren.update((alle) => alle.map((s) => (s.id === id ? sperre : s)));
@@ -313,17 +597,37 @@ export class MockDienstplanService extends DienstplanService {
   }
 }
 
-const tagesplan = (store: MockStore, datum: string): Tagesplan => ({
-  datum,
-  anwesend: store.anwesend()[datum] ?? null,
-  sperren: store.sperren().filter((s) => liegtZwischen(datum, s.von, s.bis)),
-});
+const istVorbei = (datum: string): boolean => sortierwert(datum) < sortierwert(heute());
+
+const alsBerater = ({ id, name }: Berater): Berater => ({ id, name });
+
+const aktive = (store: MockStore): Berater[] =>
+  store
+    .personen()
+    .filter((p) => p.aktiv)
+    .map(alsBerater);
+
+/** Vergangene Tage zeigen alle, die eingetragen waren, ab heute zählen nur Aktive. */
+function tagesplan(store: MockStore, datum: string): Tagesplan {
+  const dienst = store.dienste()[datum];
+  const sichtbar = istVorbei(datum) ? store.personen().map(alsBerater) : aktive(store);
+  const anwesend = dienst ? sichtbar.filter((p) => dienst.anwesend.includes(p.id)) : aktive(store);
+  const rezeption = anwesend.find((p) => p.id === dienst?.rezeptionId);
+  return {
+    datum,
+    eingetragen: !!dienst,
+    anwesend,
+    rezeptionId: rezeption?.id ?? '',
+    sperren: store.sperren().filter((s) => liegtZwischen(datum, s.von, s.bis)),
+  };
+}
 
 const zeitpunkt = (t: Termin): string => sortierwert(t.datum) + t.von;
 
 @Injectable()
 export class MockTerminService extends TerminService {
   private readonly store = inject(MockStore);
+  private readonly meldung = inject(MeldungService);
 
   list(von: string, bis: string, mitAbgesagten = false): Observable<Termin[]> {
     return antwort(() =>
@@ -332,7 +636,8 @@ export class MockTerminService extends TerminService {
         .filter(
           (t) => (mitAbgesagten || t.status === 'Geplant') && liegtZwischen(t.datum, von, bis),
         )
-        .sort((a, b) => zeitpunkt(a).localeCompare(zeitpunkt(b))),
+        .sort((a, b) => zeitpunkt(a).localeCompare(zeitpunkt(b)))
+        .map((t) => this.zeige(t)),
     );
   }
 
@@ -340,34 +645,60 @@ export class MockTerminService extends TerminService {
     return antwort(() =>
       this.store
         .termine()
-        .filter((t) => t.mitglied === key)
-        .sort((a, b) => zeitpunkt(b).localeCompare(zeitpunkt(a))),
+        .filter((t) => t.mitgliedNr === key)
+        .sort((a, b) => zeitpunkt(b).localeCompare(zeitpunkt(a)))
+        .map((t) => this.zeige(t)),
     );
   }
 
   create(neu: NeuerTermin): Observable<Termin | null> {
     return antwort(() => {
       if (!this.istFrei(neu)) return null;
-      const termin: Termin = { ...neu, id: crypto.randomUUID(), status: 'Geplant' };
+      const termin = this.zeige({
+        ...this.werte(neu),
+        id: crypto.randomUUID(),
+        berater: '',
+        status: 'Geplant',
+      });
       this.store.termine.update((alle) => [...alle, termin]);
       return termin;
     });
   }
 
-  update(id: string, werte: NeuerTermin): Observable<Termin | null> {
-    return antwort(() => {
-      const alt = this.store.termine().find((t) => t.id === id);
+  update({ id }: Termin, werte: NeuerTermin): Observable<Termin | null> {
+    return defer(() => {
+      const alt = this.finde(id);
+      if (alt.status === 'Abgesagt') {
+        const text =
+          'Jemand hat das inzwischen geändert. Bitte abbrechen und noch einmal bearbeiten.';
+        return abgelehnt(this.meldung, text);
+      }
       const bleibt =
-        alt?.datum === werte.datum &&
+        alt.datum === werte.datum &&
         alt.von === werte.von &&
         alt.dauer === werte.dauer &&
-        alt.berater === werte.berater;
-      return bleibt || this.istFrei(werte, id) ? this.ersetze(id, werte) : null;
+        alt.beraterId === werte.beraterId;
+      return of(bleibt || this.istFrei(werte, id) ? this.ersetze(alt, this.werte(werte)) : null);
     });
   }
 
-  absagen(id: string): Observable<Termin> {
-    return antwort(() => this.ersetze(id, { status: 'Abgesagt' }));
+  absagen({ id }: Termin): Observable<Termin | null> {
+    return antwort(() => this.ersetze(this.finde(id), { status: 'Abgesagt' }));
+  }
+
+  /** Bei Mitgliedern zählen Name und Telefon aus der Anfrage nicht. */
+  private werte(neu: NeuerTermin): NeuerTermin {
+    return neu.mitgliedNr ? { ...neu, telefon: '' } : neu;
+  }
+
+  /** Die Namen sind immer die heutigen. */
+  private zeige(t: Termin): Termin {
+    const akte = this.store.finde(t.mitgliedNr);
+    return {
+      ...t,
+      name: akte ? memberName(akte.member) : t.name,
+      berater: this.store.personName(t.beraterId),
+    };
   }
 
   private istFrei(neu: NeuerTermin, eigeneId?: string): boolean {
@@ -377,10 +708,14 @@ export class MockTerminService extends TerminService {
     return istFrei(neu, andere, tagesplan(this.store, neu.datum));
   }
 
-  private ersetze(id: string, werte: Partial<Termin>): Termin {
-    const alt = this.store.termine().find((t) => t.id === id);
-    if (!alt) throw new Error(`Termin ${id} gibt es nicht.`);
-    const neu = { ...alt, ...werte };
+  private finde(id: string): Termin {
+    const termin = this.store.termine().find((t) => t.id === id);
+    if (!termin) throw new Error(`Termin ${id} gibt es nicht.`);
+    return termin;
+  }
+
+  private ersetze(alt: Termin, werte: Partial<Termin>): Termin {
+    const neu = this.zeige({ ...alt, ...werte });
     this.store.termine.update((alle) => alle.map((t) => (t === alt ? neu : t)));
     return neu;
   }
@@ -392,17 +727,29 @@ export class MockTerminService extends TerminService {
 export class MockNachrichtenService extends NachrichtenService {
   private readonly store = inject(MockStore);
   private readonly sitzung = inject(AuthService).sitzung;
+  private readonly termine = inject(TerminService);
+  /** Mit Backend kommen die Termine vom Server, die Beispieltermine gibt es dort nicht. */
+  private readonly nurBeispiele = !(this.termine instanceof MockTerminService);
 
   unterhaltungen(): Observable<Unterhaltung[]> {
-    return antwort(() => this.meine().map((u) => this.zeige(u)));
+    return defer(() => {
+      const meine = this.meine();
+      const letzte = meine.map((u) => this.verlauf(u).at(-1)).filter((n) => n !== undefined);
+      return this.vomServer(letzte).pipe(map((server) => meine.map((u) => this.zeige(u, server))));
+    });
   }
 
   nachrichten(unterhaltungId: string): Observable<Nachricht[]> {
-    return antwort(() => this.verlauf(this.finde(unterhaltungId)).map((n) => this.loeseAuf(n)));
+    return defer(() => {
+      const verlauf = this.verlauf(this.finde(unterhaltungId));
+      return this.vomServer(verlauf).pipe(
+        map((server) => verlauf.map((n) => this.loeseAuf(n, server))),
+      );
+    });
   }
 
   senden(unterhaltungId: string, neu: NeueNachricht): Observable<Nachricht> {
-    return antwort(() => {
+    return defer(() => {
       const alt = this.finde(unterhaltungId);
       const nachricht: MockNachricht = {
         ...neu,
@@ -416,7 +763,11 @@ export class MockNachrichtenService extends NachrichtenService {
         nachrichten: [...alt.nachrichten, nachricht],
         gelesenBis: nachricht.id,
       });
-      return this.loeseAuf(nachricht);
+      // Gesendet ist die Nachricht auch dann, wenn der Termin gerade nicht zu laden ist.
+      return this.vomServer([nachricht]).pipe(
+        defaultIfEmpty([]),
+        map((server) => this.loeseAuf(nachricht, server)),
+      );
     });
   }
 
@@ -435,7 +786,7 @@ export class MockNachrichtenService extends NachrichtenService {
       const vorhanden = this.meine().find(
         (u) => direkt && u.art === 'direkt' && u.personen.includes(personen[0]),
       );
-      if (vorhanden) return this.zeige(vorhanden);
+      if (vorhanden) return this.zeige(vorhanden, []);
       const neu: MockUnterhaltung = {
         id: crypto.randomUUID(),
         art: direkt ? 'direkt' : 'gruppe',
@@ -445,7 +796,7 @@ export class MockNachrichtenService extends NachrichtenService {
         gelesenBis: null,
       };
       this.nachVorne(neu);
-      return this.zeige(neu);
+      return this.zeige(neu, []);
     });
   }
 
@@ -470,7 +821,23 @@ export class MockNachrichtenService extends NachrichtenService {
   private verlauf = (u: MockUnterhaltung): MockNachricht[] =>
     u.nachrichten.filter((n) => !istAbgelaufen(n.datum));
 
-  private zeige(u: MockUnterhaltung): Unterhaltung {
+  /**
+   * Die Termine, die die Beispieldaten nicht kennen: höchstens eine Abfrage je Laden. Bei einem
+   * Ausfall endet sie ohne Wert.
+   */
+  private vomServer(nachrichten: MockNachricht[]): Observable<Termin[]> {
+    const unbekannt = nachrichten.some((n) =>
+      n.verweise.some((v) => v.art === 'termin' && !this.beispielTermin(v.id)),
+    );
+    if (!unbekannt) return of([]);
+    return this.termine.list(plusTage(heute(), -30), plusTage(heute(), 365), true, true);
+  }
+
+  private beispielTermin(id: string): Termin | undefined {
+    return this.store.termine().find((t) => t.id === id);
+  }
+
+  private zeige(u: MockUnterhaltung, server: Termin[]): Unterhaltung {
     const { id, art, name, personen } = u;
     const verlauf = this.verlauf(u);
     const letzte = verlauf.at(-1);
@@ -481,18 +848,24 @@ export class MockNachrichtenService extends NachrichtenService {
       name,
       personen,
       ungelesen: neue.filter((n) => n.von !== this.ich()).length,
-      letzte: letzte ? this.loeseAuf(letzte) : null,
+      letzte: letzte ? this.loeseAuf(letzte, server) : null,
     };
   }
 
   /** Setzt ein, wie das Mitglied und der Termin jetzt heißen. Gelöschte sind null. */
-  private loeseAuf(n: MockNachricht): Nachricht {
+  private loeseAuf(n: MockNachricht, server: Termin[]): Nachricht {
     const verweise = n.verweise.map(({ art, id }): Verweis => {
       if (art === 'termin') {
-        return { art, id, termin: this.store.termine().find((t) => t.id === id) ?? null };
+        const beispiel = this.beispielTermin(id);
+        const termin = beispiel ?? server.find((t) => t.id === id) ?? null;
+        return beispiel && this.nurBeispiele
+          ? { art, id, termin, nurLesen: true }
+          : { art, id, termin };
       }
       const akte = this.store.finde(id);
-      return { art, id, name: akte ? memberName(akte.member) : null };
+      // Das gelöschte Mitglied der Beispiele hat keine richtige Nummer. Die anderen kennt der Server.
+      const unbekannt = this.nurBeispiele && id.includes('-') ? '' : null;
+      return { art, id, name: akte ? memberName(akte.member) : unbekannt };
     });
     return { ...n, verweise };
   }
@@ -616,11 +989,14 @@ export class MockReportService extends ReportService {
   }
 }
 
-/** Hier später gegen eine HTTP-Umsetzung tauschen, siehe README. */
+/** Die Beispiel-Dienste. Im Build „backend“ ersetzt core/dienste.backend.ts zwei davon. */
 export const provideMockServices = (): Provider[] => [
   { provide: AuthService, useClass: MockAuthService },
+  { provide: AufgabenService, useClass: MockAufgabenService },
+  { provide: DateienService, useClass: MockDateienService },
   { provide: MemberService, useClass: MockMemberService },
   { provide: LeistungService, useClass: MockLeistungService },
+  { provide: VereinService, useClass: MockVereinService },
   { provide: DienstplanService, useClass: MockDienstplanService },
   { provide: TerminService, useClass: MockTerminService },
   { provide: NachrichtenService, useClass: MockNachrichtenService },

@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
 import type { Dienstplan } from './pages/dienstplan/dienstplan';
+import { ZUSATZ_ROUTEN } from './zusatz';
 
 /** Der Titel ist ein Wörterbuch-Eintrag und wird in i18n/seitentitel.ts übersetzt. */
 export const routes: Routes = [
@@ -24,6 +25,11 @@ export const routes: Routes = [
         path: 'kalender',
         title: 'Kalender',
         loadComponent: () => import('./pages/kalender/kalender').then((m) => m.Kalender),
+      },
+      {
+        path: 'aufgaben',
+        title: 'Aufgaben',
+        loadComponent: () => import('./pages/aufgaben/aufgaben').then((m) => m.Aufgaben),
       },
       {
         path: 'dienstplan',
@@ -52,6 +58,12 @@ export const routes: Routes = [
         title: 'Mitglied',
         loadComponent: () => import('./pages/mitglied/mitglied').then((m) => m.Mitglied),
       },
+      // Ganz oben und in einem Ordner ist es dieselbe Seite.
+      ...['dateien', 'dateien/:ordnerId'].map((path) => ({
+        path,
+        title: 'Dateien',
+        loadComponent: () => import('./pages/dateien/dateien').then((m) => m.Dateien),
+      })),
       {
         path: 'nachrichten',
         title: 'Nachrichten',
@@ -62,6 +74,7 @@ export const routes: Routes = [
         title: 'Berichte',
         loadComponent: () => import('./pages/berichte/berichte').then((m) => m.Berichte),
       },
+      ...ZUSATZ_ROUTEN,
     ],
   },
   { path: '**', redirectTo: '' },

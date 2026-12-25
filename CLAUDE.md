@@ -18,42 +18,54 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 - Kund:innen verlangen selten eine bestimmte Person. Termine sind deshalb normalerweise „Allgemein“. Dort stehen alle Termine, eine eigene Spalte bekommt nur, wer einen eigenen Termin hat.
 - Alle können jede Leistung übernehmen. Es gibt keine Zuordnung von Personen zu Leistungen.
 - Gearbeitet wird in Teilzeit. Ein Häkchen im Dienstplan heißt „da während der Öffnungszeiten“, halbe Tage gibt es nicht.
+- Jeden Tag sitzt abwechselnd eine Person an der Rezeption und berät an dem Tag nicht. Eingeteilt wird im Dienstplan von Hand.
 - Namen und Dauer der Leistungen sind vom Verein vorgegeben. Nicht umbenennen oder kürzen.
 - Auf der Übersicht stehen volle Namen, nicht abgekürzt.
+- Die Übersicht zeigt nur, was heute zählt: neue Nachrichten, Termine, Aufgaben, freie Zeiten, „Bitte prüfen“ und die Kennzahlen. Alle Auswertungen stehen unter „Berichte“.
+- Das Seitenmenü soll am Computer ohne Scrollen Platz haben. Bei einem neuen Punkt auch bei 600 px Höhe nachsehen.
+- „Dateien“ ist nur für Allgemeines wie Formulare. Unterlagen von Mitgliedern gehören in die Akte.
 - „Neues Mitglied“ und „Neuer Termin“ stehen auf jeder Seite oben, immer am selben Platz. Die Knöpfe einer Seite stehen getrennt davon neben der Überschrift und sind hell. Kräftig gefärbt ist oben nur „Neuer Termin“.
+- Der Antrag wird erst nach dem Speichern gedruckt, damit die richtige Mitgliedsnummer darauf steht. Er hat zwei Seiten, hinten steht der Datenschutz, und ist immer deutsch. Den Wortlaut gibt der Verein vor.
+- Die Ansprechperson für den Datenschutz kommt vom Backend. Ihr Name gehört nicht in dieses Projekt.
+- Der Jahresbeitrag ist für alle gleich, 2026 und 2027 sind es 59 €. Er lässt sich in Teilen zahlen, bis alles da ist, steht dort „teilweise bezahlt“.
+- Eine Mitgliedschaft gilt für das Kalenderjahr, egal in welchem Monat unterschrieben wird. Wer im Dezember zahlt oder eintritt, ist mit diesem einen Beitrag auch im nächsten Jahr Mitglied, egal ob neu, schon lange dabei oder zurückgekehrt.
+- Leistungen legen nur Admins an und ändern sie. Dienstplan, Sperren und Termine ändern alle.
+- Eine Sperre darf beliebig lange dauern. Termine liegen höchstens 1 Jahr in der Zukunft.
+- Hat dieselbe Person zur selben Zeit schon einen Termin, warnt die Oberfläche vor dem Anlegen. Trotzdem anlegen ist erlaubt.
+- Wer wieder eintritt, bekommt kein neues Mitglied, das alte wird wieder aktiv.
+- Mitarbeiter:innen tragen Termine zwischen 8 und 17 Uhr ein.
 - Farbe und Schrift wählt jede Person selbst, weil die Mitarbeiter:innen Verschiedenes wollten. Standard sind Türkis und Inter.
 - Der Chat „Nachrichten“ ist nur für Mitarbeiter:innen, mit Team-Chats und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Nachrichten werden nach 1 Jahr gelöscht.
 - Im Chat haben die Nachrichten möglichst viel Platz: am Computer lässt sich die Liste ausblenden, am Handy fehlt im offenen Chat die Tab-Leiste. Die randlose Variante wurde verworfen, sie wirkte überladen.
 
-**Nur angenommen, noch nicht bestätigt**
-
-- Mitarbeiter:innen tragen Termine zwischen 8 und 17 Uhr ein.
-
 **Offen**
 
-- Chat: Es fehlt noch das Backend. Offen ist auch, wer Gruppen ändern darf.
+- Jahresbeitrag ab 2028, eine Erhöhung ist vorgesehen.
+- Chat: Es fehlt noch das Backend. Gruppen legen alle an, ändern dürfen sie nur, wer sie angelegt hat, und Admins.
 - Den Chat auf einem echten Handy und iPad ausprobieren, vor allem mit offener Bildschirmtastatur.
-- Fehlermeldungen beim Laden fehlen fast überall, siehe README.
+- Fehlermeldungen beim Laden fehlen noch bei den Zahlen der Übersicht, den Berichten und den Nachrichten. Kommen diese ans Backend, sind sie automatisch da.
 - Website für Kund:innen mit Online-Buchung, SMS an Kund:innen.
+- Später möglich: wiederkehrende Aufgaben, Aufgaben direkt aus Akte oder Chat, Dateien anheften, Berichte nach Jahr und zum Drucken.
 - Weitere Ideen für die Übersicht: wer heute im Dienst ist, Auslastung der Woche, nächste Schließtage.
 - Den Zoom im Kalender auf einem echten iPad ausprobieren. In Safari am Mac geht er vermutlich nur über die Knöpfe.
 
-**Backend, der nächste Schritt**
+**Backend**
 
 - Das Frontend hat genug Funktionen. Neue kommen erst wieder dazu, wenn das Backend steht.
-- Reihenfolge: zuerst Anmeldung und Mitglieder, dann Leistungen, Termine und Dienstplan, dann Übersicht und Berichte, der Chat zum Schluss. Danach die Website für Kund:innen.
-- Vorgesehen ist FastAPI, siehe README. Das Datenbankmodell ist für PostgreSQL entworfen und mit erfundenen Daten geprüft, vom Verein aber noch nicht bestätigt.
-- Die Schnittstelle ist `src/app/core/services.ts`. Worauf der Server achten muss, steht im README unter „Darauf muss das Backend achten“.
-- Mitarbeiter:innen werden nicht gelöscht, nur inaktiv gesetzt (Annahme aus dem Modell).
-- Zu klären, bevor echte Daten hineinkommen: Rollen und Rechte, Fristen zum Aufbewahren und Löschen, wo der Server steht, welche alten Daten übernommen werden.
-- Im Frontend dafür zu ändern: Die Personen stehen als feste Liste `BERATER` in `models.ts`. Adresse und Kontakte sind beim Bearbeiten der Stammdaten ein einziger Text. Notizen, Sperrliste und Dokumente lassen sich nur ansehen. Der Status einer Beratung lässt sich nicht ändern.
-- Die öffentliche Seite auf GitHub Pages ist eine Demo und bleibt bei den Beispieldaten. Beim Anschließen darf sie weder kaputtgehen noch echte Daten zeigen.
+- Anmeldung, Mitglieder, Aufgaben, Dateien, Leistungen, Dienstplan und Termine sind angeschlossen, aber nur mit der Build-Konfiguration `backend`, siehe README. Danach kommen Übersicht und Berichte, der Chat zum Schluss. Danach die Website für Kund:innen.
+- Das Backend hat ein eigenes, privates Repository. Nichts davon gehört hierher.
+- Die öffentliche Seite auf GitHub Pages ist eine Demo und bleibt bei den Beispieldaten. Sie darf weder kaputtgehen noch echte Daten zeigen.
+- Ein Link zu einem Dokument zeigt bei abgelaufener Anmeldung nur die Fehlerantwort des Servers.
+- Noch nicht möglich: Notizen und Sperrliste lassen sich nur ansehen, ein Dokument nicht löschen. Der Status einer Beratung lässt sich nicht ändern. Die Nachrichten verwenden noch die feste Liste `BERATER` und erkennen Personen am Namen.
+- Bevor echte Daten hineinkommen, müssen Hosting, Sicherungen und die Übernahme der alten Daten fertig umgesetzt sein.
 
 ## Daten und Datenschutz
 
 - **Dieses Repo ist öffentlich.** Keine echten Mitgliederdaten, Zugangsdaten oder internen Unterlagen ins Projekt, auch nicht in Tests, Kommentare oder Screenshots.
 - Beispieldaten immer neu erfinden und nie aus Vorlagen oder Unterlagen des Vereins übernehmen. Erfundene SVN haben absichtlich eine falsche Prüfziffer, E-Mail-Adressen enden auf `example.com`. Tests prüfen das.
 - Im `localStorage` liegen nur Demo-Sitzung, Sprache, Farbe und Schrift, alles andere nur im Speicher.
+- Namen und SVN kommen nie in eine Adresse. Mit Backend steht oben im Browser höchstens die Mitgliedsnummer.
+- Die Entwürfe von „Neues Mitglied“ und vom Termin-Fenster liegen nur im Speicher, nie in `localStorage` oder `sessionStorage`. Beim Abmelden sind sie weg.
 - Nichts von fremden Servern laden, auch keine Schriften (DSGVO). Die Schriften kommen aus `@fontsource/*`, siehe `src/schriften.css`.
 
 ## Code
@@ -62,9 +74,16 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 - Kein Angular Material, kein Bootstrap, keine Chart-Bibliothek. Dialoge und Menüs kommen aus `@angular/cdk`, Icons aus `@lucide/angular`.
 - Komponenten holen Daten nur über die Klassen in `src/app/core/services.ts`, nie direkt aus `core/mock`.
 - Datum und Uhrzeit von jetzt kommen nur aus `src/app/core/heute.ts`, nie aus `new Date()`.
+- Was sich zwischen Demo und Backend unterscheidet, steht in den Dateien, die `angular.json` austauscht. Nur wo es nicht anders geht, fragt eine Seite `IST_DEMO` aus `core/demo.ts` ab.
+- Ein Dialog, der speichert, schließt erst, wenn das Speichern gelungen ist. Bei einem Fehler bleiben die Eingaben stehen.
+- Wer einen Termin, eine Sperre, eine Leistung oder einen Tag im Dienstplan ändert, gibt dem Dienst auch das Bisherige mit. So überschreibt niemand, was jemand anderer inzwischen geändert hat. Nach dem Dialog lädt die Seite neu, auch nach „Abbrechen“.
+- Das Termin-Fenster behält ungespeicherte Eingaben, außer nach „Abbrechen“. Hat inzwischen jemand den Termin geändert, gelten sie nicht mehr.
+- Der offene Kalender lädt alle 30 Sekunden still neu, aber nicht in einem verdeckten Tab und nicht hinter einem Dialog.
+- Namen vergleicht die Suche überall mit `einfach()` aus `suche.ts`: „kirdal“ findet „Kırdal“.
 - Öffnungszeiten, freie Zeiten und alle Regeln für Termine stehen nur in `src/app/core/termine.ts`. Kund:innen dürfen nur in den Öffnungszeiten buchen, Mitarbeiter:innen auch außerhalb und an jedem Wochentag.
 - Der Dienstplan lässt sich mit ungespeicherten Änderungen nicht verlassen. Das muss auch bei neuen Wegen von der Seite so bleiben.
 - Abfragen, die sich wiederholen, brauchen ein `catchError` im `switchMap`. Sonst legt ein einziger Ausfall die Seite lahm.
+- Kalender, Dienstplan und Termine in der Akte zeigen bei einem Ausfall `app-ladefehler` und nie eine leere Liste. Sonst sähe alles frei aus.
 - Die Übersicht ist die Startseite und soll klein bleiben. Große Teile wie den Termin-Dialog erst beim Klick laden.
 - Jeder sichtbare Text braucht auch eine türkische Fassung.
 
@@ -85,6 +104,7 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 npx prettier --check src
 npm test -- --watch=false
 npm run build
+npm run build:backend
 ```
 
 ## Git

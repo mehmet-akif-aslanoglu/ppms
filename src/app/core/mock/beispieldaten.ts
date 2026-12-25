@@ -3,6 +3,7 @@
  * damit sie zu keiner echten Person gehören kann. Hier nie echte Mitgliederdaten eintragen.
  * Diese Datei wird nur von den Mock-Services gelesen, nie von Komponenten.
  */
+import { beitragFuer } from '../beitraege';
 import { formatDatum, jahrVon, parseDatum, sortierwert } from '../datum';
 import {
   Art,
@@ -28,7 +29,7 @@ const ROWS: Row[] = [
   [2026, 208417, "Tolga", "Alsu", "11.09.1986", "6180", "1050", "Wien", "VVVB", "Aktiv"],
   [2026, 208093, "Pınar", "Günalp", "04.02.1981", "9353", "1100", "Wien", "VVVO", "Aktiv"],
   [2025, 207538, "Seda", "Kırdal", "27.08.1993", "3879", "1200", "Wien", "VVBO", "Aktiv"],
-  [2025, 207312, "Onur", "Pekol", "15.01.1990", "5412", "1160", "Wien", "VVBB", "Aktiv"],
+  [2025, 207312, "Onur", "Pekol", "15.01.1990", "5412", "1160", "Wien", "VVBT", "Aktiv"],
   [2025, 207286, "Koray", "Kırsoy", "06.12.1967", "7269", "1210", "Wien", "VVBB", "Aktiv"],
   [2025, 206845, "Melis", "Toğay", "19.03.1987", "4591", "1120", "Wien", "VVBO", "Aktiv"],
   [2024, 206327, "Cenk", "Selvi", "30.07.1972", "8130", "1030", "Wien", "VBBB", "Aktiv"],
@@ -51,6 +52,14 @@ const ROWS: Row[] = [
   [2019, 200238, "Filiz", "Çamlı", "14.07.1971", "7844", "1210", "Wien", "BBOB", "Aktiv"],
 ];
 
+/** Die vier Buchstaben in ROWS stehen für 2023 bis 2026. */
+const MARKE: Record<string, MarkStatus> = {
+  B: 'bezahlt',
+  T: 'teilweise',
+  O: 'offen',
+  V: 'vor-eintritt',
+};
+
 const svnFrom = (prefix: string, geb: string) => {
   const [d, m, y] = geb.split('.');
   return `${prefix} ${d}${m}${y.slice(2)}`;
@@ -65,7 +74,7 @@ export const initialMembers: Member[] = ROWS.map(
       else if (y < 2023) marks[y] = num === 200716 && y === 2020 ? 'offen' : 'bezahlt';
       else {
         const c = m4[y - 2023];
-        marks[y] = c === 'B' ? 'bezahlt' : c === 'O' ? 'offen' : 'vor-eintritt';
+        marks[y] = MARKE[c];
       }
     }
     const seit =
@@ -86,7 +95,7 @@ const musterakte: Detail = {
     { id: "b6", datum: "08.05.2025", topic: "Steuerausgleich", art: "Formular ausfüllen", note: "Arbeitnehmerveranlagung 2024 eingereicht", berater: "Kerem Öztepe", status: "Abgeschlossen", attachment: false },
   ],
   payments: [
-    { jahr: 2026, datum: "24.02.2026", betrag: 20, art: "Bar" },
+    { jahr: 2026, datum: "24.02.2026", betrag: 59, art: "Bar" },
     { jahr: 2025, datum: "11.02.2025", betrag: 20, art: "Bar" },
     { jahr: 2024, datum: "05.03.2024", betrag: 20, art: "Überweisung" },
     { jahr: 2023, datum: "27.02.2023", betrag: 20, art: "Bar" },
@@ -105,13 +114,19 @@ const musterakte: Detail = {
   ],
   sperrliste: [],
   survey: "Familie",
+  titel: '',
+  geschlecht: '',
+  staatsangehoerigkeit: '',
+  herkunft: '',
   adresse: "Beispielgasse 12/4/18, 1100 Wien",
   mobil: "+43 660 000 11 22",
   festnetz: "",
   arbeit: "",
   email: "e.kirsoy@example.com",
   sprache: "Türkisch, Deutsch",
-  arbeitgeber: "Gebäudeservice Beispiel GmbH",
+  dienstgeber: "Gebäudeservice Beispiel GmbH",
+  dienstgeberAdresse: "Mustergasse 5, 1120 Wien",
+  dienstgeberTelefon: "+43 1 000 00 00",
   partnerLabel: "Ehefrau",
   partner: "Neşe Kırsoy",
   kinder: "2",
@@ -198,13 +213,16 @@ export function generateDetail(m: Member): Detail {
   });
   beratungen.push(...aeltereBeratungen(m, beratungen, s % 3));
 
-  const payments: Payment[] = YEARS.filter((y) => m.marks[y] === 'bezahlt')
+  const payments: Payment[] = YEARS.filter(
+    (y) => m.marks[y] === 'bezahlt' || m.marks[y] === 'teilweise',
+  )
     .reverse()
     .map((y, i) => ({
       jahr: y,
       // Der erste Beitrag wird beim Eintritt bezahlt.
       datum: y === m.year ? m.seit : `${pad(((s + y) % 26) + 1)}.${MONTHS[(s + y) % 4]}.${y}`,
-      betrag: 20,
+      // Bei „teilweise“ ist erst die Hälfte da. Vor 2026 ist der Beitrag nicht bekannt.
+      betrag: m.marks[y] === 'teilweise' ? 30 : (beitragFuer(y) ?? 20),
       art: PAY_METHODS[(s + i) % 5 === 0 ? 1 : (s + i) % 4 === 0 ? 2 : 0],
     }));
 
@@ -232,13 +250,19 @@ export function generateDetail(m: Member): Detail {
     docs: [{ name: `Mitgliedsantrag_${m.year}.pdf`, datum: m.seit }],
     sperrliste: [],
     survey: SOURCES[s % SOURCES.length],
+    titel: '',
+    geschlecht: '',
+    staatsangehoerigkeit: '',
+    herkunft: '',
     adresse: `${STREETS[s % STREETS.length]} ${(s % 140) + 1}/${(s % 9) + 1}, ${m.plz} ${m.ort}`,
     mobil: `+43 660 000 ${pad(s % 100)} ${pad(s % 97)}`,
     festnetz: '',
     arbeit: '',
     email: `${emailInitiale}.${emailName}@example.com`,
     sprache: 'Türkisch, Deutsch',
-    arbeitgeber: EMPLOYERS[s % EMPLOYERS.length],
+    dienstgeber: EMPLOYERS[s % EMPLOYERS.length],
+    dienstgeberAdresse: '',
+    dienstgeberTelefon: '',
     partnerLabel: 'Partner:in',
     partner: '',
     kinder: String(s % 4),

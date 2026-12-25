@@ -1,4 +1,5 @@
-import { BERATER, Sperre, TerminStatus } from './models';
+import { PERSONEN } from './mock/beispielpersonen';
+import { Sperre, TerminStatus } from './models';
 import {
   endeVon,
   freieZeiten,
@@ -6,6 +7,7 @@ import {
   inOeffnungszeit,
   istFrei,
   kalenderwoche,
+  mitAnwesenden,
   monatsraster,
   istOeffnungstag,
   naechsterOeffnungstag,
@@ -19,14 +21,13 @@ import {
   wochentageMitTermin,
 } from './termine';
 
-const termin = (von: string, dauer: number, berater: string | null = null) => ({
-  von,
-  dauer,
-  berater,
-});
+const [DEFNE, TANER, , , SELIN] = PERSONEN.map((p) => p.id);
+const ZWEI = PERSONEN.slice(0, 2);
+
+const termin = (von: string, dauer: number, beraterId = '') => ({ von, dauer, beraterId });
 
 /** Alle da, nichts gesperrt. */
-const ALLE = { anwesend: null, sperren: [] };
+const ALLE = { anwesend: PERSONEN, rezeptionId: '', sperren: [] };
 
 const sperre = (zeit: Sperre['zeit']): Sperre => ({
   id: 's',
@@ -50,29 +51,29 @@ describe('Termine', () => {
   });
 
   it('bietet nur Zeiten an, die ganz in die Lücke und zwischen 8 und 17 Uhr passen', () => {
-    const wunsch = { dauer: 30, berater: 'Defne Duru' };
-    const zeiten = freieZeiten(wunsch, [termin('08:30', 8 * 60, 'Defne Duru')], ALLE);
+    const wunsch = { dauer: 30, beraterId: DEFNE };
+    const zeiten = freieZeiten(wunsch, [termin('08:30', 8 * 60, DEFNE)], ALLE);
     expect(zeiten).toEqual(['08:00', '16:30']);
     expect(freieZeiten({ ...wunsch, dauer: 60 }, [], ALLE).at(-1)).toBe('16:00');
-    expect(freieZeiten(wunsch, [termin('08:00', 540, 'Defne Duru')], ALLE)).toEqual([]);
+    expect(freieZeiten(wunsch, [termin('08:00', 540, DEFNE)], ALLE)).toEqual([]);
   });
 
   it('erlaubt so viele Termine gleichzeitig, wie es Berater:innen gibt', () => {
-    const fastVoll = BERATER.slice(1).map(() => termin('09:00', 60));
+    const fastVoll = PERSONEN.slice(1).map(() => termin('09:00', 60));
     expect(istFrei(termin('09:00', 60), fastVoll, ALLE)).toBe(true);
     const voll = [...fastVoll, termin('09:30', 60)];
     expect(istFrei(termin('09:00', 60), voll, ALLE)).toBe(false);
     expect(istFrei(termin('09:00', 30), voll, ALLE)).toBe(true);
     expect(istFrei(termin('10:00', 60), voll, ALLE)).toBe(true);
     // Auch eine feste Person geht nicht, wenn alle für allgemeine Termine gebraucht werden.
-    expect(istFrei(termin('09:30', 30, 'Defne Duru'), voll, ALLE)).toBe(false);
+    expect(istFrei(termin('09:30', 30, DEFNE), voll, ALLE)).toBe(false);
   });
 
   it('belegt eine feste Person nur einmal', () => {
-    const defne = [termin('09:00', 30, 'Defne Duru')];
-    expect(istFrei(termin('09:00', 30, 'Defne Duru'), defne, ALLE)).toBe(false);
-    expect(istFrei(termin('09:00', 30, 'Taner Kumsal'), defne, ALLE)).toBe(true);
-    expect(istFrei(termin('09:00', 30), defne, ALLE)).toBe(true);
+    const eigene = [termin('09:00', 30, DEFNE)];
+    expect(istFrei(termin('09:00', 30, DEFNE), eigene, ALLE)).toBe(false);
+    expect(istFrei(termin('09:00', 30, TANER), eigene, ALLE)).toBe(true);
+    expect(istFrei(termin('09:00', 30), eigene, ALLE)).toBe(true);
   });
 
   it('stellt gleichzeitige Termine nebeneinander', () => {
@@ -165,20 +166,43 @@ describe('Termine', () => {
   });
 
   it('richtet sich nach dem Dienstplan', () => {
-    const plan = { anwesend: ['Defne Duru', 'Taner Kumsal'], sperren: [] };
+    const plan = { anwesend: ZWEI, rezeptionId: '', sperren: [] };
     const einer = [termin('09:00', 30)];
     expect(istFrei(termin('09:00', 30), einer, plan)).toBe(true);
-    expect(istFrei(termin('09:00', 30, 'Selin Arıkol'), [], plan)).toBe(false);
+    expect(istFrei(termin('09:00', 30, SELIN), [], plan)).toBe(false);
     expect(istFrei(termin('09:00', 30), [...einer, ...einer], plan)).toBe(false);
     expect(istFrei(termin('09:00', 30), [], { ...plan, anwesend: [] })).toBe(false);
   });
 
+  it('rechnet die Rezeption nicht als frei', () => {
+    const plan = { anwesend: ZWEI, rezeptionId: DEFNE, sperren: [] };
+    const eigener = termin('09:00', 30, DEFNE);
+    expect(istFrei(termin('09:00', 30), [], plan)).toBe(true);
+    expect(istFrei(eigener, [], plan)).toBe(false);
+    expect(istFrei(termin('09:00', 30), [termin('09:00', 30)], plan)).toBe(false);
+    expect(unpassende([eigener], plan)).toEqual([eigener]);
+  });
+
+  it('zählt zu den Aktiven, wer an dem Tag da war und inzwischen nicht mehr aktiv ist', () => {
+    const [eins, zwei, alt] = [...ZWEI, { id: 'p9', name: ZWEI[0].name }];
+    expect(mitAnwesenden([eins, zwei], [{ anwesend: [zwei, alt] }, { anwesend: [alt] }])).toEqual([
+      eins,
+      zwei,
+      alt,
+    ]);
+    expect(mitAnwesenden([eins], [])).toEqual([eins]);
+  });
+
   it('bietet in gesperrten Zeiten nichts an', () => {
-    const nachmittag = { anwesend: null, sperren: [sperre({ von: '10:00', bis: '17:00' })] };
-    const zeiten = freieZeiten({ dauer: 20, berater: null }, [], nachmittag);
+    const nachmittag = {
+      anwesend: PERSONEN,
+      rezeptionId: '',
+      sperren: [sperre({ von: '10:00', bis: '17:00' })],
+    };
+    const zeiten = freieZeiten({ dauer: 20, beraterId: '' }, [], nachmittag);
     expect([zeiten[0], zeiten.at(-1)]).toEqual(['08:00', '09:40']);
-    const ganzerTag = { anwesend: null, sperren: [sperre(null)] };
-    expect(freieZeiten({ dauer: 20, berater: null }, [], ganzerTag)).toEqual([]);
+    const ganzerTag = { anwesend: PERSONEN, rezeptionId: '', sperren: [sperre(null)] };
+    expect(freieZeiten({ dauer: 20, beraterId: '' }, [], ganzerTag)).toEqual([]);
     const termine = [termin('09:00', 30), termin('09:45', 30)];
     expect(unpassende(termine, nachmittag)).toEqual([termine[1]]);
   });

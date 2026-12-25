@@ -1,44 +1,233 @@
-<article class="blatt">
+<!-- Das Blatt ist immer deutsch: Unterschrieben wird der deutsche Text. -->
+<article class="blatt" lang="de">
   <header>
     <img src="logo-perspektive.png" width="1024" height="191" alt="Perspektive" />
-    <p>
-      {{ 'Nr.' | t }} <strong>{{ antrag().nr }}</strong>
+    <p class="nummer">
+      Mitgliedsnummer <strong>{{ antrag().nr }}</strong>
     </p>
   </header>
 
-  <h3>{{ 'Mitgliedsantrag' | t }}</h3>
-  <p class="einleitung">{{ 'Ich beantrage die Mitgliedschaft im Verein Perspektive.' | t }}</p>
+  <h3>
+    Mitgliedsantrag <span>für außerordentliche Mitglieder {{ antrag().beitragsjahr }}</span>
+  </h3>
+  <p class="verein">
+    Verein für die Vertretung der Interessen der ArbeitnehmerInnen; Perspektive, ZVR: 746256664
+  </p>
 
+  <h4>Informationen zur Person</h4>
   <dl>
-    @for (zeile of zeilenOben(); track zeile.label) {
-      <div>
-        <dt>{{ zeile.label | t }}</dt>
-        <dd>{{ zeile.wert }}</dd>
+    @for (feld of person(); track feld.label) {
+      <div [style.grid-column]="'span ' + feld.breite">
+        <dt>{{ feld.label }}</dt>
+        <dd>{{ feld.wert }}</dd>
       </div>
     }
-    <div>
-      <dt>{{ 'Geschlecht' | t }}</dt>
+    <div class="ganz">
+      <dt>Geschlecht</dt>
       <dd class="auswahl">
         @for (g of geschlechter; track g) {
           <span>
-            <span class="kaestchen">{{ antrag().geschlecht === g ? '×' : '\u00a0' }}</span>
-            {{ g | t }}
+            <span class="kaestchen">{{ antrag().geschlecht === g ? '×' : '' }}</span>
+            {{ g }}
           </span>
         }
       </dd>
     </div>
-    @for (zeile of zeilenUnten(); track zeile.label) {
-      <div>
-        <dt>{{ zeile.label | t }}</dt>
-        <dd>{{ zeile.wert }}</dd>
+  </dl>
+
+  <h4>Angaben zum Dienstgeber</h4>
+  <dl>
+    @for (feld of dienstgeber(); track feld.label) {
+      <div [style.grid-column]="'span ' + feld.breite">
+        <dt>{{ feld.label }}</dt>
+        <dd>{{ feld.wert }}</dd>
       </div>
     }
   </dl>
 
-  <p class="beitrag">{{ beitrag() | t }}</p>
+  <div class="text bedingungen">
+    <p>
+      Der nicht refundierbare Mitgliedsbeitrag
+      @if (jahresbeitrag(); as betrag) {
+        beträgt {{ betrag }} und
+      }
+      ist gleich mit der Anmeldung zu zahlen. Bei Mitgliedern, die während des Jahres beitreten,
+      wird der Mitgliedsbeitrag sofort fällig. Bei verspäteter Zahlung nach mehrmaliger Aufforderung
+      können Mahnkosten bis zu EUR 11,– zusätzlich anfallen. Die Mitgliedschaft ist unbefristet,
+      vorausgesetzt, dass der jährliche Mitgliedsbeitrag bezahlt wird. Eine Beendigung kann
+      rechtswirksam mit Wirkung zum Ende jeden Kalenderjahres erklärt werden.
+    </p>
+    <p>
+      Die Mitgliedschaft umfasst die Ausfüllhilfe bei diversen persönlichen Formularen und Anträgen,
+      insb. Arbeitnehmerveranlagungen sowie die Orientierungshilfe in rechtlichen Angelegenheiten.
+      Sie umfasst hingegen nicht die Vertretung vor Gerichten und Behörden.
+    </p>
+    <p>
+      Die Mitglieder sind berechtigt, an allen öffentlichen Veranstaltungen des Vereins
+      teilzunehmen. Sie sind weiters verpflichtet, die Interessen des Vereines nach Kräften zu
+      fördern und alles zu unterlassen, wodurch das Ansehen und der Zweck des Vereins beschädigt
+      wird.
+    </p>
+    <p>
+      Die Sicherheit Ihrer persönlichen Daten ist uns wichtig, deshalb werden alle Ihre Angaben wie
+      Name, Adresse oder E-Mail-Adresse streng vertraulich behandelt und durch entsprechende
+      Sicherheitssysteme geschützt. Die von Ihnen zur Verfügung gestellten Informationen werden
+      gemäß den österreichischen Datenschutzbestimmungen verarbeitet. An Dritte (z. B. das Finanzamt
+      oder andere Behörden) geben wir Ihre Daten nur weiter, wenn dies gesetzlich erlaubt ist oder
+      Sie eingewilligt haben.
+    </p>
+    <p>
+      Für die inhaltliche Richtigkeit seiner Angaben haftet weder der Verein noch seine Mitarbeiter.
+      Der Verein übernimmt keine Verantwortung für den Beratungserfolg. Ich bin damit einverstanden,
+      dass mich der Verein kontaktiert.
+    </p>
+  </div>
+
+  <p class="beitrag">{{ beitrag() }}</p>
 
   <footer>
-    <span>{{ 'Ort, Datum' | t }}</span>
-    <span>{{ 'Unterschrift Mitglied' | t }}</span>
+    <span>Ort, Datum</span>
+    <span>Unterschrift des Mitglieds</span>
+    <span>Stempel und Unterschrift des Vereins</span>
+  </footer>
+</article>
+
+<article class="blatt" lang="de">
+  <header>
+    <img src="logo-perspektive.png" width="1024" height="191" alt="Perspektive" />
+    <p class="nummer">
+      Mitgliedsnummer <strong>{{ antrag().nr }}</strong>
+    </p>
+  </header>
+
+  <h3>Datenschutz <span>Information für unsere Mitglieder</span></h3>
+
+  <div class="text spalten">
+    <p><strong>Sehr geehrte Damen und Herren, sehr geehrte Mitglieder,</strong></p>
+    <p>
+      der Schutz Ihrer personenbezogenen Daten ist uns sehr wichtig. Nach der
+      EU-Datenschutz-Grundverordnung (DSGVO) sind wir verpflichtet, Sie darüber zu informieren, zu
+      welchem Zweck unser Büro Daten erhebt, speichert oder weiterleitet. Außerdem möchten wir Sie
+      auf Ihre Rechte bezüglich der Datenverarbeitung in unserem Verein hinweisen.
+    </p>
+
+    <h4>1. Verantwortlichkeit für die Datenverarbeitung</h4>
+    <p>
+      Verantwortlich für die Datenverarbeitung ist: der Verein für die Vertretung der Interessen der
+      Arbeitnehmer, kurz Perspektive, Sitz: 1100 Wien, Rotenhofgasse 68,
+      {{ verein()?.datenschutzEmail }}
+    </p>
+    <p>
+      Zur Ausübung Ihrer Rechte wenden Sie sich bitte an
+      <strong>{{ verein()?.datenschutzPerson }}</strong>, {{ verein()?.datenschutzEmail }}
+    </p>
+
+    <h4>2. Verwendungszweck Ihrer Daten</h4>
+    <p>
+      Die Datenverarbeitung in unserem Verein erfolgt auf Grundlage des mit Ihnen abgeschlossenen
+      Mitgliedsvertrages für die rechtliche Beratung.
+    </p>
+    <p>
+      Hierzu verarbeiten wir Ihre personenbezogenen Daten. Dazu zählen neben Ihren Stammdaten auch
+      die Daten, die Sie uns zur Erledigung Ihrer Aufträge (Antragsformulare, Steuererklärung usw.)
+      überlassen, wie auch bspw. Name, Firma, Geburtsdatum, Versicherungsnummer, Anschrift,
+      Telefonnummer. Aufgrund der Mitgliedschaft können mehrere Beratungsdienste im Jahr in Anspruch
+      genommen werden, deren Art und Anzahl im System auch gespeichert sind.
+    </p>
+    <p>
+      Die Erhebung dieser Daten ist Voraussetzung für das Mitgliedsverhältnis. Ohne diese Daten
+      können wir Ihren Auftrag nicht erledigen. Ihre Daten werden insbesondere für die Erfüllung
+      folgender Aufgabenbereiche benötigt:
+    </p>
+    <ul>
+      <li>Beratungen</li>
+      <li>Ausfüllhilfe bei diversen persönlichen Formularen</li>
+      <li>Unterstützung bei Behördenwegen</li>
+      <li>Übersetzungshilfe</li>
+    </ul>
+    <p>
+      Ihre Daten werden von uns vertraulich behandelt. Zu anderen Zwecken werden Ihre Daten nur
+      verarbeitet, wenn Sie vorab Ihre Zustimmung geben.
+    </p>
+    <p>
+      Wir werden in regelmäßigen Abständen die Richtigkeit und Aktualität Ihrer Daten überprüfen
+      müssen und Sie hierzu um Bestätigung oder ggf. Korrektur bitten (z. B. wenn sich Ihre
+      Telefonnummer oder E-Mail-Adresse geändert hat).
+    </p>
+
+    <h4>3. Übermittlung an Dritte</h4>
+    <p>
+      Wir übermitteln Ihre personenbezogenen Daten nur dann an Dritte, wenn dies gesetzlich erlaubt
+      ist oder Sie eingewilligt haben.
+    </p>
+    <p>
+      Empfänger Ihrer personenbezogenen Daten sind vor allem die Finanzbehörden oder andere Behörden
+      (wie z. B. die SVS, ÖGK). Die Übermittlung erfolgt ausschließlich zum festgelegten Zweck im
+      Rahmen des Mitgliedsvertrages (z. B. Übermittlung der Steuererklärung an das Finanzamt).
+    </p>
+
+    <h4>4. Speicherung Ihrer Daten</h4>
+    <p>
+      Wir bewahren Ihre personenbezogenen Daten nur solange auf, wie dies für die Durchführung des
+      Auftrages erforderlich ist. Nach dem Ende der Mitgliedschaft löschen wir Ihre Daten 7 Jahre
+      nach der letzten Beratung oder Zahlung, gerechnet ab dem Ende des Kalenderjahres, sofern keine
+      weiteren gesetzlichen Gründe dem entgegenstehen.
+    </p>
+
+    <h4>5. Ihre Rechte</h4>
+    <ul>
+      <li>
+        <strong>Auskunft:</strong> Sie können jederzeit Auskunft über alle Ihnen gespeicherten Daten
+        verlangen.
+      </li>
+      <li>
+        <strong>Berichtigung:</strong> Sofern Ihre Daten nicht korrekt gespeichert sind, können Sie
+        jederzeit eine Berichtigung verlangen.
+      </li>
+      <li>
+        <strong>Widerspruch:</strong> Sie können jederzeit der Datenverarbeitung widersprechen. In
+        diesem Fall können wir das Mitgliedsverhältnis nicht fortführen, da wir Daten zur Erledigung
+        des Auftrages benötigen. Die bis dahin erfolgte Datenverarbeitung war allerdings rechtmäßig.
+      </li>
+      <li>
+        <strong>Löschung („Recht auf Vergessenwerden“):</strong> Sie haben jederzeit die
+        Möglichkeit, Ihre Daten löschen zu lassen, wenn Sie das Mandatsverhältnis beenden – soweit
+        diese Daten nicht etwaigen Aufbewahrungs- oder Dokumentationspflichten unterliegen. Sofern
+        die Daten nicht gelöscht werden können, werden sie gesperrt.
+      </li>
+      <li>
+        <strong>Datenportabilität:</strong> Sie haben Anspruch auf Übertragung Ihrer Daten an einen
+        Dritten in einem maschinell lesbaren Format.
+      </li>
+      <li>
+        <strong>Beschwerdemöglichkeit bei der Aufsichtsbehörde:</strong> Sie haben das Recht, sich
+        über eine nicht korrekt erfolgte Datenverarbeitung bei der zuständigen Aufsichtsbehörde zu
+        beschweren.
+      </li>
+    </ul>
+    <p class="anschrift">
+      Die Anschrift der für uns zuständigen Aufsichtsbehörde lautet:<br />
+      Österreichische Datenschutzbehörde<br />
+      Barichgasse 40–42, 1030 Wien<br />
+      Telefon: +43 1 52 152-0, E-Mail: dsb&#64;dsb.gv.at<br />
+      https://www.dsb.gv.at/
+    </p>
+
+    <h4>6. Rechtsgrundlage</h4>
+    <p>
+      Rechtsgrundlage für die Verarbeitung Ihrer Daten ist Artikel 6 Abs. 1 lit. b DSGVO (Erfüllung
+      des Mitgliedsvertrages). Sollten Sie Fragen haben, können Sie sich gern an uns wenden.
+    </p>
+
+    <h4>7. Einverständniserklärung</h4>
+    <p>
+      Ich bin über die Datenschutzbestimmungen des Vereins belehrt und einverstanden, welche auf der
+      Internetseite www.perspektive.org veröffentlicht sind.
+    </p>
+  </div>
+
+  <footer>
+    <span>Ort, Datum</span>
+    <span>Unterschrift des Mitglieds</span>
   </footer>
 </article>

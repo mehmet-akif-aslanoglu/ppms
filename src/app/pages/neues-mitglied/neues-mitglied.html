@@ -8,7 +8,7 @@
   <header>
     <h1>{{ 'Neues Mitglied' | t }}</h1>
     <p class="nur-vorlesen" role="status">
-      {{ 'schritt' | satz: { n: schritt(), gesamt: 2, titel: (schritte[schritt() - 1] | t) } }}
+      {{ 'schritt' | satz: { n: schritt(), gesamt: 3, titel: (schritte[schritt() - 1] | t) } }}
     </p>
     <ol class="schritte" aria-hidden="true">
       @for (titel of schritte; track titel; let i = $index) {
@@ -24,18 +24,31 @@
         </li>
       }
     </ol>
-    <div class="seitenknoepfe">
-      <a class="knopf" routerLink="/mitglieder">
-        <svg lucideX></svg>
-        {{ 'Abbrechen' | t }}
-      </a>
-    </div>
+    @if (schritt() < 3) {
+      <div class="seitenknoepfe">
+        @if (eingegeben()) {
+          <button type="button" class="knopf" (click)="alleLoeschen()">
+            <svg lucideTrash2></svg>
+            {{ 'Alles löschen' | t }}
+          </button>
+        }
+        <a class="knopf" routerLink="/mitglieder">
+          <svg lucideX></svg>
+          {{ 'Abbrechen' | t }}
+        </a>
+      </div>
+    }
   </header>
+
+  @if (wiederDa() && schritt() < 3) {
+    <p class="klein wieder-da" role="status">{{ 'Die Eingaben von vorher sind noch da.' | t }}</p>
+  }
 
   <div class="spalten">
     @if (schritt() === 1) {
       <form class="karte" [formGroup]="stammdaten" (ngSubmit)="weiter()" novalidate>
         @let s = stammdaten.controls;
+        <p class="klein pflichthinweis">* {{ 'Pflichtfeld' | t }}</p>
         <section>
           <h2>{{ 'Person' | t }}</h2>
           <div class="raster">
@@ -56,12 +69,16 @@
                 }
               </div>
             </fieldset>
-            <app-textfeld label="Vorname" [control]="s.vorname" />
-            <app-textfeld label="Nachname" [control]="s.nachname" />
+            <app-textfeld label="Vorname" [hoechstens]="100" [control]="s.vorname" />
+            <app-textfeld label="Nachname" [hoechstens]="100" [control]="s.nachname" />
             <app-textfeld label="Geburtsdatum" art="datum" [control]="s.geburt" />
-            <app-textfeld label="SVN" art="svn" [control]="s.svn" />
-            <app-textfeld label="Staatsangehörigkeit" [control]="s.staatsangehoerigkeit" />
-            <app-textfeld label="Herkunft" [control]="s.herkunft" />
+            <app-textfeld label="SVN" art="svn" [control]="s.svn" [warnung]="svnWarnung()" />
+            <app-laenderwahl
+              label="Staatsangehörigkeit"
+              [zusatz]="['', 'Staatenlos']"
+              [control]="s.staatsangehoerigkeit"
+            />
+            <app-laenderwahl label="Herkunft" [zusatz]="['']" [control]="s.herkunft" />
           </div>
         </section>
 
@@ -74,15 +91,21 @@
               [control]="s.strasse"
             />
             <app-textfeld class="drittel" label="Stiege/Tür" [control]="s.tuer" />
-            <app-textfeld class="drittel" label="PLZ" [control]="s.plz" />
+            <app-textfeld
+              class="drittel"
+              label="PLZ"
+              [ziffern]="s.land.value === 'Österreich'"
+              [control]="s.plz"
+            />
             <app-textfeld class="drittel" label="Ort" [control]="s.ort" />
-            <app-textfeld class="drittel" label="Land" [control]="s.land" />
+            <app-laenderwahl class="drittel" label="Land" [haeufige]="['AT']" [control]="s.land" />
           </div>
         </section>
 
         <section formArrayName="kontakte">
           <h2>{{ 'Kontakt' | t }}</h2>
           @for (zeile of s.kontakte.controls; track zeile; let i = $index) {
+            @let kontaktFehler = zeile.controls.wert.touched && zeile.errors?.['meldung'];
             <div class="kontakt" [formGroupName]="i">
               <select class="eingabe" formControlName="art" [attr.aria-label]="'Art' | t">
                 @for (art of kontaktArten; track art) {
@@ -91,10 +114,13 @@
               </select>
               <input
                 class="eingabe"
-                type="text"
+                [type]="eingabeTyp(zeile.controls.art.value)"
+                [attr.inputmode]="zeile.controls.art.value === 'E-Mail' ? 'email' : null"
                 autocomplete="off"
                 formControlName="wert"
                 [attr.aria-label]="'Wert' | t"
+                [attr.aria-invalid]="kontaktFehler ? true : null"
+                [attr.aria-describedby]="kontaktFehler ? 'kontakt-fehler-' + i : null"
               />
               <button
                 type="button"
@@ -104,6 +130,9 @@
               >
                 <svg lucideX></svg>
               </button>
+              @if (kontaktFehler) {
+                <p class="feld-fehler" [id]="'kontakt-fehler-' + i">{{ kontaktFehler | t }}</p>
+              }
             </div>
           }
           @if (s.kontakte.length < maxKontakte) {
@@ -112,6 +141,30 @@
               {{ 'Kontakt hinzufügen' | t }}
             </button>
           }
+        </section>
+
+        <section>
+          <h2>{{ 'Dienstgeber' | t }}</h2>
+          <div class="raster">
+            <app-textfeld label="Firmenname" [hoechstens]="200" [control]="s.dienstgeber" />
+            <app-textfeld
+              label="Telefon des Dienstgebers"
+              art="tel"
+              [hoechstens]="200"
+              [control]="s.dienstgeberTelefon"
+            />
+            <app-textfeld
+              class="ganz"
+              label="Adresse des Dienstgebers"
+              [hoechstens]="200"
+              [control]="s.dienstgeberAdresse"
+            />
+          </div>
+        </section>
+
+        <section>
+          <h2>{{ 'Sprachen' | t }}</h2>
+          <app-sprachwahl [control]="s.sprache" [beschriftet]="false" />
         </section>
 
         <section>
@@ -130,18 +183,28 @@
           </button>
         </footer>
       </form>
-    } @else {
-      <form class="karte" [formGroup]="vertrag" (ngSubmit)="anlegen()" novalidate>
-        @let v = vertrag.controls;
+    } @else if (schritt() === 2) {
+      <form class="karte" [formGroup]="beitrag" (ngSubmit)="anlegen()" novalidate>
+        @let v = beitrag.controls;
         <section>
           <h2>{{ 'Mitgliedsbeitrag' | t }}</h2>
-          <p class="klein">{{ 'Wird als erste Zahlung beim Mitglied gespeichert' | t }}</p>
-          <div class="raster">
+          @if (v.spaeter.value) {
+            <p class="klein">
+              {{ 'Das Mitglied wird ohne Zahlung angelegt, das Jahr ist offen' | t }}
+            </p>
+          } @else {
+            <p class="klein">{{ 'Wird als erste Zahlung beim Mitglied gespeichert' | t }}</p>
+          }
+          <label class="haken">
+            <input type="checkbox" formControlName="spaeter" />
+            {{ 'Zahlt später' | t }}
+          </label>
+          <div class="raster" [hidden]="v.spaeter.value">
             <div class="feld drittel">
               <label for="jahr">{{ 'Beitragsjahr' | t }}</label>
               <select id="jahr" class="eingabe" formControlName="jahr">
                 @for (jahr of beitragsjahre; track jahr) {
-                  <option [ngValue]="jahr">{{ jahr }}</option>
+                  <option [ngValue]="jahr">{{ jahrText(jahr) }}</option>
                 }
               </select>
             </div>
@@ -161,11 +224,31 @@
           </div>
         </section>
 
+        <footer>
+          <button type="button" class="knopf zurueck" (click)="geheZu(1)">
+            <svg lucideChevronLeft></svg>
+            {{ 'Zurück' | t }}
+          </button>
+          <span class="klein">
+            {{ 'angelegtVon' | satz: { name: sitzung()?.name ?? '' } }}
+          </span>
+          <button type="submit" class="knopf primaer">
+            <svg lucideCheck></svg>
+            {{ 'Mitglied anlegen' | t }}
+          </button>
+        </footer>
+      </form>
+    } @else {
+      <form class="karte" (submit)="$event.preventDefault(); fertig()">
         <section>
           <h2>{{ 'Mitgliedsantrag' | t }}</h2>
           <p class="klein">{{ 'Ausdrucken, unterschreiben lassen und hier ablegen' | t }}</p>
+          <button type="button" class="knopf drucken" (click)="druck.drucke()">
+            <svg lucidePrinter></svg>
+            {{ 'Antrag drucken' | t }}
+          </button>
           <label class="haken">
-            <input type="checkbox" formControlName="antragUnterschrieben" />
+            <input type="checkbox" [formControl]="unterschrieben" />
             {{ 'Antrag ist unterschrieben' | t }}
           </label>
           <div class="ablage">
@@ -195,7 +278,7 @@
               #auswahl
               type="file"
               hidden
-              accept="application/pdf,image/*"
+              [accept]="antragDateien"
               (change)="dateiGewaehlt(auswahl)"
             />
           </div>
@@ -205,16 +288,9 @@
         </section>
 
         <footer>
-          <button type="button" class="knopf zurueck" (click)="geheZu(1)">
-            <svg lucideChevronLeft></svg>
-            {{ 'Zurück' | t }}
-          </button>
-          <span class="klein">
-            {{ 'angelegtVon' | satz: { name: sitzung()?.name ?? '' } }}
-          </span>
           <button type="submit" class="knopf primaer">
             <svg lucideCheck></svg>
-            {{ 'Mitglied anlegen' | t }}
+            {{ 'Fertig' | t }}
           </button>
         </footer>
       </form>
@@ -226,10 +302,6 @@
           <h2>{{ 'Vorschau Mitgliedsantrag' | t }}</h2>
           <p class="klein">{{ 'So wird das Blatt gedruckt' | t }}</p>
         </div>
-        <button type="button" class="knopf" (click)="druck.drucke()">
-          <svg lucidePrinter></svg>
-          {{ 'Drucken' | t }}
-        </button>
       </div>
       <app-antragsblatt [antrag]="antrag()" />
     </section>

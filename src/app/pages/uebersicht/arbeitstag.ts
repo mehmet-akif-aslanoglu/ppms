@@ -2,7 +2,17 @@ import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { LucideChevronRight, LucidePlus } from '@lucide/angular';
-import { BehaviorSubject, EMPTY, catchError, forkJoin, interval, merge, switchMap } from 'rxjs';
+import {
+  BehaviorSubject,
+  EMPTY,
+  catchError,
+  finalize,
+  forkJoin,
+  interval,
+  map,
+  merge,
+  switchMap,
+} from 'rxjs';
 import { heute, jetzt } from '../../core/heute';
 import { Tagesplan, Termin } from '../../core/models';
 import {
@@ -25,6 +35,7 @@ import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
 import { leistungsFarbe, leistungsName } from '../kalender/leistungsinfo';
 import { TerminOeffner } from '../kalender/termin-oeffner';
+import { AufgabenHeute } from './aufgaben-heute';
 
 /** So weit wird nach freien Zeiten und offenen Aufgaben gesucht: heute und die 13 Tage danach. */
 const LETZTER_TAG = 13;
@@ -40,10 +51,10 @@ interface FreieZeit {
   von: string;
 }
 
-/** Was heute ansteht: Termine heute, die nächsten freien Zeiten und was im Plan zu prüfen ist. */
+/** Was heute ansteht: Termine und Aufgaben heute, die nächsten freien Zeiten und was im Plan zu prüfen ist. */
 @Component({
   selector: 'app-arbeitstag',
-  imports: [RouterLink, TPipe, SatzPipe, LucideChevronRight, LucidePlus],
+  imports: [AufgabenHeute, RouterLink, TPipe, SatzPipe, LucideChevronRight, LucidePlus],
   templateUrl: './arbeitstag.html',
   styleUrl: './arbeitstag.css',
 })
@@ -51,35 +62,38 @@ export class Arbeitstag {
   private readonly oeffner = inject(TerminOeffner);
   private readonly termine = inject(TerminService);
   private readonly dienstplan = inject(DienstplanService);
+  private readonly leistungenService = inject(LeistungService);
   protected readonly sprache = inject(SpracheService);
 
   private readonly sitzung = inject(AuthService).sitzung;
   /** Wer angemeldet ist. Eigene Termine haben eine andere Farbe. */
-  protected readonly ich = computed(() => this.sitzung()?.name);
+  protected readonly ich = computed(() => this.sitzung()?.id);
 
-  protected readonly heute = heute();
+  protected readonly heute = heute;
   protected readonly freieDauer = FREIE_DAUER;
   protected readonly ende = endeVon;
   protected readonly farbe = leistungsFarbe;
   protected readonly leistung = leistungsName;
 
-  protected readonly leistungen = toSignal(inject(LeistungService).list(), { initialValue: [] });
-
   /** Meldet jede Änderung an einem Termin, damit alles neu geladen wird. */
   private readonly stand = new BehaviorSubject<void>(undefined);
   /** Die Seite bleibt oft lange offen. Jede Minute neu geladen, stimmen Uhrzeit und Termine weiterhin. */
   private readonly geladen = toSignal(
-    merge(this.stand, interval(60_000)).pipe(
-      switchMap(() => {
+    merge(this.stand.pipe(map(() => false)), interval(60_000).pipe(map(() => true))).pipe(
+      // Was sich von selbst wiederholt, meldet bei einem Ausfall nichts.
+      switchMap((leise) => {
         const bis = plusTage(heute(), LETZTER_TAG);
         return forkJoin({
-          termine: this.termine.list(heute(), bis),
-          plaene: this.dienstplan.list(heute(), bis),
+          termine: this.termine.list(heute(), bis, false, leise),
+          plaene: this.dienstplan.list(heute(), bis, leise),
+          leistungen: this.leistungenService.list(leise),
           // Bei einem Ausfall bleiben die alten Daten stehen, bis es wieder klappt.
         }).pipe(catchError(() => EMPTY));
       }),
     ),
   );
+
+  protected readonly leistungen = computed(() => this.geladen()?.leistungen ?? []);
 
   /** Jeder Tag im Zeitraum mit seinen Terminen, der erste ist heute. undefined, solange geladen wird. */
   private readonly tage = computed(() => {
@@ -114,7 +128,7 @@ export class Arbeitstag {
     const gefunden: FreieZeit[] = [];
     for (const { plan, termine } of this.tage() ?? []) {
       const { datum } = plan;
-      for (const von of freieZeiten({ berater: null, dauer: FREIE_DAUER }, termine, plan)) {
+      for (const von of freieZeiten({ beraterId: '', dauer: FREIE_DAUER }, termine, plan)) {
         const zeit = { datum, von, dauer: FREIE_DAUER };
         const letzte = gefunden.at(-1);
         if (datum === heute() && von < jetzt()) continue;
@@ -147,7 +161,7 @@ export class Arbeitstag {
       weiterAb: falsche.at(MAX_UNPASSENDE)?.datum,
       weitere: falsche.length - MAX_UNPASSENDE,
       ohnePlan: tage
-        .filter(({ plan }) => !plan.anwesend && istGeoeffnet(plan))
+        .filter(({ plan }) => !plan.eingetragen && istGeoeffnet(plan))
         .map(({ plan }) => plan.datum),
     };
   });
@@ -155,11 +169,16 @@ export class Arbeitstag {
   protected anlegen({ datum, von }: FreieZeit): void {
     this.oeffner
       .oeffne((aktionen) => aktionen.anlegen({ datum, von }))
-      .subscribe(() => this.neuLaden());
+      .pipe(finalize(() => this.neuLaden()))
+      .subscribe();
   }
 
+  /** Auch nach „Abbrechen“ neu laden: Wurde etwas abgelehnt, steht danach der neue Stand da. */
   protected bearbeiten(termin: Termin): void {
-    this.oeffner.oeffne((aktionen) => aktionen.bearbeiten(termin)).subscribe(() => this.neuLaden());
+    this.oeffner
+      .oeffne((aktionen) => aktionen.bearbeiten(termin))
+      .pipe(finalize(() => this.neuLaden()))
+      .subscribe();
   }
 
   neuLaden(): void {

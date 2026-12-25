@@ -1,0 +1,57 @@
+<app-kopfleiste titel="Aufgaben" [icon]="icon" />
+
+<div class="seite">
+  <h1>{{ 'Aufgaben' | t }}</h1>
+
+  <form class="karte neu" (submit)="$event.preventDefault(); anlegen()">
+    <div class="feld">
+      <label for="neue-aufgabe">{{ 'Neue Aufgabe' | t }}</label>
+      <input
+        id="neue-aufgabe"
+        class="eingabe"
+        maxlength="200"
+        autocomplete="off"
+        [formControl]="neu"
+      />
+    </div>
+    <button type="submit" class="knopf">
+      <svg lucidePlus></svg>
+      {{ 'Hinzufügen' | t }}
+    </button>
+    <button type="button" class="knopf still" (click)="mitDetails()">
+      <svg lucideListTodo></svg>
+      {{ 'Mit Details' | t }}
+    </button>
+  </form>
+
+  <fieldset class="segment">
+    <legend class="nur-vorlesen">{{ 'Welche Aufgaben' | t }}</legend>
+    @for (f of filterWahl; track f.wert) {
+      <label>
+        <input
+          type="radio"
+          name="filter"
+          [checked]="filter() === f.wert"
+          (change)="waehle(f.wert)"
+        />
+        <span>{{ f.text | t }}</span>
+      </label>
+    }
+  </fieldset>
+
+  @if (liste(); as aufgaben) {
+    <section class="karte">
+      <ul>
+        @for (a of aufgaben; track a.id) {
+          <li><app-aufgabe-zeile [aufgabe]="a" (bearbeiten)="bearbeiten(a)" /></li>
+        } @empty {
+          <li class="leer">{{ leer() | t }}</li>
+        }
+      </ul>
+    </section>
+
+    @if (filter() === 'erledigt') {
+      <app-blaettern [seite]="aktuelleSeite()" [seiten]="seiten()" (wechsel)="blaettere($event)" />
+    }
+  }
+</div>

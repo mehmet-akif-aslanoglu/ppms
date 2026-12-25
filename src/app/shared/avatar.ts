@@ -28,7 +28,10 @@ export class Avatar {
   readonly name = input.required<string>();
 
   protected readonly initialen = computed(() => {
-    const teile = this.name().split(' ');
+    // Bei zwei gleichen Namen steht der Benutzername in Klammern dabei, er zählt nicht.
+    const teile = this.name()
+      .replace(/ \(.*\)$/, '')
+      .split(' ');
     return teile[0].charAt(0) + (teile.length > 1 ? teile.at(-1)!.charAt(0) : '');
   });
 

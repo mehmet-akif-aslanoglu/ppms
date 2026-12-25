@@ -8,7 +8,7 @@ import {
 } from '@angular/router';
 import { provideLucideConfig } from '@lucide/angular';
 import { routes } from './app.routes';
-import { provideMockServices } from './core/mock/mock-services';
+import { provideDienste } from './core/dienste';
 import { Seitentitel } from './i18n/seitentitel';
 
 export const appConfig: ApplicationConfig = {
@@ -23,7 +23,6 @@ export const appConfig: ApplicationConfig = {
     ),
     { provide: TitleStrategy, useExisting: Seitentitel },
     provideLucideConfig({ size: 20, strokeWidth: 1.75 }),
-    // Später durch provideHttpServices() ersetzen, siehe README.
-    provideMockServices(),
+    provideDienste(),
   ],
 };

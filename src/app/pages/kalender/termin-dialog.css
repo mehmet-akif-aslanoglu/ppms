@@ -1,3 +1,18 @@
+.wieder-da {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-left: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-feld);
+}
+
+.wieder-da .knopf {
+  padding: 0 12px;
+}
+
 .beschriftung {
   font-size: 15px;
   line-height: 22px;
@@ -15,8 +30,12 @@
   background: var(--accent-soft);
 }
 
-.gewaehlt strong {
+.wer {
+  display: grid;
   flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
 }
 
 .gewaehlt .knopf {
@@ -46,6 +65,15 @@
   border-radius: var(--radius-innen);
   background: transparent;
   text-align: left;
+}
+
+.person li strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.person li span {
+  flex: none;
 }
 
 .person li button:hover {

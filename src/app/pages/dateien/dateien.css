@@ -1,0 +1,122 @@
+:host {
+  display: block;
+}
+
+/* Die Höhe, damit man auch unter einer kurzen Liste loslassen kann. */
+.seite {
+  position: relative;
+  align-content: start;
+  min-height: 60dvh;
+  max-width: 960px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+ol li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+ol a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.liste li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.liste li + li {
+  border-top: 1px solid var(--line);
+}
+
+.eintrag {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.eintrag > div {
+  min-width: 0;
+}
+
+a.eintrag {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.eintrag > svg {
+  color: var(--accent);
+}
+
+.name,
+.ort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .name,
+  .ort {
+    min-height: 44px;
+  }
+}
+
+.abgelehnt {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+  color: var(--negative);
+  overflow-wrap: anywhere;
+}
+
+.liste li.leer {
+  justify-content: center;
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-2);
+}
+
+/* Zeigt beim Ziehen, wo man loslassen kann. */
+.ablage {
+  position: absolute;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--accent);
+  border-radius: var(--radius-karte);
+  background: color-mix(in srgb, var(--accent-soft) 90%, transparent);
+  font-weight: 700;
+  pointer-events: none;
+}

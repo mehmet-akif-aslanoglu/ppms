@@ -5,8 +5,8 @@
         <button
           type="button"
           class="tag"
-          [class.heute]="gruppe.datum === heute"
-          [attr.aria-current]="gruppe.datum === heute ? 'date' : null"
+          [class.heute]="gruppe.datum === heute()"
+          [attr.aria-current]="gruppe.datum === heute() ? 'date' : null"
           [attr.aria-label]="sprache.tagLang(gruppe.datum)"
           (click)="oeffneTag.emit(gruppe.datum)"
         >
@@ -49,8 +49,8 @@
               </span>
               <strong class="name">{{ t.name }}</strong>
               <span class="leistung">{{ leistung(t, leistungen()) | t }}</span>
-              <span class="berater" [class.klein]="!t.berater">
-                {{ t.berater ?? 'Allgemein' | t }}
+              <span class="berater" [class.klein]="!t.beraterId">
+                {{ t.berater || ('Allgemein' | t) }}
               </span>
               @if (t.notiz) {
                 <span class="notiz klein">{{ t.notiz }}</span>

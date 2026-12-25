@@ -54,7 +54,7 @@
       @for (s of spalten(); track s.id) {
         <div
           class="spalte"
-          [class.allgemein]="!s.berater"
+          [class.allgemein]="!s.beraterId"
           [style.--offen-ab]="s.offenAb"
           [style.--offen-bis]="s.offenBis"
         >
@@ -67,7 +67,7 @@
               [class.volle-stunde]="zeit.endsWith(':00')"
               [disabled]="zu(s, zeit)"
               [attr.aria-label]="'neuerTerminUm' | satz: { zeit, spalte: s.titel }"
-              (click)="anlegen.emit({ datum: s.datum, von: zeit, berater: s.berater })"
+              (click)="anlegen.emit({ datum: s.datum, von: zeit, beraterId: s.vorgabe })"
             >
               <span>{{ zeit }}</span>
             </button>
@@ -108,7 +108,7 @@
                 <strong>{{ t.von }} {{ t.name }}</strong>
                 <span class="zusatz">
                   <span>{{ leistung(t) | t }}</span>
-                  @if (t.berater && !s.berater) {
+                  @if (t.beraterId && !s.beraterId) {
                     <span class="berater">{{ t.berater }}</span>
                   }
                 </span>

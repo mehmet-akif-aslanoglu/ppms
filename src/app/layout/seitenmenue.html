@@ -9,7 +9,7 @@
 </button>
 
 <nav [attr.aria-label]="'Menü' | t">
-  @for (punkt of menue; track punkt.link) {
+  @for (punkt of menue(); track punkt.link) {
     <a
       [routerLink]="punkt.link"
       [class.in-tab-leiste]="punkt.inTabLeiste"
@@ -20,6 +20,10 @@
       <span>{{ punkt.text | t }}</span>
       @if (punkt.link === '/mitglieder' && anzahl(); as n) {
         <span class="anzahl">{{ n | zahl }}</span>
+      } @else if (punkt.link === '/aufgaben' && aufgaben.faellig().length; as n) {
+        <span class="anzahl"
+          >{{ n }}<span class="nur-vorlesen"> {{ 'für heute' | t }}</span></span
+        >
       } @else if (punkt.link === '/nachrichten' && stand.ungelesen(); as n) {
         <app-ungelesen [anzahl]="n" />
       }
@@ -28,14 +32,34 @@
 </nav>
 
 <div class="unten">
-  <div class="sprache">
-    <span class="klein">{{ 'Sprache' | t }}</span>
-    <app-sprachumschalter />
+  <div class="einstellungen">
+    <div class="sprache">
+      <span class="klein">{{ 'Sprache' | t }}</span>
+      <app-sprachumschalter />
+    </div>
+    <button
+      type="button"
+      class="knopf still"
+      [attr.aria-label]="'Darstellung' | t"
+      [title]="'Darstellung' | t"
+      (click)="darstellung.oeffne()"
+    >
+      <svg lucidePalette></svg>
+      <span>{{ 'Darstellung' | t }}</span>
+    </button>
+    @if (sitzung() && passwort; as p) {
+      <button
+        type="button"
+        class="knopf still"
+        [attr.aria-label]="'Passwort ändern' | t"
+        [title]="'Passwort ändern' | t"
+        (click)="passwortAendern()"
+      >
+        <svg [lucideIcon]="p.icon"></svg>
+        <span>{{ 'Passwort ändern' | t }}</span>
+      </button>
+    }
   </div>
-  <button type="button" class="knopf still darstellung" (click)="darstellung.oeffne()">
-    <svg lucidePalette></svg>
-    {{ 'Darstellung' | t }}
-  </button>
   @if (sitzung(); as s) {
     <div class="person">
       <app-avatar [name]="s.name" />

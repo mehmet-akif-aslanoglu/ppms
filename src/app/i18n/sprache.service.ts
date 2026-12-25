@@ -1,5 +1,6 @@
 import { Injectable, effect, signal } from '@angular/core';
 import { parseDatum } from '../core/datum';
+import { ZUSATZ_TR } from '../zusatz';
 import { SatzName, Sprache, Werte, bildeSatz } from './saetze';
 import { TR } from './tr';
 
@@ -25,7 +26,7 @@ export class SpracheService {
 
   t(text: Text): string {
     if (typeof text !== 'string') return this.satz(text.satz, text.werte);
-    return this.sprache() === 'tr' ? (TR[text] ?? text) : text;
+    return this.sprache() === 'tr' ? (TR[text] ?? ZUSATZ_TR[text] ?? text) : text;
   }
 
   satz(name: SatzName, werte: Werte): string {

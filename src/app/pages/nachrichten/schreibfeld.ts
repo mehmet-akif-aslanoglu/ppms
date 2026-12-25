@@ -11,11 +11,29 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LucideCalendarDays, LucideSend, LucideUser, LucideX } from '@lucide/angular';
-import { Observable, Subject, catchError, map, of, shareReplay, switchMap } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  catchError,
+  defaultIfEmpty,
+  forkJoin,
+  map,
+  of,
+  shareReplay,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { heute } from '../../core/heute';
-import { NachrichtInhalt, Termin, Verweis, memberKey, memberName } from '../../core/models';
+import {
+  Leistung,
+  NachrichtInhalt,
+  Termin,
+  Verweis,
+  memberKey,
+  memberName,
+} from '../../core/models';
 import {
   Ausloeser,
   LEER,
@@ -79,15 +97,17 @@ export class Schreibfeld {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly members = inject(MemberService);
   private readonly termine = inject(TerminService);
+  private readonly leistungenService = inject(LeistungService);
   private readonly stand = inject(NachrichtenStand);
   protected readonly sprache = inject(SpracheService);
 
   /** Bleibt gleich, solange es die Komponente gibt: Jede Unterhaltung bekommt ein eigenes Feld. */
   readonly unterhaltung = input.required<string>();
 
-  protected readonly heute = heute();
+  protected readonly heute = heute;
   protected readonly leistung = leistungsName;
-  protected readonly leistungen = toSignal(inject(LeistungService).list(), { initialValue: [] });
+  /** Kommen mit den Terminen, für die Namen in der Auswahl. */
+  protected readonly leistungen = signal<Leistung[]>([]);
 
   protected readonly inhalt = signal(LEER);
   protected readonly zuLang = computed(() => zuLang(this.inhalt()));
@@ -360,14 +380,20 @@ export class Schreibfeld {
               mehr: alle.length > MAX_TREFFER || (a.art === 'mitglied' && alle.length === 8),
             },
       ),
+      defaultIfEmpty(null), // Die Suche am Server ist fehlgeschlagen.
       catchError(() => of(null)),
     );
   }
 
   private ladeTermine(): Observable<Termin[]> {
-    this.terminListe ??= this.termine
-      .list(plusTage(heute(), -TAGE_ZURUECK), plusTage(heute(), TAGE_VORAUS), true)
-      .pipe(map(naechsteZuerst), shareReplay(1));
+    this.terminListe ??= forkJoin([
+      this.termine.list(plusTage(heute(), -TAGE_ZURUECK), plusTage(heute(), TAGE_VORAUS), true),
+      this.leistungenService.list(),
+    ]).pipe(
+      tap(([, leistungen]) => this.leistungen.set(leistungen)),
+      map(([termine]) => naechsteZuerst(termine)),
+      shareReplay(1),
+    );
     return this.terminListe;
   }
 
@@ -379,7 +405,7 @@ export class Schreibfeld {
       t.von,
       t.name,
       this.sprache.t(leistungsName(t, this.leistungen())),
-      t.berater ?? this.sprache.t('Allgemein'),
+      t.beraterId ? t.berater : this.sprache.t('Allgemein'),
       t.status === 'Abgesagt' ? this.sprache.t('Abgesagt') : '',
     ].join(' ');
   }

@@ -1,4 +1,4 @@
-import type { Text } from '../i18n/sprache.service';
+import type { SatzName, Werte } from '../i18n/saetze';
 import { formatBetrag } from './zahlen';
 import {
   Geschlecht,
@@ -14,15 +14,20 @@ import {
 /** Alles, was auf dem gedruckten Mitgliedsantrag steht. */
 export interface Antrag {
   nr: string;
+  titel: string;
   vorname: string;
   nachname: string;
   geburt: string;
   svn: string;
   geschlecht: Geschlecht | null;
+  staatsangehoerigkeit: string;
   adresse: string;
   telefon: string;
   email: string;
   sprache: string;
+  dienstgeber: string;
+  dienstgeberAdresse: string;
+  dienstgeberTelefon: string;
   beitragsjahr: number;
   /** null, solange noch nichts bezahlt ist. */
   zahlung: Payment | null;
@@ -34,7 +39,7 @@ const SATZ_FUER_ZAHLUNGSART = {
   Überweisung: 'beitragUeberweisung',
 } as const satisfies Record<PayMethod, string>;
 
-export function beitragSatz({ beitragsjahr, zahlung }: Antrag): Text {
+export function beitragSatz({ beitragsjahr, zahlung }: Antrag): { satz: SatzName; werte: Werte } {
   if (!zahlung) return { satz: 'beitragOffen', werte: { jahr: beitragsjahr } };
   return {
     satz: SATZ_FUER_ZAHLUNGSART[zahlung.art],
@@ -44,18 +49,25 @@ export function beitragSatz({ beitragsjahr, zahlung }: Antrag): Text {
 
 /** Der Antrag eines bestehenden Mitglieds, mit der ersten Zahlung beim Eintritt. */
 export function antragAusAkte({ member, detail }: MemberAkte): Antrag {
-  const ersteZahlung = detail.payments.at(-1) ?? null;
+  // Das älteste Datum steht unten. Vom selben Tag steht die Zahlung oben, die zuerst eingetragen wurde.
+  const ersterTag = detail.payments.at(-1)?.datum;
+  const ersteZahlung = detail.payments.find((p) => p.datum === ersterTag) ?? null;
   return {
     nr: memberNr(member),
+    titel: detail.titel,
     vorname: member.vorname,
     nachname: member.nachname,
     geburt: member.geburt,
     svn: member.svn,
-    geschlecht: detail.aufnahme?.geschlecht ?? null,
+    geschlecht: detail.geschlecht || null,
+    staatsangehoerigkeit: detail.staatsangehoerigkeit,
     adresse: detail.adresse,
     telefon: detail.mobil || detail.festnetz || detail.arbeit,
     email: detail.email,
     sprache: detail.sprache,
+    dienstgeber: detail.dienstgeber,
+    dienstgeberAdresse: detail.dienstgeberAdresse,
+    dienstgeberTelefon: detail.dienstgeberTelefon,
     beitragsjahr: ersteZahlung?.jahr ?? member.year,
     zahlung: ersteZahlung,
   };

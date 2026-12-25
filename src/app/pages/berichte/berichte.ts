@@ -14,6 +14,7 @@ import { Kopfleiste } from '../../layout/kopfleiste';
 import { MeldungService } from '../../shared/meldung';
 import { datumGueltig, fehler } from '../../shared/pruefungen';
 import { Textfeld } from '../../shared/textfeld';
+import { Auswertungen } from './auswertungen';
 
 const nichtVorVon: ValidatorFn = (control) => {
   const von = control.parent?.get('von')?.value ?? '';
@@ -25,11 +26,12 @@ const nichtVorVon: ValidatorFn = (control) => {
 
 @Component({
   selector: 'app-berichte',
-  imports: [Kopfleiste, Textfeld, TPipe, LucideDownload],
+  imports: [Auswertungen, Kopfleiste, Textfeld, TPipe, LucideDownload],
   template: `
     <app-kopfleiste titel="Berichte" [icon]="icon" />
     <div class="seite">
       <h1>{{ 'Berichte' | t }}</h1>
+      <app-auswertungen />
       <section class="karte">
         <div class="feld-raster">
           <app-textfeld label="Zeitraum von" art="datum" [control]="form.controls.von" />

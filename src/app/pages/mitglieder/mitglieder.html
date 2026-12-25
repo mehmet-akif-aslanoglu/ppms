@@ -21,7 +21,7 @@
       </button>
     </form>
 
-    <p class="ueberschrift" role="status">{{ ueberschrift() | t }}</p>
+    <p #anfang class="ueberschrift" role="status">{{ ueberschrift() | t }}</p>
 
     <section class="karte tabellen-karte">
       @if (l.treffer.length) {
@@ -49,8 +49,8 @@
                   <span class="name">
                     <app-avatar [name]="name(m)" />
                     <a [routerLink]="['/mitglieder', key(m)]">
-                      <app-treffer [text]="m.vorname" [suche]="filter().vorname" />&ngsp;
-                      <app-treffer [text]="m.nachname" [suche]="filter().nachname" />
+                      <app-treffer [text]="m.vorname" [suche]="l.filter.vorname" />&ngsp;
+                      <app-treffer [text]="m.nachname" [suche]="l.filter.nachname" />
                     </a>
                   </span>
                 </td>
@@ -67,9 +67,7 @@
         </table>
         <p class="fuss klein">
           <span>
-            {{
-              'anzahlMitglieder' | satz: { n: (l.treffer.length | zahl), gesamt: (l.gesamt | zahl) }
-            }}
+            {{ 'anzahlMitglieder' | satz: { n: (l.anzahl | zahl), gesamt: (l.gesamt | zahl) } }}
           </span>
           <span>{{ 'Sortiert nach Mitgliedsnr.' | t }}</span>
         </p>
@@ -79,5 +77,7 @@
         </p>
       }
     </section>
+
+    <app-blaettern [seite]="l.seite" [seiten]="seiten()" (wechsel)="blaettere($event)" />
   }
 </div>

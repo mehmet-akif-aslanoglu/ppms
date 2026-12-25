@@ -1,0 +1,32 @@
+.neu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.neu .feld {
+  flex: 1 1 280px;
+}
+
+/* Am Handy füllen die Knöpfe die Breite. */
+@media (max-width: 767px) {
+  .neu .knopf {
+    flex: 1 1 auto;
+  }
+}
+
+.segment {
+  justify-self: start;
+  min-width: min(360px, 100%);
+}
+
+li + li {
+  border-top: 1px solid var(--line);
+}
+
+.leer {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-2);
+}

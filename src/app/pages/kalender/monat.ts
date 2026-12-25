@@ -1,8 +1,13 @@
 import { Component, computed, inject, input, output } from '@angular/core';
-import { sortierwert } from '../../core/datum';
 import { heute } from '../../core/heute';
 import { Leistung, NeuerTermin, Sperre, Tagesplan, Termin } from '../../core/models';
-import { endeVon, ganztags, istOeffnungstag, kalenderwoche } from '../../core/termine';
+import {
+  endeVon,
+  ganztags,
+  istOeffnungstag,
+  kalenderwoche,
+  terminMoeglich,
+} from '../../core/termine';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
 import { leistungsFarbe, leistungsName } from './leistungsinfo';
@@ -70,7 +75,7 @@ export class Monat {
     const voll = ganztags({ sperren });
     const platz = sperren.length ? ZEILEN - 1 : ZEILEN;
     const sichtbar = termine.length <= platz ? termine : termine.slice(0, platz - 1);
-    const buchbar = !voll && sortierwert(datum) >= sortierwert(heute());
+    const buchbar = !voll && terminMoeglich(datum);
     return {
       datum,
       nummer: Number(datum.slice(0, 2)),
@@ -110,7 +115,7 @@ export class Monat {
 
   private hinweis(t: Termin): string {
     const leistung = this.sprache.t(leistungsName(t, this.leistungen()));
-    const berater = this.sprache.t(t.berater ?? 'Allgemein');
+    const berater = t.beraterId ? t.berater : this.sprache.t('Allgemein');
     return `${t.von}–${endeVon(t)} ${t.name} · ${leistung} · ${berater}`;
   }
 }

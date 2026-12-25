@@ -2,7 +2,7 @@
 
 Das Frontend der internen Mitgliederverwaltung: Mitglieder suchen, Termine im Kalender planen, den Dienstplan führen, Leistungen verwalten, sich im Team Nachrichten schreiben, Beratungen und Zahlungen erfassen, Mitglieder anlegen, Antrag drucken und Berichte exportieren. Alles auf Deutsch und Türkisch.
 
-Gebaut mit Angular, eigenem CSS und `@angular/cdk` für Dialoge und Menüs. **Ein Backend gibt es noch nicht:** Alle Daten sind erfunden und liegen nur im Speicher.
+Gebaut mit Angular, eigenem CSS und `@angular/cdk` für Dialoge und Menüs. **Ohne weitere Angaben startet die Demo:** Alle Daten sind erfunden und liegen nur im Speicher. Fast alles lässt sich schon mit einem Backend verbinden, siehe [Demo und Backend](#demo-und-backend). Es fehlen noch die Zahlen der Übersicht, die Berichte und die Nachrichten.
 
 ## Starten
 
@@ -18,6 +18,7 @@ Danach http://localhost:4200 öffnen. Der Demo-Zugang ist schon eingetragen: `de
 | Befehl | Wofür |
 |---|---|
 | `npm start` | Entwicklungsserver, lädt bei Änderungen neu |
+| `npm run start:backend` | dasselbe, aber mit Backend statt Demo |
 | `npm test -- --watch=false` | alle Unit-Tests einmal ausführen |
 | `npm run build` | fertige Dateien in `dist/perspektive-frontend/browser` |
 
@@ -25,69 +26,68 @@ Zum Hosten den Inhalt von `dist/perspektive-frontend/browser` hochladen, und zwa
 
 ## Gut zu wissen
 
-- **Nach dem Neuladen der Seite ist alles wieder wie am Anfang.** Im Browser gespeichert (localStorage) werden nur die Demo-Sitzung, die Sprache und die gewählte Darstellung (Farbe und Schrift).
+- **In der Demo ist nach dem Neuladen der Seite alles wieder wie am Anfang.** Im Browser gespeichert (localStorage) werden nur die Demo-Sitzung, die Sprache und die gewählte Darstellung (Farbe und Schrift).
 - Der Demo-Login ist **keine echte Anmeldung** und schützt nichts.
-- Als „heute“ gilt fest der 10.12.2026. Die Uhrzeit ist fest 10:30. Beides kommt nur aus `src/app/core/heute.ts`.
+- Als „heute“ gilt in der Demo fest der 10.12.2026. Die Uhrzeit ist fest 10:30. Beides kommt nur aus `src/app/core/heute.ts`.
 - Öffnungszeiten: Dienstag bis Freitag 9 bis 13 Uhr, Samstag 10 bis 15 Uhr. Nur in dieser Zeit sollen Kund:innen später selbst buchen können. Mitarbeiter:innen können Termine auch außerhalb eintragen, an jedem Wochentag von 8 bis 17 Uhr (dieser Rahmen ist angenommen). Montag und Sonntag erscheinen in der Woche nur, wenn dort ein Termin geplant ist. Der Kalender tönt diese Zeiten leicht, der Termin-Dialog weist darauf hin. Alles dazu steht in `src/app/core/termine.ts`, auch die möglichen Dauern.
 - Tag und Woche lassen sich im Kalender vergrößern: mit zwei Fingern, mit Strg und Mausrad oder mit den Knöpfen links oben im Raster. Am Handy steht dort stattdessen eine Liste.
 - Im Kalender öffnet „PDF“ den Druckdialog des Browsers, dort „Als PDF speichern“ wählen. Gedruckt wird der angezeigte Zeitraum. Telefonnummern stehen nur bei Nichtmitgliedern dabei.
 - Auch der Dienstplan hat einen Knopf „PDF“. Gedruckt wird die gezeigte Woche. Noch nicht gespeicherte Tage sind auf dem Blatt so gekennzeichnet.
 - „Neues Mitglied“ und „Neuer Termin“ stehen auf jeder Seite oben rechts, am Handy als Symbole. Knöpfe, die nur zu einer Seite gehören, stehen dort neben der Überschrift. In der Akte ist das Mitglied beim neuen Termin schon eingetragen.
 - Unter „Darstellung“ im Seitenmenü wählt jede Person Farbe (Türkis, Kräftig, Grau) und Schrift (Inter, Nunito, Source Sans, Atkinson) für ihr Gerät. Standard sind Türkis und Inter. Gedruckt wird immer mit diesem Standard.
-- Im Dienstplan steht, wer an welchem Tag da ist und wann es keine Termine gibt (Feiertag, Betriebsurlaub, einzelne Stunden). Feiertage werden nicht automatisch eingetragen. Änderungen an der Anwesenheit gelten erst nach „Änderungen speichern“. Mit ungespeicherten Änderungen lässt sich die Seite nicht verlassen.
-- Termine sind normalerweise „Allgemein“, also ohne feste Berater:in. Alle können jede Leistung übernehmen, deshalb sind so viele Termine gleichzeitig möglich, wie laut Dienstplan Personen da sind. Ist für einen Tag nichts eingetragen, gelten alle als anwesend.
+- Im Dienstplan steht, wer an welchem Tag da ist und wann es keine Termine gibt (Feiertag, Betriebsurlaub, einzelne Stunden). Feiertage werden nicht automatisch eingetragen. Jeden Tag kann eine anwesende Person für die Rezeption eingetragen werden, sie berät an dem Tag nicht. Änderungen an Anwesenheit und Rezeption gelten erst nach „Änderungen speichern“. Mit ungespeicherten Änderungen lässt sich die Seite nicht verlassen.
+- Termine sind normalerweise „Allgemein“, also ohne feste Berater:in. Alle können jede Leistung übernehmen, deshalb sind so viele Termine gleichzeitig möglich, wie laut Dienstplan Personen da und nicht an der Rezeption sind. Ist für einen Tag nichts eingetragen, gelten alle als anwesend.
+- „Aufgaben“ sehen und abhaken alle. Löschen darf nur, wer eine Aufgabe angelegt hat, und wer das Recht `fremdes_loeschen` hat. Auf der Übersicht und als Zahl im Menü stehen die offenen Aufgaben, die heute fällig oder überfällig und für einen selbst oder für alle sind.
+- Unter „Dateien“ liegen allgemeine Dateien wie leere Formulare und Vorlagen in Ordnern, Unterlagen von Mitgliedern gehören in die Akte. Erlaubt sind PDF, Fotos und Office-Dateien bis 10 MB (`src/app/core/dateien.ts`). Gelöschte Dateien bleiben 30 Tage im Papierkorb. Eine Datei löschen darf, wer sie hochgeladen hat oder das Recht `fremdes_loeschen` hat, Ordner nur mit diesem Recht. In der Demo bleibt Hochgeladenes bis zum Neuladen.
 - „Nachrichten“ ist ein Chat nur zwischen Mitarbeiter:innen, mit „Alle“, Gruppen und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Beides lässt sich in der Nachricht anklicken und zeigt immer den aktuellen Stand. Nachrichten verschwinden nach einem Jahr. In der Demo antwortet niemand.
 - SMS und Online-Buchung gibt es noch nicht. Beim Absagen wird niemand automatisch benachrichtigt.
+- Die Mitgliederliste zeigt 50 Mitglieder je Seite. „Zurück“ aus einer Akte führt wieder auf dieselbe Seite.
+- Der Jahresbeitrag ist ab 2026 für alle 59 €. Er steht nur in `src/app/core/beitraege.ts`, für eine Erhöhung kommt dort eine Zeile dazu (und im Backend). Bis alles gezahlt ist, gilt ein Jahr als „teilweise bezahlt“. Vor 2026 macht jede Zahlung das Jahr bezahlt.
+- Jede SVN gibt es nur einmal: „Neues Mitglied“ bietet bei einer vergebenen SVN das vorhandene Mitglied an. Passt die SVN nicht zum Geburtsdatum oder stimmt die Prüfziffer nicht, gibt es nur eine Warnung. Bei gleichem Vor- und Nachnamen samt Geburtsdatum warnt ein Dialog, anlegen lässt sich trotzdem.
+- „Neues Mitglied“ merkt sich die Eingaben beim Verlassen der Seite, nur im Speicher. Nach dem Anlegen, beim Abmelden oder mit „Alles löschen“ sind sie weg.
+- Beim Anlegen kann man „Zahlt später“ wählen, dann ist das Jahr offen.
+- Telefon und E-Mail prüft `src/app/core/kontakte.ts`, mit denselben Regeln wie das Backend. Den Ort zur PLZ kennt `src/app/core/orte.ts`, die Sprachen zum Anklicken stehen in `src/app/shared/sprachwahl.ts`.
+- Bei der Adresse steht im Länderfeld oben nur Österreich, bei Staatsangehörigkeit und Herkunft auch die Türkei. Alle anderen Länder folgen darunter.
+- Pflichtfelder haben ein „*“, das kommt von selbst durch die Prüfung `pflicht`.
+- Beim Datum setzt das Feld die Punkte beim Tippen selbst, bei der SVN das Leerzeichen. Die Länder zur Auswahl stehen in `src/app/core/laender.ts`, gespeichert wird immer der deutsche Name.
+- Der unterschriebene Antrag lässt sich auch später in der Akte unter „Dokumente“ hochladen. Mit Backend lassen sich die Dateien dort auch öffnen.
+- Nur mit Backend gibt es die Seiten „Zugänge“ und „Protokoll“ (mit den Rechten `zugaenge` und `protokoll`) und „Passwort ändern“ beim eigenen Namen. Läuft die Anmeldung ab, meldet man sich in einem Fenster neu an und macht dort weiter, wo man war. Meldet sich jemand anderer an, wird alles neu geladen.
 - Die Übersicht zeigt die Zahlen für alle 8.742 Mitglieder. Im Speicher liegen 25 davon als Beispiele, nur diese stehen in der Liste und im CSV-Export.
 
-## FastAPI-Backend anschließen
+## Demo und Backend
 
-Die Seiten kennen nur die acht abstrakten Klassen in **`src/app/core/services.ts`**: `AuthService`, `MemberService`, `LeistungService`, `DienstplanService`, `TerminService`, `NachrichtenService`, `StatsService` und `ReportService`. Was dahinter steckt, entscheidet eine einzige Zeile in **`src/app/app.config.ts`**. An den Seiten selbst muss nichts geändert werden.
+Die Seiten kennen nur die dreizehn abstrakten Klassen in **`src/app/core/services.ts`**: `AuthService`, `MemberService`, `LeistungService`, `DienstplanService`, `TerminService`, `AufgabenService`, `DateienService`, `NachrichtenService`, `StatsService`, `ReportService`, `VereinService` sowie `ZugangService` und `ProtokollService` (nur mit Backend). Was dahinter steckt, steht in `src/app/core/dienste.ts`.
 
-1. Eine HTTP-Umsetzung schreiben, zum Beispiel in `src/app/core/http/http-services.ts`:
+**Ohne weitere Angaben entsteht immer die Demo.** Daraus wird auch die öffentliche Seite gebaut. Die Build-Konfiguration `backend` tauscht nur vier kleine Dateien aus (`fileReplacements` in `angular.json`):
 
-   ```ts
-   import { HttpClient, provideHttpClient } from '@angular/common/http';
-   import { EnvironmentProviders, Injectable, inject, makeEnvironmentProviders } from '@angular/core';
-   import { Observable } from 'rxjs';
-   import { MemberListe, MemberService } from '../services';
-   import { MemberFilter } from '../suche';
+| Demo | mit Backend | Unterschied |
+|---|---|---|
+| `core/dienste.ts` | `core/dienste.backend.ts` | Alles kommt vom Server, nur die Zahlen der Übersicht, die Berichte und die Nachrichten bleiben bei den Beispieldaten |
+| `zusatz.ts` | `zusatz.backend.ts` | Seiten „Zugänge“ und „Protokoll“, „Passwort ändern“, mit ihren türkischen Texten |
+| `core/heute.ts` | `core/heute.backend.ts` | echtes Datum und echte Uhrzeit |
+| `core/demo.ts` | `core/demo.backend.ts` | nichts ist vorausgefüllt, der Hinweis auf den Demo-Zugang fehlt |
 
-   @Injectable()
-   export class HttpMemberService extends MemberService {
-     private readonly http = inject(HttpClient);
+Mit Backend starten:
 
-     list(filter: MemberFilter): Observable<MemberListe> {
-       return this.http.get<MemberListe>('/api/mitglieder', { params: { ...filter } });
-     }
+```bash
+npm run start:backend
+```
 
-     // … und genauso die übrigen Methoden aus services.ts
-   }
+Das Backend muss dafür auf `http://127.0.0.1:8000` laufen. Alles unter `/api` leitet der Entwicklungsserver dorthin weiter (`proxy.conf.json`). Fertig gebaut wird mit `npm run build:backend`, das Ergebnis liegt in `dist/ppms-backend`.
 
-   export const provideHttpServices = (): EnvironmentProviders =>
-     makeEnvironmentProviders([
-       provideHttpClient(),
-       { provide: MemberService, useClass: HttpMemberService },
-       // … und genauso AuthService, LeistungService, DienstplanService, TerminService, NachrichtenService, StatsService und ReportService
-     ]);
-   ```
+**Den nächsten Dienst anschließen:** eine Umsetzung in `src/app/core/http/` schreiben, nach dem Vorbild der vorhandenen, und in `core/dienste.backend.ts` eintragen. Zu beachten ist dabei:
 
-2. In `src/app/app.config.ts` die Zeile `provideMockServices()` durch `provideHttpServices()` ersetzen. Der Ordner `src/app/core/mock` wird dann nicht mehr gebraucht.
-3. In `src/app/core/heute.ts` das echte Datum und die echte Uhrzeit verwenden, die passenden Zeilen stehen dort im Kommentar.
-4. Die Demo-Angaben entfernen: Benutzername, Passwort und Hinweis in `src/app/pages/login/login.ts`, die Person „Test Muster“ in `src/app/pages/neues-mitglied/neues-mitglied.ts`.
-5. Beim Entwickeln `/api` an FastAPI weiterleiten: `proxy.conf.json` mit `{ "/api": { "target": "http://localhost:8000" } }` anlegen und mit `npm start -- --proxy-config proxy.conf.json` starten.
+- **Fehlgeschlagene Anfragen** meldet eine einzige Stelle in `core/http/`, auf Deutsch und Türkisch. Die Anfrage endet dann ohne Wert. Was gespeichert wird, gilt also erst als gespeichert, wenn ein Wert kommt. Bis dahin bleibt ein Dialog mit den Eingaben offen.
+- **Namen und SVN stehen nie in einer Adresse**, weder in Anfragen noch oben im Browser. Gesucht und gefiltert wird deshalb per POST. Im Browser steht mit Backend höchstens die Mitgliedsnummer.
+- **Datum:** Alle Datumswerte sind Texte im Format `TT.MM.JJJJ`.
 
-Darauf muss das Backend achten:
+Darauf muss das Backend bei den nächsten Teilen achten:
 
-- **Zugriffsschutz:** Der Guard in `src/app/core/auth.guard.ts` blendet Seiten nur aus. Jede Anfrage muss der Server selbst prüfen.
-- **Mitgliedsnummer:** `nextNumber()` ist nur für die Vorschau. Die endgültige Nummer vergibt der Server in `create()`, sonst gibt es doppelte Nummern, wenn zwei Personen gleichzeitig anlegen.
-- **Termine:** `berater: null` heißt „Allgemein“. Ob noch jemand frei ist, muss der Server beim Speichern selbst prüfen (Regel: `istFrei()` in `src/app/core/termine.ts`) und sonst `null` liefern. Der Dialog zeigt zwar nur freie Zeiten, aber zwei Personen können gleichzeitig speichern. Wird ein Mitglied gelöscht, müssen auch seine Termine gelöscht werden.
+- **Zugriffsschutz:** Der Guard in `src/app/core/auth.guard.ts` und die Rechte in der Sitzung blenden nur aus. Jede Anfrage muss der Server selbst prüfen.
+- **Termine:** Ob noch jemand frei ist, prüft der Server beim Speichern selbst, nach denselben Regeln wie `istFrei()` in `src/app/core/termine.ts`. Ändert sich dort etwas, muss es auch am Server geändert werden.
 - **Öffnungszeiten:** Die spätere Online-Buchung darf nur Termine annehmen, die von Anfang bis Ende in `oeffnungszeit()` liegen (Regel: `inOeffnungszeit()` in `src/app/core/termine.ts`). Mitarbeiter:innen dürfen darüber hinausgehen. Der Server muss deshalb prüfen, wer bucht.
 - **Nachrichten:** Der Server prüft bei jeder Anfrage, ob die Person bei der Unterhaltung dabei ist, und setzt Absender:in, Datum und Uhrzeit selbst. Im Text steht für jeden Verweis das Zeichen U+FFFC, die Verweise kommen getrennt davon und enthalten nur die id. Name und Termin setzt der Server beim Laden ein und liefert `null`, wenn es sie nicht mehr gibt. Erlaubt sind 4.000 Zeichen und 40 im Namen einer Gruppe. Nachrichten, die älter als ein Jahr sind, muss er wirklich löschen. Die Seite fragt alle 30 Sekunden nach neuen.
-- **Datum:** Alle Datumswerte sind Texte im Format `TT.MM.JJJJ`. Liefert die API ein anderes Format, wird es in der HTTP-Umsetzung umgerechnet.
-- **Nach dem Speichern** kommt immer die ganze aktualisierte Akte zurück, damit Tabs, Marken und Zahlen sofort stimmen.
-- **Unterschriebener Antrag:** `create()` bekommt die Datei in `antragDatei`. Größe und Dateityp muss auch der Server prüfen.
-- **Fehlgeschlagene Anfragen:** Die Beispieldaten können nicht ausfallen, deshalb gibt es dafür noch keine Meldung in der Oberfläche. Sie gehört beim Anschließen dazu. Ausnahme: Schlägt das Speichern der Anwesenheit im Dienstplan fehl, steht das schon jetzt dort.
+- **Personen:** Die Nachrichten erkennen Personen noch am Namen. Mit Backend muss das wie überall sonst über die id gehen, denn zwei Personen können gleich heißen.
 
 ## Aufbau
 
@@ -98,18 +98,20 @@ src/styles.css         Farben und ihre Varianten als CSS-Variablen, Knöpfe, Fel
 src/app/
   core/                Daten und Regeln ohne Oberfläche
     services.ts        die Schnittstelle zu den Daten
+    dienste.ts         was hinter der Schnittstelle steckt: Demo oder Backend
     mock/              Beispieldaten und ihre Umsetzung im Speicher
+    http/              dieselben Dienste über das Backend
     models.ts          Typen und Auswahllisten
     heute.ts           das heutige Datum und die Uhrzeit
-    svn.ts, suche.ts, csv.ts, datum.ts, zahlen.ts, beitraege.ts, antrag.ts, termine.ts, nachrichten.ts
+    svn.ts, suche.ts, dateien.ts, csv.ts, datum.ts, zahlen.ts, beitraege.ts, antrag.ts, termine.ts, nachrichten.ts
   i18n/                Deutsch und Türkisch
   layout/              Seitenmenü, Tab-Leiste am Handy, obere Leiste, Mitgliedersuche (Strg+K)
-  pages/               login, uebersicht, kalender, dienstplan, leistungen, nachrichten, mitglieder, mitglied, neues-mitglied, berichte
+  pages/               login, uebersicht, kalender, dienstplan, leistungen, aufgaben, dateien, nachrichten, mitglieder, mitglied, neues-mitglied, berichte, zugaenge, protokoll
   shared/              Bausteine, die mehrere Seiten verwenden
 ```
 
 ## Texte und Übersetzungen
 
-- **Einzelne Wörter und feste Texte** stehen auf Deutsch im Code: `{{ 'Speichern' | t }}`. Die türkische Fassung kommt in `src/app/i18n/tr.ts`.
+- **Einzelne Wörter und feste Texte** stehen auf Deutsch im Code: `{{ 'Speichern' | t }}`. Die türkische Fassung kommt in `src/app/i18n/tr.ts`, bei Texten, die es nur mit Backend gibt, in `i18n/tr-backend.ts`.
 - **Sätze mit Zahlen oder Datum** stehen immer als ganzer Satz mit Platzhaltern in `src/app/i18n/saetze.ts`, weil die Wortstellung im Türkischen anders ist: `{{ 'anzahlInJahr' | satz: { n: 4, jahr: 2026 } }}`.
 - Gespeicherte Werte wie Thema, Art und Status bleiben intern deutsch, übersetzt wird nur die Anzeige.

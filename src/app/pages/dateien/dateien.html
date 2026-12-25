@@ -1,0 +1,202 @@
+<app-kopfleiste titel="Dateien" [icon]="icon" />
+
+<div class="seite" [class.zieht]="ziehtDarueber">
+  <header>
+    <h1>{{ 'Dateien' | t }}</h1>
+    <div class="seitenknoepfe">
+      <button type="button" class="knopf" (click)="neuerOrdner()">
+        <svg lucidePlus></svg>
+        {{ 'Neuer Ordner' | t }}
+      </button>
+      <button type="button" class="knopf" (click)="auswahl.click()">
+        <svg lucideUpload></svg>
+        {{ 'Hochladen' | t }}
+      </button>
+      <button type="button" class="knopf" (click)="papierkorb()">
+        <svg lucideTrash2></svg>
+        {{ 'Papierkorb' | t }}
+      </button>
+      <input
+        #auswahl
+        type="file"
+        multiple
+        hidden
+        [accept]="endungen"
+        (change)="gewaehlt(auswahl)"
+      />
+    </div>
+  </header>
+
+  <p class="klein">
+    {{
+      'Nur allgemeine Dateien wie leere Formulare und Vorlagen. Unterlagen von Mitgliedern gehören in die Akte.'
+        | t
+    }}
+  </p>
+
+  <div class="feld">
+    <label for="datei-suche">{{ 'In allen Ordnern suchen' | t }}</label>
+    <input
+      id="datei-suche"
+      type="search"
+      class="eingabe"
+      autocomplete="off"
+      [formControl]="suche"
+    />
+  </div>
+
+  <div class="nur-vorlesen" role="status">
+    @if (sucht() && dateien()?.length === 0) {
+      {{ 'Keine Treffer' | t }}
+    }
+  </div>
+
+  <div role="status">
+    @if (upload.stand(); as s) {
+      <p>{{ 'hochladenStand' | satz: { n: s.fertig + 1, gesamt: s.gesamt } }}</p>
+    }
+  </div>
+
+  @if (upload.abgelehnt().length) {
+    <div class="karte abgelehnt" role="alert">
+      <ul>
+        @for (a of upload.abgelehnt(); track $index) {
+          <li>
+            <strong>{{ a.name }}</strong>: {{ a.grund | t }}
+          </li>
+        }
+      </ul>
+      <button
+        type="button"
+        class="knopf still nur-icon"
+        [attr.aria-label]="'Schließen' | t"
+        (click)="upload.abgelehnt.set([])"
+      >
+        <svg lucideX></svg>
+      </button>
+    </div>
+  }
+
+  @if (weg().length) {
+    <nav [attr.aria-label]="'Du bist hier' | t">
+      <ol>
+        <li>
+          <a routerLink="/dateien">{{ 'Dateien' | t }}</a>
+        </li>
+        @for (o of weg(); track o.id; let letzter = $last) {
+          <li>
+            <span aria-hidden="true">›</span>
+            <a [routerLink]="['/dateien', o.id]" [attr.aria-current]="letzter ? 'page' : null">{{
+              o.name
+            }}</a>
+          </li>
+        }
+      </ol>
+    </nav>
+  }
+
+  @if (dateien(); as liste) {
+    <section class="karte">
+      <ul class="liste">
+        @for (o of unterordner(); track o.id) {
+          <li>
+            <a class="eintrag" [routerLink]="['/dateien', o.id]">
+              <svg lucideFolder aria-hidden="true"></svg>
+              <strong>{{ o.name }}</strong>
+            </a>
+            <button
+              type="button"
+              class="knopf still nur-icon"
+              [cdkMenuTriggerFor]="ordnerMenue"
+              [cdkMenuTriggerData]="{ $implicit: o }"
+              [attr.aria-label]="('Weitere Aktionen' | t) + ': ' + o.name"
+            >
+              <svg lucideEllipsis></svg>
+            </button>
+          </li>
+        }
+        @for (d of liste; track d.id) {
+          <li>
+            <div class="eintrag">
+              <app-datei-symbol [dateityp]="d.dateityp" />
+              <div>
+                @if (istAnsehbar(d.dateityp)) {
+                  <a class="name" [attr.href]="adresse(d)" target="_blank" rel="noopener">{{
+                    d.name
+                  }}</a>
+                } @else {
+                  <a class="name" [attr.href]="adresse(d)" [attr.download]="d.name">{{ d.name }}</a>
+                }
+                <p class="klein">
+                  {{ groesse(d.groesse) }} · {{ d.hochgeladenVon }} · {{ d.hochgeladenAm }}
+                </p>
+                @if (sucht()) {
+                  <p class="klein">
+                    <a
+                      class="ort"
+                      [routerLink]="d.ordnerId ? ['/dateien', d.ordnerId] : ['/dateien']"
+                      (click)="zeigeOrdnerVon()"
+                    >
+                      <svg lucideFolder size="16" aria-hidden="true"></svg>
+                      {{ ordnerName(d.ordnerId) }}
+                    </a>
+                  </p>
+                }
+              </div>
+            </div>
+            <button
+              type="button"
+              class="knopf still nur-icon"
+              [cdkMenuTriggerFor]="dateiMenue"
+              [cdkMenuTriggerData]="{ $implicit: d }"
+              [attr.aria-label]="('Weitere Aktionen' | t) + ': ' + d.name"
+            >
+              <svg lucideEllipsis></svg>
+            </button>
+          </li>
+        }
+        @if (!liste.length && !unterordner().length) {
+          <li class="leer">
+            {{ (sucht() ? 'Keine Treffer' : 'Hier ist noch nichts abgelegt') | t }}
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (ziehtDarueber) {
+    <p class="ablage">{{ 'Dateien hier loslassen' | t }}</p>
+  }
+</div>
+
+<ng-template #ordnerMenue let-o>
+  <div class="menue-liste" cdkMenu>
+    <button type="button" cdkMenuItem (cdkMenuItemTriggered)="ordnerUmbenennen(o)">
+      {{ 'Umbenennen' | t }}
+    </button>
+    <button type="button" cdkMenuItem (cdkMenuItemTriggered)="ordnerVerschieben(o)">
+      {{ 'Verschieben' | t }}
+    </button>
+    @if (darfOrdnerLoeschen()) {
+      <button type="button" cdkMenuItem class="gefahr" (cdkMenuItemTriggered)="ordnerLoeschen(o)">
+        {{ 'Löschen' | t }}
+      </button>
+    }
+  </div>
+</ng-template>
+
+<ng-template #dateiMenue let-d>
+  <div class="menue-liste" cdkMenu>
+    <button type="button" cdkMenuItem (cdkMenuItemTriggered)="dateiUmbenennen(d)">
+      {{ 'Umbenennen' | t }}
+    </button>
+    <button type="button" cdkMenuItem (cdkMenuItemTriggered)="dateiVerschieben(d)">
+      {{ 'Verschieben' | t }}
+    </button>
+    @if (darfLoeschen(d)) {
+      <button type="button" cdkMenuItem class="gefahr" (cdkMenuItemTriggered)="dateiLoeschen(d)">
+        {{ 'Löschen' | t }}
+      </button>
+    }
+  </div>
+</ng-template>

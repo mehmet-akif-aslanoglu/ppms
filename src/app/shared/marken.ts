@@ -3,7 +3,12 @@ import { letzteVierJahre, markeFuer } from '../core/beitraege';
 import { Member } from '../core/models';
 import { SpracheService } from '../i18n/sprache.service';
 
-const TEXT = { bezahlt: 'bezahlt', offen: 'offen', 'vor-eintritt': 'vor Eintritt' };
+const TEXT = {
+  bezahlt: 'bezahlt',
+  teilweise: 'teilweise bezahlt',
+  offen: 'offen',
+  'vor-eintritt': 'vor Eintritt',
+};
 
 /** Die vier kleinen Beitragsmarken in der Mitgliederliste. */
 @Component({

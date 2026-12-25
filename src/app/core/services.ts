@@ -2,39 +2,59 @@ import { Signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Art,
+  Aufgabe,
+  Berater,
+  Datei,
+  DateiAngaben,
+  Dienst,
+  GeloeschteDatei,
+  Ordner,
+  OrdnerAngaben,
   Leistung,
   Member,
   MemberAkte,
   MemberStatus,
+  NeueAufgabe,
   NeueBeratung,
   Nachricht,
   NeueLeistung,
   NeueNachricht,
   NeueSperre,
+  NeuerZugang,
   NeuerTermin,
   NeuesMitglied,
   Payment,
+  ProtokollEintrag,
   Stammdaten,
   Sperre,
   Tagesplan,
   Termin,
   Topic,
   Unterhaltung,
+  Vereinsangaben,
+  Zugang,
+  ZugangAenderung,
 } from './models';
 import { MemberFilter } from './suche';
 
 /**
  * Die Schnittstelle zwischen Oberfläche und Daten. Komponenten kennen nur diese Klassen.
- * Welche Umsetzung dahinter steckt, entscheidet allein app.config.ts:
- * heute die Beispieldaten im Speicher (core/mock), später HTTP-Aufrufe an FastAPI.
+ * Welche Umsetzung dahinter steckt, entscheidet allein core/dienste.ts:
+ * in der Demo die Beispieldaten im Speicher (core/mock), im Build „backend“ für Anmeldung und
+ * Mitglieder HTTP-Aufrufe an FastAPI (core/http).
  *
  * Jedes Observable liefert wie HttpClient genau einen Wert und ist dann fertig.
  * Nach dem Speichern kommt die aktualisierte Akte zurück.
+ * Schlägt ein HTTP-Aufruf fehl, zeigt core/http die Meldung und das Observable endet ohne Wert.
  */
 
 export interface Sitzung {
+  /** Die angemeldete Person, passt zu Berater.id. */
+  id: string;
   name: string;
   rolle: string;
+  /** Zum Beispiel „mitglied_loeschen“. Damit werden nur Knöpfe ausgeblendet, geprüft wird am Server. */
+  rechte: string[];
 }
 
 export abstract class AuthService {
@@ -45,14 +65,22 @@ export abstract class AuthService {
   abstract logout(): Observable<void>;
 }
 
+/** So viele Mitglieder stehen auf einer Seite der Liste. */
+export const PRO_SEITE = 50;
+
 export interface MemberListe {
+  /** Die Mitglieder dieser Seite. */
   treffer: Member[];
+  /** Anzahl aller Mitglieder, die zum Filter passen. */
+  anzahl: number;
+  /** Gezählt ab 1. Gibt es die gewünschte Seite nicht mehr, ist es die letzte. */
+  seite: number;
   /** Anzahl aller Mitglieder, unabhängig vom Filter. */
   gesamt: number;
 }
 
 export abstract class MemberService {
-  abstract list(filter: MemberFilter): Observable<MemberListe>;
+  abstract list(filter: MemberFilter, seite: number): Observable<MemberListe>;
   /** Für die Suche mit Strg+K, höchstens 8 Treffer. */
   abstract search(eingabe: string): Observable<Member[]>;
   /** Die Mitglieder, die der angemeldete Benutzer zuletzt mit get() geöffnet hat, höchstens 5. */
@@ -63,45 +91,91 @@ export abstract class MemberService {
    * Der Schlüssel sieht aus wie „2019-200716“. Liefert null, wenn es das Mitglied nicht gibt.
    */
   abstract get(key: string): Observable<MemberAkte | null>;
-  abstract nextNumber(): Observable<{ year: number; num: number }>;
+  /**
+   * Alle aktiven Personen: die Auswahl bei Beratungen, Aufgaben, Terminen und im Dienstplan.
+   * `leise`: ohne Fehlermeldung.
+   */
+  abstract berater(leise?: boolean): Observable<Berater[]>;
   abstract create(neu: NeuesMitglied): Observable<MemberAkte>;
+  /** Der Antrag wird nach dem Anlegen gedruckt und kommt unterschrieben zurück, auch ohne Datei. */
+  abstract antragAblegen(
+    key: string,
+    unterschrieben: boolean,
+    datei: File | null,
+  ): Observable<MemberAkte>;
+  /** Wo sich die Datei zu einem Dokument abrufen lässt, oder null, wenn es sie nicht gibt. */
+  abstract dokumentAdresse(key: string, id: string): string | null;
   abstract addBeratung(key: string, beratung: NeueBeratung): Observable<MemberAkte>;
   abstract addPayment(key: string, zahlung: Payment): Observable<MemberAkte>;
   abstract setStatus(key: string, status: MemberStatus): Observable<MemberAkte>;
-  abstract updateStammdaten(key: string, stammdaten: Stammdaten): Observable<MemberAkte>;
+  /** `vorher` ist der Stand, der beim Bearbeiten zu sehen war. */
+  abstract updateStammdaten(
+    key: string,
+    vorher: Stammdaten,
+    neu: Stammdaten,
+  ): Observable<MemberAkte>;
   abstract remove(key: string): Observable<void>;
 }
 
+/** Zugänge und Passwörter gibt es nur mit Backend. */
+export abstract class ZugangService {
+  /** Alle Zugänge, auch die gesperrten. */
+  abstract list(): Observable<Zugang[]>;
+  abstract create(neu: NeuerZugang): Observable<Zugang>;
+  abstract update(id: string, aenderung: ZugangAenderung): Observable<Zugang>;
+  abstract eigenesPasswortAendern(bisher: string, neu: string): Observable<void>;
+}
+
+/** Angaben zum Verein, die nicht ins öffentliche Repository gehören. */
+export abstract class VereinService {
+  abstract angaben(): Observable<Vereinsangaben>;
+}
+
 export abstract class LeistungService {
-  /** Alle Leistungen, auch die inaktiven. */
-  abstract list(): Observable<Leistung[]>;
+  /** Alle Leistungen, auch die inaktiven, die älteste zuerst. `leise`: ohne Fehlermeldung. */
+  abstract list(leise?: boolean): Observable<Leistung[]>;
   abstract create(neu: NeueLeistung): Observable<Leistung>;
-  abstract update(id: string, leistung: NeueLeistung): Observable<Leistung>;
+  /** `vorher` ist, was zu sehen war. Hat jemand inzwischen etwas geändert, wird nichts gespeichert. */
+  abstract update(vorher: Leistung, neu: NeueLeistung): Observable<Leistung>;
 }
 
 export abstract class DienstplanService {
-  /** Ein Eintrag für jeden Tag im Zeitraum. Beide Grenzen zählen mit. */
-  abstract list(von: string, bis: string): Observable<Tagesplan[]>;
-  /** Trägt ein, wer da ist. null löscht den Eintrag wieder. */
-  abstract setzeAnwesend(datum: string, anwesend: string[] | null): Observable<void>;
+  /** Ein Eintrag für jeden Tag im Zeitraum. Beide Grenzen zählen mit. `leise`: ohne Fehlermeldung. */
+  abstract list(von: string, bis: string, leise?: boolean): Observable<Tagesplan[]>;
+  /**
+   * Trägt ein, wer da ist und wer davon an der Rezeption sitzt. null löscht den Eintrag wieder.
+   * false heißt: Nichts gespeichert, weil sich der Tag seit `vorher` geändert hat oder `neu` nicht
+   * mehr gilt.
+   */
+  abstract setzeDienst(
+    datum: string,
+    vorher: Dienst | null,
+    neu: Dienst | null,
+  ): Observable<boolean>;
   abstract sperreAnlegen(neu: NeueSperre): Observable<Sperre>;
-  abstract sperreAendern(id: string, sperre: NeueSperre): Observable<Sperre>;
+  abstract sperreAendern(vorher: Sperre, neu: NeueSperre): Observable<Sperre>;
   abstract sperreLoeschen(id: string): Observable<void>;
 }
 
 export abstract class TerminService {
   /**
    * Termine im Zeitraum, nach Datum und Uhrzeit sortiert. Beide Grenzen zählen mit.
-   * Abgesagte sind nur auf Wunsch dabei.
+   * Abgesagte sind nur auf Wunsch dabei. `leise`: ohne Fehlermeldung.
    */
-  abstract list(von: string, bis: string, mitAbgesagten?: boolean): Observable<Termin[]>;
+  abstract list(
+    von: string,
+    bis: string,
+    mitAbgesagten?: boolean,
+    leise?: boolean,
+  ): Observable<Termin[]>;
   /** Alle Termine eines Mitglieds, auch abgesagte, die neuesten zuerst. */
   abstract vonMitglied(key: string): Observable<Termin[]>;
   /** Liefert null, wenn in dieser Zeit niemand Passendes mehr frei ist, siehe istFrei() in termine.ts. */
   abstract create(neu: NeuerTermin): Observable<Termin | null>;
   /** Wie create(). Bleiben Zeit und Person gleich, gelingt das Speichern immer. */
-  abstract update(id: string, termin: NeuerTermin): Observable<Termin | null>;
-  abstract absagen(id: string): Observable<Termin>;
+  abstract update(vorher: Termin, neu: NeuerTermin): Observable<Termin | null>;
+  /** null heißt: Jemand hat den Termin inzwischen geändert, er ist nicht abgesagt. */
+  abstract absagen(vorher: Termin): Observable<Termin | null>;
 }
 
 /** Der Chat zwischen den Mitarbeiter:innen. Man sieht nur Unterhaltungen, bei denen man dabei ist. */
@@ -118,6 +192,51 @@ export abstract class NachrichtenService {
    * Mit mehreren: eine neue Gruppe, dann braucht sie einen Namen.
    */
   abstract beginnen(personen: string[], name: string): Observable<Unterhaltung>;
+}
+
+export interface ErledigteAufgaben {
+  /** Die zuletzt abgehakte zuerst, PRO_SEITE je Seite. */
+  aufgaben: Aufgabe[];
+  anzahl: number;
+  /** Gezählt ab 1. Gibt es die gewünschte Seite nicht mehr, ist es die letzte. */
+  seite: number;
+}
+
+/** Aufgaben der Mitarbeiter:innen. Alle dürfen alle sehen, ändern und abhaken. */
+export abstract class AufgabenService {
+  /** Alle offenen, die früheste Fälligkeit zuerst, ohne Datum am Ende. `leise`: ohne Fehlermeldung. */
+  abstract offene(leise?: boolean): Observable<Aufgabe[]>;
+  abstract erledigte(seite: number): Observable<ErledigteAufgaben>;
+  abstract create(neu: NeueAufgabe): Observable<Aufgabe>;
+  abstract update(id: string, aufgabe: NeueAufgabe): Observable<Aufgabe>;
+  /** Abhaken, oder mit false wieder offen machen. */
+  abstract erledigen(id: string, erledigt: boolean): Observable<Aufgabe>;
+  /** Nur die eigenen, außer mit dem Recht „fremdes_loeschen“. */
+  abstract remove(id: string): Observable<void>;
+}
+
+/** Allgemeine Dateien in Ordnern, keine Unterlagen von Mitgliedern. Die id "" ist ganz oben. */
+export abstract class DateienService {
+  /** Alle Ordner, nach Namen sortiert. */
+  abstract ordner(): Observable<Ordner[]>;
+  abstract ordnerAnlegen(neu: OrdnerAngaben): Observable<Ordner>;
+  /** Umbenennen und Verschieben. */
+  abstract ordnerAendern(id: string, angaben: OrdnerAngaben): Observable<Ordner>;
+  /** Mit allen Unterordnern, die Dateien darin kommen in den Papierkorb. */
+  abstract ordnerLoeschen(id: string): Observable<void>;
+  /** Die Dateien direkt im Ordner, mit `suche` die Treffer aus allen Ordnern. */
+  abstract dateien(ordnerId: string, suche: string): Observable<Datei[]>;
+  /** Lehnt der Server die Datei ab, kommt ein Fehler mit dem Grund als Text. */
+  abstract hochladen(ordnerId: string, datei: File): Observable<Datei>;
+  /** Wo sich die Datei abrufen lässt, oder null, wenn das nicht geht. */
+  abstract dateiAdresse(id: string): string | null;
+  /** Umbenennen und Verschieben. */
+  abstract aendern(id: string, angaben: DateiAngaben): Observable<Datei>;
+  /** In den Papierkorb, dort bleibt sie 30 Tage. */
+  abstract loeschen(id: string): Observable<void>;
+  /** Die zuletzt gelöschte zuerst. */
+  abstract papierkorb(): Observable<GeloeschteDatei[]>;
+  abstract wiederherstellen(id: string): Observable<Datei>;
 }
 
 export interface Statistik {
@@ -152,4 +271,17 @@ export abstract class ReportService {
   abstract members(von: string, bis: string): Observable<MemberAkte[]>;
   /** Zahlungen, deren Zahlungsdatum im Zeitraum liegt. */
   abstract payments(von: string, bis: string): Observable<ZahlungsZeile[]>;
+}
+
+export interface ProtokollListe {
+  eintraege: ProtokollEintrag[];
+  /** Alle Treffer, nicht nur die auf dieser Seite. */
+  anzahl: number;
+  seite: number;
+}
+
+/** Wer was gemacht hat. Gibt es nur mit Backend. */
+export abstract class ProtokollService {
+  /** Das Neueste zuerst. `nr` darf auch nur ein Teil der Mitgliedsnummer sein. */
+  abstract list(nr: string, seite: number): Observable<ProtokollListe>;
 }

@@ -10,6 +10,8 @@ import { TPipe } from '../i18n/pipes';
 import { Avatar } from '../shared/avatar';
 
 interface Liste {
+  /** Zu welcher Eingabe die Liste gehört. */
+  text: string;
   titel: 'Mitglieder' | 'Zuletzt geöffnet';
   mitglieder: Member[];
 }
@@ -28,11 +30,11 @@ export class SucheDialog {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly eingabe = signal('');
+  /** undefined, bis die erste Antwort da ist. */
   protected readonly liste = toSignal(
     toObservable(this.eingabe).pipe(switchMap((text) => this.lade(text))),
-    { initialValue: { titel: 'Mitglieder', mitglieder: [] } },
   );
-  protected readonly treffer = computed(() => this.liste().mitglieder);
+  protected readonly treffer = computed(() => this.liste()?.mitglieder ?? []);
   /** Nach jeder neuen Suche ist wieder der erste Treffer gewählt. */
   protected readonly gewaehlt = linkedSignal({ source: this.treffer, computation: () => 0 });
 
@@ -43,13 +45,13 @@ export class SucheDialog {
   private lade(text: string): Observable<Liste> {
     const suche = this.members
       .search(text)
-      .pipe(map((mitglieder): Liste => ({ titel: 'Mitglieder', mitglieder })));
+      .pipe(map((mitglieder): Liste => ({ text, titel: 'Mitglieder', mitglieder })));
     if (text.trim()) return suche;
     return this.members
       .zuletztGeoeffnet()
       .pipe(
         switchMap((mitglieder) =>
-          mitglieder.length ? of<Liste>({ titel: 'Zuletzt geöffnet', mitglieder }) : suche,
+          mitglieder.length ? of<Liste>({ text, titel: 'Zuletzt geöffnet', mitglieder }) : suche,
         ),
       );
   }
@@ -58,7 +60,8 @@ export class SucheDialog {
     const anzahl = this.treffer().length;
     if (!anzahl) return;
     if (e.key === 'Enter') {
-      this.oeffne(this.treffer()[this.gewaehlt()]);
+      // Bis die Antwort da ist, steht noch die vorige Liste da. Enter träfe dann das Falsche.
+      if (this.liste()?.text === this.eingabe()) this.oeffne(this.treffer()[this.gewaehlt()]);
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const schritt = e.key === 'ArrowDown' ? 1 : -1;
       this.gewaehlt.update((i) => (i + schritt + anzahl) % anzahl);

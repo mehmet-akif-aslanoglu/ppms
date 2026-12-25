@@ -1,15 +1,18 @@
 import { Component, computed, inject } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn } from '@angular/forms';
 import { LucideTrash2 } from '@lucide/angular';
+import { Observable } from 'rxjs';
 import { formatDatum, parseDatum, sortierwert } from '../../core/datum';
 import { heute } from '../../core/heute';
 import { NeueSperre, SPERRGRUENDE, Sperre } from '../../core/models';
 import { OEFFNET, SCHLIESST, minuten, plusTage, uhrzeit } from '../../core/termine';
 import { TPipe } from '../../i18n/pipes';
-import { DialogRahmen } from '../../shared/dialoge';
+import { SpracheService } from '../../i18n/sprache.service';
+import { DIALOG, DialogRahmen, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
 import { datumGueltig, fehler } from '../../shared/pruefungen';
+import { speicherer } from '../../shared/speicherer';
 import { Textfeld } from '../../shared/textfeld';
 
 export interface SperreDialogDaten {
@@ -17,10 +20,9 @@ export interface SperreDialogDaten {
   sperre: Sperre | null;
   /** Der vorgeschlagene Tag beim Anlegen. */
   tag: string;
+  speichern: (werte: NeueSperre) => Observable<unknown>;
+  loeschen: () => Observable<unknown>;
 }
-
-/** Die eingegebenen Werte, oder „loeschen“, wenn die Sperre gelöscht werden soll. */
-export type SperreDialogErgebnis = NeueSperre | 'loeschen';
 
 /** So weit reicht die Liste der Sperren. Später darf keine beginnen, sonst wäre sie dort nicht zu finden. */
 export const letzterSperrtag = (): string => plusTage(heute(), 365);
@@ -32,7 +34,7 @@ const UHRZEITEN = Array.from(
   (_, i) => uhrzeit(minuten(OEFFNET) + i * VIERTELSTUNDE),
 );
 
-/** Legt eine Sperre an oder ändert sie. Schließt mit den Werten, gespeichert wird in der Seite. */
+/** Legt eine Sperre an, ändert oder löscht sie. Schließt erst, wenn das gelungen ist. */
 @Component({
   selector: 'app-sperre-dialog',
   imports: [ReactiveFormsModule, DialogRahmen, Textfeld, TPipe, LucideTrash2],
@@ -87,10 +89,11 @@ const UHRZEITEN = Array.from(
           class="breit"
           label="Notiz"
           platzhalter="Optional"
+          [hoechstens]="500"
           [control]="form.controls.notiz"
         />
         @if (sperre) {
-          <button type="button" class="knopf still loeschen" (click)="ref.close('loeschen')">
+          <button type="button" class="knopf still loeschen" (click)="loeschen()">
             <svg lucideTrash2></svg>
             {{ 'Sperre löschen' | t }}
           </button>
@@ -108,7 +111,10 @@ const UHRZEITEN = Array.from(
   `,
 })
 export class SperreDialog {
-  protected readonly ref = inject<DialogRef<SperreDialogErgebnis>>(DialogRef);
+  private readonly ref = inject(DialogRef);
+  private readonly dialog = inject(Dialog);
+  private readonly sprache = inject(SpracheService);
+  private readonly einmal = speicherer();
   private readonly daten = inject<SperreDialogDaten>(DIALOG_DATA);
   protected readonly sperre = this.daten.sperre;
 
@@ -171,12 +177,37 @@ export class SperreDialog {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const { grund, von, bis, ganztaegig, zeitVon, zeitBis, notiz } = this.form.getRawValue();
-    this.ref.close({
+    const sperre: NeueSperre = {
       grund,
       von: formatDatum(parseDatum(von)!),
       bis: formatDatum(parseDatum(bis)!),
       zeit: ganztaegig ? null : { von: zeitVon, bis: zeitBis },
       notiz: notiz.trim(),
-    });
+    };
+    this.einmal(
+      () => this.daten.speichern(sperre),
+      () => this.ref.close(),
+    );
+  }
+
+  protected loeschen(): void {
+    const frage: Rueckfrage = {
+      titel: 'Sperre löschen?',
+      text: 'In dieser Zeit sind dann wieder Termine möglich.',
+      knopf: 'Sperre löschen',
+    };
+    this.dialog
+      .open<boolean>(RueckfrageDialog, {
+        ...DIALOG,
+        data: frage,
+        ariaLabel: this.sprache.t(frage.titel),
+      })
+      .closed.subscribe((ja) => {
+        if (!ja) return;
+        this.einmal(
+          () => this.daten.loeschen(),
+          () => this.ref.close(),
+        );
+      });
   }
 }

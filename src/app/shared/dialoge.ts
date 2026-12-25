@@ -3,15 +3,23 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { LucideX } from '@lucide/angular';
 import { TPipe } from '../i18n/pipes';
 import { Text } from '../i18n/sprache.service';
+import { MeldungService } from './meldung';
 
 /** Gemeinsame Einstellungen für alle Dialoge. Das CDK hält den Fokus im Dialog und gibt ihn danach zurück. */
 export const DIALOG = {
   panelClass: 'dialog-fenster',
   backdropClass: 'dialog-hintergrund',
   autoFocus: '.eingabe, [data-fokus]',
+  /** Aus einem Menü geöffnet, geht der Fokus zu dessen Knopf zurück, den Eintrag gibt es dann nicht mehr. */
+  get restoreFocus(): HTMLElement | boolean {
+    return document.querySelector<HTMLElement>('.cdk-menu-trigger[aria-expanded="true"]') ?? true;
+  },
 };
 
-/** Rahmen mit Titel, Schließen-Knopf, Inhalt und Knopfleiste. Ein Knopf mit `zusatzknopf` steht dort in der Mitte. */
+/**
+ * Rahmen mit Titel, Schließen-Knopf, Inhalt und Knopfleiste. Ein Knopf mit `zusatzknopf` steht dort in der Mitte.
+ * Mit `knopf=""` gibt es nichts zu speichern, nur „Schließen“.
+ */
 @Component({
   selector: 'app-dialog-rahmen',
   imports: [TPipe, LucideX],
@@ -30,21 +38,34 @@ export const DIALOG = {
     <form (submit)="$event.preventDefault(); speichern.emit()" novalidate>
       <div class="inhalt"><ng-content /></div>
       <footer>
-        <button type="button" class="knopf still" (click)="ref.close()">
-          {{ 'Abbrechen' | t }}
+        <button
+          type="button"
+          class="knopf still"
+          [attr.data-fokus]="knopf() ? null : ''"
+          (click)="abbrechen.emit(); ref.close()"
+        >
+          {{ (knopf() ? 'Abbrechen' : 'Schließen') | t }}
         </button>
         <ng-content select="[zusatzknopf]" />
-        <button
-          type="submit"
-          class="knopf"
-          [class.primaer]="!gefahr()"
-          [class.gefahr]="gefahr()"
-          data-fokus
-        >
-          {{ knopf() | t }}
-        </button>
+        @if (knopf()) {
+          <button
+            type="submit"
+            class="knopf"
+            [class.primaer]="!gefahr()"
+            [class.gefahr]="gefahr()"
+            data-fokus
+          >
+            {{ knopf() | t }}
+          </button>
+        }
       </footer>
     </form>
+    <!-- Alles außerhalb eines offenen Dialogs ist für Vorleseprogramme versteckt, auch die Meldung. -->
+    <p class="nur-vorlesen" role="status">
+      @if (meldung(); as m) {
+        {{ m.text | t }}
+      }
+    </p>
   `,
   styles: `
     :host,
@@ -98,10 +119,13 @@ export const DIALOG = {
 })
 export class DialogRahmen {
   protected readonly ref = inject(DialogRef);
+  protected readonly meldung = inject(MeldungService).meldung;
   readonly titel = input.required<string>();
   readonly knopf = input('Speichern');
   readonly gefahr = input(false);
   readonly speichern = output();
+  /** Nur der Knopf unten, nicht das X, Esc oder ein Klick daneben. */
+  readonly abbrechen = output();
 }
 
 export interface Rueckfrage {

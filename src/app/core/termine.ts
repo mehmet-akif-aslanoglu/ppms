@@ -1,6 +1,6 @@
-import { formatDatum, parseDatum } from './datum';
+import { einJahrSpaeter, formatDatum, liegtZwischen, parseDatum } from './datum';
 import { heute } from './heute';
-import { BERATER, Sperre, Tagesplan, Termin } from './models';
+import { Berater, Sperre, Tagesplan, Termin } from './models';
 
 /** Regeln für Termine: Öffnungszeiten, Dienstplan und freie Zeiten. Uhrzeiten haben das Format HH:MM. */
 
@@ -38,12 +38,28 @@ export const endeVon = (t: Zeitspanne): string => uhrzeit(minuten(t.von) + t.dau
 export const ueberschneidenSich = (a: Zeitspanne, b: Zeitspanne): boolean =>
   minuten(a.von) < minuten(b.von) + b.dauer && minuten(b.von) < minuten(a.von) + a.dauer;
 
-type Bedarf = Zeitspanne & Pick<Termin, 'berater'>;
+type Bedarf = Zeitspanne & Pick<Termin, 'beraterId'>;
 
-type Plan = Pick<Tagesplan, 'anwesend' | 'sperren'>;
+type Plan = Pick<Tagesplan, 'anwesend' | 'rezeptionId' | 'sperren'>;
 
-/** Wer an dem Tag da ist. Solange nichts eingetragen ist, gelten alle als anwesend. */
-export const anwesende = (plan: Pick<Tagesplan, 'anwesend'>): string[] => plan.anwesend ?? BERATER;
+/** Wer Termine übernehmen kann: die ids aller, die da sind, außer der Person an der Rezeption. */
+const beratende = (plan: Plan): string[] =>
+  plan.anwesend.map((p) => p.id).filter((id) => id !== plan.rezeptionId);
+
+/**
+ * Alle aktiven Personen und dahinter, wer an diesen Tagen noch da war und inzwischen nicht mehr
+ * aktiv ist. So gibt es nie „6 von 5 da“.
+ */
+export function mitAnwesenden(
+  aktive: readonly Berater[],
+  plaene: Pick<Tagesplan, 'anwesend'>[],
+): Berater[] {
+  const alle = new Map(aktive.map((p) => [p.id, p]));
+  for (const person of plaene.flatMap((p) => p.anwesend)) {
+    if (!alle.has(person.id)) alle.set(person.id, person);
+  }
+  return [...alle.values()];
+}
 
 /** Die ganztägige Sperre eines Tages, falls es eine gibt. */
 export const ganztags = (plan: Pick<Tagesplan, 'sperren'>): Sperre | undefined =>
@@ -58,15 +74,15 @@ const liegtInSperre = (t: Zeitspanne, sperre: Sperre): boolean =>
 
 /**
  * Ist für den neuen Termin noch jemand frei? Alle können jede Leistung übernehmen, deshalb zählt nur:
- * Die Zeit ist nicht gesperrt, eine feste Person ist da und hat nie zwei Termine zugleich,
- * und es laufen nie mehr Termine als Personen da sind.
+ * Die Zeit ist nicht gesperrt, eine feste Person berät an dem Tag und hat nie zwei Termine zugleich,
+ * und es laufen nie mehr Termine als Personen beraten.
  */
 export function istFrei(neu: Bedarf, termine: Bedarf[], plan: Plan): boolean {
   if (plan.sperren.some((s) => liegtInSperre(neu, s))) return false;
-  const da = anwesende(plan);
-  if (neu.berater && !da.includes(neu.berater)) return false;
+  const da = beratende(plan);
+  if (neu.beraterId && !da.includes(neu.beraterId)) return false;
   const gleichzeitig = termine.filter((t) => ueberschneidenSich(t, neu));
-  if (neu.berater && gleichzeitig.some((t) => t.berater === neu.berater)) return false;
+  if (neu.beraterId && gleichzeitig.some((t) => t.beraterId === neu.beraterId)) return false;
   // Am vollsten ist es immer dann, wenn gerade ein Termin beginnt.
   const zeitpunkte = [neu, ...gleichzeitig.filter((t) => t.von > neu.von)].map((t) => t.von);
   return zeitpunkte.every(
@@ -142,6 +158,11 @@ export function inOeffnungszeit(datum: string, t: Zeitspanne): boolean {
   const offen = oeffnungszeit(datum);
   return !!offen && offen.von <= t.von && endeVon(t) <= offen.bis;
 }
+
+/** Neue Termine gibt es ab heute und höchstens 1 Jahr voraus. */
+export const letzterTermintag = (): string => einJahrSpaeter(heute());
+export const terminMoeglich = (datum: string): boolean =>
+  liegtZwischen(datum, heute(), letzterTermintag());
 
 export function plusTage(datum: string, tage: number): string {
   const d = parseDatum(datum)!;

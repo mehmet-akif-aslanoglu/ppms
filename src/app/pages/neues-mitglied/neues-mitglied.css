@@ -15,6 +15,13 @@ header {
   }
 }
 
+.wieder-da {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-feld);
+  background: var(--card);
+}
+
 /* ---------- Schrittanzeige ---------- */
 .schritte {
   display: flex;
@@ -54,6 +61,10 @@ header {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+}
+
+.pflichthinweis {
+  margin: 0 0 12px;
 }
 
 /* ---------- Formular links, Vorschau rechts ---------- */
@@ -119,13 +130,22 @@ form h2 + .klein {
   }
 }
 
+.raster[hidden] {
+  display: none;
+}
+
 .kontakt {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 48px;
   gap: 8px;
 }
 
-.kontakt-neu {
+.kontakt .feld-fehler {
+  grid-column: 1 / -1;
+}
+
+.kontakt-neu,
+.drucken {
   justify-self: start;
 }
 

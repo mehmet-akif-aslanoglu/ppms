@@ -1,13 +1,25 @@
 <app-dialog-rahmen
   [titel]="termin ? 'Termin bearbeiten' : 'Termin anlegen'"
   (speichern)="speichern()"
+  (abbrechen)="vergiss()"
 >
+  @if (wiederDa()) {
+    <div class="wieder-da">
+      <p class="klein" role="status">{{ 'Die Eingaben von vorher sind noch da.' | t }}</p>
+      <button type="button" class="knopf still" (click)="leere()">
+        {{ 'Verwerfen' | t }}
+      </button>
+    </div>
+  }
   <div class="feld-raster" [formGroup]="form">
     @if (mitglied()) {
       <div class="feld breit">
         <span class="beschriftung">{{ 'Mitglied' | t }}</span>
         <div class="gewaehlt">
-          <strong>{{ form.controls.name.value }}</strong>
+          <div class="wer">
+            <strong>{{ form.controls.name.value }}</strong>
+            <span class="klein">{{ mitgliedNummer }}</span>
+          </div>
           @if (termin) {
             <button type="button" class="knopf still" (click)="oeffneMitglied()">
               <svg lucideUser></svg>
@@ -27,7 +39,11 @@
       </div>
     } @else {
       <div class="breit person">
-        <app-textfeld label="Name oder Mitgliedsnr." [control]="form.controls.name" />
+        <app-textfeld
+          label="Name oder Mitgliedsnr."
+          [control]="form.controls.name"
+          [hoechstens]="200"
+        />
         @if (treffer().length) {
           <ul [attr.aria-label]="'Mitglieder' | t">
             @for (m of treffer(); track m.num) {
@@ -50,6 +66,7 @@
         class="breit"
         label="Telefon"
         platzhalter="Optional"
+        [hoechstens]="100"
         [control]="form.controls.telefon"
       />
     }
@@ -64,10 +81,10 @@
     </div>
     <div class="feld">
       <label for="berater">{{ 'Berater:in' | t }}</label>
-      <select id="berater" class="eingabe" formControlName="berater">
-        <option [ngValue]="null">{{ 'Allgemein' | t }}</option>
-        @for (name of berater; track name) {
-          <option [ngValue]="name">{{ name }}</option>
+      <select id="berater" class="eingabe" formControlName="beraterId">
+        <option [ngValue]="''">{{ 'Allgemein' | t }}</option>
+        @for (p of personen(); track p.id) {
+          <option [ngValue]="p.id">{{ p.name }}</option>
         }
       </select>
     </div>
@@ -87,9 +104,7 @@
         class="eingabe"
         formControlName="von"
         [attr.aria-invalid]="zeitFehler ? true : null"
-        [attr.aria-describedby]="
-          zeitFehler ? 'von-fehler' : ausserhalbGewaehlt ? 'von-hinweis' : null
-        "
+        [attr.aria-describedby]="zeitFehler ? 'von-fehler' : zeitHinweis ? 'von-hinweis' : null"
       >
         <option value="" disabled>{{ 'Bitte wählen' | t }}</option>
         @for (gruppe of zeitgruppen(); track gruppe.titel) {
@@ -102,15 +117,13 @@
       </select>
       @if (zeitFehler; as text) {
         <p class="feld-fehler" id="von-fehler" role="alert">{{ text | t }}</p>
-      } @else if (ausserhalbGewaehlt) {
-        <p class="klein" id="von-hinweis">
-          {{ 'Außerhalb der Öffnungszeiten, nur durch Mitarbeiter:innen möglich' | t }}
-        </p>
+      } @else if (zeitHinweis; as text) {
+        <p class="klein" id="von-hinweis">{{ text | t }}</p>
       }
     </div>
     <div class="feld breit">
       <label for="notiz">{{ 'Notiz' | t }}</label>
-      <textarea id="notiz" class="eingabe" formControlName="notiz"></textarea>
+      <textarea id="notiz" class="eingabe" maxlength="2000" formControlName="notiz"></textarea>
     </div>
     @if (termin) {
       <button type="button" class="knopf still absagen" (click)="absagen()">

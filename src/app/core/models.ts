@@ -2,7 +2,7 @@
  * Fachliche Typen und feste Auswahllisten.
  * Die deutschen Werte (Thema, Art, Status …) bleiben intern immer gleich, übersetzt wird nur die Anzeige.
  */
-export type MarkStatus = 'bezahlt' | 'offen' | 'vor-eintritt';
+export type MarkStatus = 'bezahlt' | 'teilweise' | 'offen' | 'vor-eintritt';
 export type MemberStatus = 'Aktiv' | 'Passiv';
 export type CaseStatus = 'In Bearbeitung' | 'Abgeschlossen';
 export type Topic =
@@ -22,7 +22,7 @@ export type Art =
 export type TerminStatus = 'Geplant' | 'Abgesagt';
 export type PayMethod = 'Bar' | 'Bankomatkarte' | 'Überweisung';
 export type Geschlecht = 'weiblich' | 'männlich' | 'divers';
-export type KontaktArt = 'Mobil' | 'Festnetz' | 'Arbeit' | 'E-Mail' | 'Sprache' | 'Arbeitgeber';
+export type KontaktArt = 'Mobil' | 'Festnetz' | 'Arbeit' | 'E-Mail' | 'Sprache';
 
 /** Die Farben stehen als CSS-Variablen in styles.css. */
 export const TOPICS: { name: Topic; color: string }[] = [
@@ -62,14 +62,7 @@ export const SOURCES = [
   'Sonstiges',
 ];
 export const GESCHLECHTER: Geschlecht[] = ['weiblich', 'männlich', 'divers'];
-export const KONTAKT_ARTEN: KontaktArt[] = [
-  'Mobil',
-  'Festnetz',
-  'Arbeit',
-  'E-Mail',
-  'Sprache',
-  'Arbeitgeber',
-];
+export const KONTAKT_ARTEN: KontaktArt[] = ['Mobil', 'Festnetz', 'Arbeit', 'E-Mail', 'Sprache'];
 
 /** Alle Datumswerte haben das Format TT.MM.JJJJ. */
 export interface Member {
@@ -113,17 +106,27 @@ export interface Note {
 export interface Doc {
   name: string;
   datum: string;
+  /** Nur vom Server: damit lässt sich die Datei abrufen. */
+  id?: string;
 }
 
 /** Die Felder der Karte „Stammdaten“, die sich dort auch bearbeiten lassen. */
 export interface Stammdaten {
+  titel: string;
+  /** `''` ohne Angabe */
+  geschlecht: Geschlecht | '';
+  staatsangehoerigkeit: string;
+  herkunft: string;
   adresse: string;
   mobil: string;
   festnetz: string;
   arbeit: string;
   email: string;
   sprache: string;
-  arbeitgeber: string;
+  /** Firmenname */
+  dienstgeber: string;
+  dienstgeberAdresse: string;
+  dienstgeberTelefon: string;
   partner: string;
   kinder: string;
 }
@@ -141,12 +144,8 @@ export interface Detail extends Stammdaten {
   aufnahme?: Aufnahmedaten;
 }
 
-/** Zusätzliche Angaben aus dem Formular „Neues Mitglied“. */
+/** Was bei der Anmeldung dazukommt. */
 export interface Aufnahmedaten {
-  titel: string;
-  geschlecht: Geschlecht;
-  staatsangehoerigkeit: string;
-  herkunft: string;
   antragUnterschrieben: boolean;
 }
 
@@ -162,7 +161,16 @@ export interface Kontakt {
 }
 
 /** Was das Formular „Neues Mitglied“ an den MemberService übergibt. */
-export interface NeuesMitglied extends Aufnahmedaten {
+export interface NeuesMitglied extends Pick<
+  Stammdaten,
+  | 'titel'
+  | 'geschlecht'
+  | 'staatsangehoerigkeit'
+  | 'herkunft'
+  | 'dienstgeber'
+  | 'dienstgeberAdresse'
+  | 'dienstgeberTelefon'
+> {
   vorname: string;
   nachname: string;
   geburt: string;
@@ -174,8 +182,8 @@ export interface NeuesMitglied extends Aufnahmedaten {
   land: string;
   kontakte: Kontakt[];
   quelle: string;
-  zahlung: Payment;
-  antragDatei: File | null;
+  /** null: zahlt später */
+  zahlung: Payment | null;
 }
 
 /** Überschriften in der Übersicht der Leistungen, in dieser Reihenfolge. */
@@ -215,9 +223,20 @@ export type NeueSperre = Omit<Sperre, 'id'>;
 /** Der Dienstplan eines Tages. */
 export interface Tagesplan {
   datum: string;
-  /** Wer da ist. null heißt noch nicht eingetragen, dann rechnet der Kalender mit allen. */
-  anwesend: string[] | null;
+  /** false heißt noch nichts eingetragen, dann stehen in `anwesend` alle Aktiven. */
+  eingetragen: boolean;
+  /** Wer da ist. Eingetragen und leer: Niemand ist da. */
+  anwesend: Berater[];
+  /** Wer an der Rezeption sitzt und deshalb nicht berät, eine der Anwesenden. "" = niemand. */
+  rezeptionId: string;
   sperren: Sperre[];
+}
+
+/** Was für einen Tag eingetragen wird. */
+export interface Dienst {
+  /** Die ids der Personen. */
+  anwesend: string[];
+  rezeptionId: string;
 }
 
 export interface Termin {
@@ -228,10 +247,12 @@ export interface Termin {
   /** Länge in Minuten. */
   dauer: number;
   leistungId: string;
-  /** null heißt „Allgemein“: Wer gerade frei ist, übernimmt. Das ist der Normalfall. */
-  berater: string | null;
-  /** Schlüssel des Mitglieds, z. B. „2019-200716“, oder null bei Personen ohne Mitgliedschaft. */
-  mitglied: string | null;
+  /** "" heißt „Allgemein“: Wer gerade frei ist, übernimmt. Das ist der Normalfall. */
+  beraterId: string;
+  /** Der Name dazu, nur zum Anzeigen. */
+  berater: string;
+  /** Schlüssel des Mitglieds, z. B. „2019-200716“, oder "" bei Personen ohne Mitgliedschaft. */
+  mitgliedNr: string;
   name: string;
   /** Nur bei Personen ohne Mitgliedschaft, sonst steht die Nummer in den Stammdaten. */
   telefon: string;
@@ -242,9 +263,11 @@ export interface Termin {
 /**
  * Ein Termin oder Mitglied in einer Nachricht. Gespeichert wird nur die id, beim Mitglied der Schlüssel
  * „2019-200716“. Name und Termin kommen beim Laden dazu und sind null, wenn es sie nicht mehr gibt.
+ * Ein leerer Name heißt: Das Mitglied gibt es, die Beispieldaten kennen es aber nicht.
  */
 export type Verweis =
-  | { art: 'termin'; id: string; termin: Termin | null }
+  /** `nurLesen`: ein Beispieltermin, den es am Server nicht gibt. Er lässt sich nicht öffnen. */
+  | { art: 'termin'; id: string; termin: Termin | null; nurLesen?: boolean }
   | { art: 'mitglied'; id: string; name: string | null };
 
 /** Im Text steht für jeden Verweis das Zeichen VERWEIS, siehe core/nachrichten.ts. */
@@ -278,11 +301,120 @@ export interface Unterhaltung {
 }
 
 export type NeueLeistung = Omit<Leistung, 'id'>;
-export type NeuerTermin = Omit<Termin, 'id' | 'status'>;
+export type NeuerTermin = Omit<Termin, 'id' | 'berater' | 'status'>;
 
-export type NeueBeratung = Pick<Beratung, 'topic' | 'art' | 'note' | 'berater' | 'status'>;
+export const ROLLEN = ['Mitarbeiter:in', 'Admin'];
+
+/** Ein Zugang zum System, nur mit Backend. */
+/** Wer wann was mit welcher Akte gemacht hat. */
+export interface ProtokollEintrag {
+  id: string;
+  datum: string;
+  /** HH:MM */
+  zeit: string;
+  person: string;
+  aktion: string;
+  year: number;
+  num: number;
+  /** Leer, wenn es das Mitglied nicht mehr gibt. */
+  mitglied: string;
+}
+
+export interface Zugang {
+  id: string;
+  vorname: string;
+  nachname: string;
+  benutzername: string;
+  rolle: string;
+  aktiv: boolean;
+  /** Beide freiwillig, ohne Angabe `''`. Gedacht für eine spätere Anmeldung mit Code. */
+  email: string;
+  telefon: string;
+}
+
+export type NeuerZugang = Omit<Zugang, 'id' | 'aktiv'> & { passwort: string };
+
+/** Nur die Felder, die sich ändern sollen. Der Benutzername bleibt immer gleich. */
+export type ZugangAenderung = Partial<
+  Pick<Zugang, 'vorname' | 'nachname' | 'rolle' | 'aktiv' | 'email' | 'telefon'> & {
+    passwort: string;
+  }
+>;
+
+/** Eine Person des Teams. Zwei können gleich heißen, deshalb zählt immer die id. */
+export interface Berater {
+  id: string;
+  name: string;
+}
+
+export type NeueBeratung = Pick<Beratung, 'topic' | 'art' | 'note' | 'status'> & {
+  beraterId: string;
+};
 
 export const memberKey = (m: { year: number; num: number }): string => `${m.year}-${m.num}`;
 export const memberNr = (m: { year: number; num: number }): string => `${m.year} ${m.num}`;
 export const memberName = (m: { vorname: string; nachname: string }): string =>
   `${m.vorname} ${m.nachname}`;
+
+/** An wen man sich wegen des Datenschutzes wendet. */
+export interface Vereinsangaben {
+  datenschutzPerson: string;
+  datenschutzEmail: string;
+}
+
+// ---------- Aufgaben ----------
+
+export interface Aufgabe {
+  id: string;
+  text: string;
+  notiz: string;
+  /** "" heißt für alle. */
+  fuerId: string;
+  fuer: string;
+  /** "" heißt ohne Datum. */
+  bis: string;
+  /** Schlüssel und heutiger Name des Mitglieds, oder beides "". */
+  mitgliedNr: string;
+  mitglied: string;
+  angelegtVonId: string;
+  angelegtVon: string;
+  angelegtAm: string;
+  /** Beides "", solange die Aufgabe offen ist. */
+  erledigtVon: string;
+  erledigtAm: string;
+}
+
+export type NeueAufgabe = Pick<Aufgabe, 'text' | 'notiz' | 'fuerId' | 'bis' | 'mitgliedNr'>;
+
+// ---------- Dateien ----------
+
+export interface Ordner {
+  id: string;
+  name: string;
+  /** "" = ganz oben. */
+  oberordnerId: string;
+}
+
+export type OrdnerAngaben = Pick<Ordner, 'name' | 'oberordnerId'>;
+
+export interface Datei {
+  id: string;
+  name: string;
+  /** "" = ganz oben. */
+  ordnerId: string;
+  dateityp: string;
+  /** In Byte. */
+  groesse: number;
+  hochgeladenVonId: string;
+  hochgeladenVon: string;
+  hochgeladenAm: string;
+}
+
+export type DateiAngaben = Pick<Datei, 'name' | 'ordnerId'>;
+
+export interface GeloeschteDatei extends Datei {
+  geloeschtVon: string;
+  geloeschtAm: string;
+  /** Der Weg von damals, z. B. „Formulare / Pension“, "" = ganz oben. */
+  lagIn: string;
+}

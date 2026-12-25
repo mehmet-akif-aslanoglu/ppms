@@ -16,7 +16,7 @@ export const einfach = (text: string): string =>
   klein(text).replaceAll('ı', 'i').normalize('NFD').replace(/\p{M}/gu, '');
 
 const nameEnthaelt = (name: string, suche: string): boolean =>
-  klein(name).includes(klein(suche.trim()));
+  einfach(name).includes(einfach(suche.trim()));
 
 /** Bei SVN und Mitgliedsnummer zählen nur die Ziffern, Leerzeichen sind egal. */
 function zifferEnthaelt(nummer: string, suche: string): boolean {

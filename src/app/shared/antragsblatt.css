@@ -1,16 +1,18 @@
 /* 1cqw ist 1 % der Blattbreite, im Druck also 2,1 mm */
 :host {
-  display: block;
+  display: grid;
+  gap: 16px;
   container-type: inline-size;
+  --linie: #a3b8bc;
 }
 
 .blatt {
   display: flex;
   flex-direction: column;
   aspect-ratio: 210 / 297;
-  padding: 8cqw 9cqw;
+  padding: 6cqw 8cqw 5.5cqw;
   background: #fff;
-  font-size: 2.5cqw;
+  font-size: 1.75cqw;
   line-height: 1.4;
   color: var(--text);
   print-color-adjust: exact;
@@ -19,43 +21,76 @@
 
 header {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 1em;
-  padding-bottom: 1.2em;
-  border-bottom: 0.12em solid var(--text);
 }
 
 img {
-  width: 50%;
+  width: 42%;
   height: auto;
 }
 
+.nummer {
+  padding: 0.5em 1em;
+  border-radius: 0.4em;
+  background: var(--accent-soft);
+  font-size: 0.95em;
+}
+
+.nummer strong {
+  display: inline-block;
+  min-width: 6em;
+  margin-left: 0.4em;
+  text-align: right;
+}
+
 h3 {
-  margin: 1.1em 0 0.2em;
-  font-size: 1.8em;
-  line-height: 1.3;
+  margin-top: 1em;
+  font-size: 1.85em;
+  line-height: 1.25;
   font-weight: 800;
 }
 
-.einleitung {
+h3 span {
+  font-weight: 400;
   color: var(--text-2);
 }
 
+.verein {
+  font-size: 0.86em;
+  color: var(--text-3);
+}
+
+h4 {
+  margin: 1.2em 0 0.5em;
+  font-size: 1.1em;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--accent-hover);
+}
+
+/* ---------- Felder ---------- */
 dl {
-  margin-top: 1.2em;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border: solid var(--linie);
+  border-width: 1px 0 0 1px;
 }
 
 dl > div {
-  display: grid;
-  grid-template-columns: 29% 1fr;
-  align-items: baseline;
-  padding: 0.62em 0;
-  border-bottom: 0.08em dotted var(--text-3);
+  padding: 0.4em 0.7em 0.45em;
+  border: solid var(--linie);
+  border-width: 0 1px 1px 0;
+}
+
+.ganz {
+  grid-column: 1 / -1;
 }
 
 dt {
-  font-size: 0.92em;
+  font-size: 0.76em;
+  line-height: 1.3;
   color: var(--text-3);
 }
 
@@ -64,7 +99,7 @@ dd {
   overflow-wrap: anywhere;
 }
 
-/* Leere Zeilen bleiben gleich hoch wie ausgefüllte */
+/* Leere Felder bleiben gleich hoch wie ausgefüllte */
 dd:empty::before {
   content: '\200b';
 }
@@ -72,7 +107,7 @@ dd:empty::before {
 .auswahl {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3em 1.6em;
+  gap: 0.3em 1.8em;
   font-weight: 400;
 }
 
@@ -94,16 +129,61 @@ dd:empty::before {
   line-height: 1;
 }
 
-.beitrag {
-  margin-top: 1.6em;
-  padding: 0.8em 1em;
-  border-radius: 0.4em;
-  background: var(--accent-soft);
+/* ---------- Texte ---------- */
+.text {
+  line-height: 1.38;
+  hyphens: auto;
 }
 
+.text p + p,
+.text ul + p {
+  margin-top: 0.55em;
+}
+
+.bedingungen {
+  margin-top: 1.3em;
+  font-size: 0.86em;
+}
+
+.spalten {
+  margin-top: 1em;
+  columns: 2;
+  column-gap: 2.6em;
+  font-size: 0.79em;
+}
+
+.spalten h4 {
+  margin: 0.9em 0 0.3em;
+  break-after: avoid;
+}
+
+.spalten ul {
+  margin: 0.3em 0 0;
+  padding-left: 1.2em;
+  list-style: disc;
+}
+
+.spalten li + li {
+  margin-top: 0.35em;
+}
+
+.anschrift {
+  break-inside: avoid;
+}
+
+.beitrag {
+  margin-top: 1em;
+  padding: 0.6em 1em;
+  border-radius: 0.4em;
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+/* ---------- Unterschriften ---------- */
 footer {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 2.4em;
   margin-top: auto;
 }
@@ -111,14 +191,25 @@ footer {
 footer span {
   padding-top: 0.4em;
   border-top: 0.09em solid var(--text);
-  font-size: 0.92em;
+  font-size: 0.86em;
   color: var(--text-3);
 }
 
-/* Etwas niedriger als A4, damit durch Rundung nie eine zweite Seite entsteht */
+/*
+ * Etwas niedriger als A4, damit durch Rundung nie eine leere Seite entsteht.
+ * Mit ungewöhnlich langen Angaben geht es auf der nächsten Seite weiter, abgeschnitten wird nichts.
+ */
 @media print {
+  :host {
+    display: block;
+  }
+
   .blatt {
-    height: 296mm;
+    min-height: 296mm;
     aspect-ratio: auto;
+  }
+
+  .blatt + .blatt {
+    break-before: page;
   }
 }

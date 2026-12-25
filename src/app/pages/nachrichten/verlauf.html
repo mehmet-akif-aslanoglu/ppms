@@ -22,7 +22,7 @@
               @if (teil.text !== undefined) {
                 <span class="text">{{ teil.text }}</span>
               } @else if (teil.verweis; as v) {
-                @if (v.art === 'mitglied' && v.name) {
+                @if (v.art === 'mitglied' && v.name !== null) {
                   <a class="verweis" [routerLink]="['/mitglieder', v.id]">
                     <svg lucideUser size="16"></svg>
                     <span>{{ verweisText(v) }}</span>
@@ -31,6 +31,11 @@
                   <span class="verweis weg">
                     <svg lucideUserX size="16"></svg>
                     <span>{{ verweisText(v) | t }}</span>
+                  </span>
+                } @else if (v.nurLesen && v.termin?.status === 'Geplant') {
+                  <span class="verweis">
+                    <svg lucideCalendarDays size="16"></svg>
+                    <span>{{ verweisText(v) }}</span>
                   </span>
                 } @else if (v.termin?.status === 'Geplant') {
                   <button type="button" class="verweis" (click)="oeffne(v.termin!)">

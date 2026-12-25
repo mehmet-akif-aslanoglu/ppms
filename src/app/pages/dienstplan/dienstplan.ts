@@ -16,19 +16,22 @@ import {
   EMPTY,
   Observable,
   catchError,
+  defaultIfEmpty,
   firstValueFrom,
   forkJoin,
   map,
   of,
   switchMap,
+  tap,
   timeout,
 } from 'rxjs';
 import { sortierwert } from '../../core/datum';
 import { heute } from '../../core/heute';
-import { BERATER, Sperre, Tagesplan, Termin } from '../../core/models';
-import { DienstplanService, TerminService } from '../../core/services';
+import { Berater, Dienst, Sperre, Tagesplan, Termin } from '../../core/models';
+import { DienstplanService, MemberService, TerminService } from '../../core/services';
 import {
   ganztags,
+  mitAnwesenden,
   oeffnungstagAus,
   oeffnungswoche,
   plusTage,
@@ -39,24 +42,37 @@ import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { MenueZustand } from '../../layout/menue-zustand';
 import { Avatar } from '../../shared/avatar';
-import { DIALOG, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
+import { DIALOG } from '../../shared/dialoge';
 import { DruckService } from '../../shared/druck.service';
+import { Ladefehler } from '../../shared/ladefehler';
 import { MeldungService } from '../../shared/meldung';
 import { Dienstplanblatt } from './dienstplanblatt';
-import {
-  SperreDialog,
-  SperreDialogDaten,
-  SperreDialogErgebnis,
-  letzterSperrtag,
-} from './sperre-dialog';
+import { SperreDialog, SperreDialogDaten, letzterSperrtag } from './sperre-dialog';
 import { VerlassenDialog, VerlassenErgebnis } from './verlassen-dialog';
 
 /** So lange (in ms) wartet das Speichern höchstens. Ohne Antwort käme man sonst nicht mehr von der Seite. */
 const ZEITLIMIT = 15_000;
 
 /** Derselbe Eintrag, egal in welcher Reihenfolge die Personen stehen. */
-const gleich = (a: string[] | null, b: string[] | null): boolean =>
-  a && b ? BERATER.every((person) => a.includes(person) === b.includes(person)) : a === b;
+const gleich = (a: Dienst | null, b: Dienst | null): boolean =>
+  a && b
+    ? a.rezeptionId === b.rezeptionId &&
+      a.anwesend.length === b.anwesend.length &&
+      a.anwesend.every((id) => b.anwesend.includes(id))
+    : a === b;
+
+/** Was für den Tag gespeichert ist, oder null. */
+const dienstVon = ({ eingetragen, anwesend, rezeptionId }: Tagesplan): Dienst | null =>
+  eingetragen ? { anwesend: anwesend.map((p) => p.id), rezeptionId } : null;
+
+/** Eine noch nicht gespeicherte Änderung an einem Tag. */
+interface Aenderung {
+  /** Was beim ersten Klick zu sehen war. */
+  vorher: Dienst | null;
+  neu: Dienst | null;
+}
+
+type Ergebnis = 'gespeichert' | 'abgelehnt' | 'ausfall';
 
 /** Wer ist wann da, und wann gibt es keine Termine. Die gezeigte Woche steht in der Adresse. */
 @Component({
@@ -64,6 +80,7 @@ const gleich = (a: string[] | null, b: string[] | null): boolean =>
   imports: [
     Avatar,
     Kopfleiste,
+    Ladefehler,
     RouterLink,
     SatzPipe,
     TPipe,
@@ -88,15 +105,19 @@ export class Dienstplan {
   private readonly druck = inject(DruckService);
   private readonly dienstplan = inject(DienstplanService);
   private readonly termine = inject(TerminService);
+  private readonly members = inject(MemberService);
 
   // Aus der Adresse, z. B. /dienstplan?datum=10.12.2026
   readonly datum = input<string>();
 
   protected readonly icon = LucideCalendarClock;
-  protected readonly alleBerater = BERATER;
 
   /** Ein Tag der gezeigten Woche. Sonntag und Montag ist geschlossen, dann gilt der Dienstag danach. */
-  private readonly tag = computed(() => oeffnungstagAus(this.datum()));
+  private readonly tag = computed(() => {
+    // „Heute“ lädt neu: Blieb die Seite über Nacht offen, ist inzwischen ein anderer Tag.
+    this.stand();
+    return oeffnungstagAus(this.datum());
+  });
   private readonly tage = computed(() => oeffnungswoche(this.tag()));
   protected readonly zeitraum = computed(() =>
     this.sprache.spanne(this.tage()[0], this.tage().at(-1)!),
@@ -107,10 +128,14 @@ export class Dienstplan {
   /** Wird nach jedem Speichern neu gesetzt, damit alles neu geladen wird. */
   private readonly stand = signal(0);
   private readonly abfrage = computed(() => ({ tage: this.tage(), stand: this.stand() }));
-  private readonly geladen = signal<{ plaene: Tagesplan[]; termine: Termin[] }>({
-    plaene: [],
-    termine: [],
-  });
+  private readonly geladen = signal<{
+    plaene: Tagesplan[];
+    termine: Termin[];
+    aktive: Berater[];
+  }>({ plaene: [], termine: [], aktive: [] });
+
+  /** Die gezeigte Woche konnte nicht geladen werden. */
+  protected readonly fehler = signal(false);
 
   constructor() {
     toObservable(this.abfrage)
@@ -120,19 +145,27 @@ export class Dienstplan {
           return forkJoin({
             plaene: this.dienstplan.list(von, bis),
             termine: this.termine.list(von, bis),
+            aktive: this.members.berater(),
             // Nach einem Ausfall soll das nächste Laden wieder funktionieren.
-          }).pipe(catchError(() => EMPTY));
+          }).pipe(
+            // Bei einem Ausfall endet das Laden ohne Wert.
+            catchError(() => of(null)),
+            defaultIfEmpty(null),
+          );
         }),
         takeUntilDestroyed(),
       )
-      .subscribe((daten) => this.geladen.set(daten));
+      .subscribe((daten) => {
+        if (daten) this.geladen.set(daten);
+        this.fehler.set(!daten);
+      });
   }
 
   /**
-   * Noch nicht gespeicherte Anwesenheit, nach Datum und über alle Wochen.
+   * Noch nicht gespeicherte Anwesenheit und Rezeption, nach Datum und über alle Wochen.
    * Sie gilt vor den geladenen Daten und enthält nur Tage, die davon abweichen.
    */
-  private readonly entwurf = signal<Record<string, string[] | null>>({});
+  private readonly entwurf = signal<Record<string, Aenderung>>({});
   protected readonly ungespeichert = computed(() => Object.keys(this.entwurf()).length);
   /** Das laufende Speichern. Ergibt true, wenn alles gespeichert wurde. */
   protected readonly vorgang = signal<Promise<boolean> | null>(null);
@@ -146,18 +179,32 @@ export class Dienstplan {
     this.stand.update((n) => n + 1);
   }
 
+  /** Die Zeilen: alle Aktiven, dazu wer in der Woche eingetragen war und nicht mehr aktiv ist. */
+  protected readonly zeilen = computed(() => {
+    const { plaene, aktive } = this.geladen();
+    return mitAnwesenden(aktive, plaene);
+  });
+  /** Nur diese stehen zur Auswahl. */
+  protected readonly aktiveIds = computed(() => this.geladen().aktive.map((p) => p.id));
+
   protected readonly spalten = computed(() => {
-    const { plaene, termine } = this.geladen();
+    const { plaene, termine, aktive } = this.geladen();
     const entwurf = this.entwurf();
-    return plaene.map((plan) => {
-      const { datum, sperren } = plan;
+    return plaene.map((gespeichert) => {
+      const { datum, sperren } = gespeichert;
       const geaendert = datum in entwurf;
-      const anwesend = geaendert ? entwurf[datum] : plan.anwesend;
+      const plan = geaendert ? this.mitDienst(gespeichert, entwurf[datum].neu) : gespeichert;
+      const { eingetragen, rezeptionId } = plan;
       const vorbei = sortierwert(datum) < sortierwert(heute());
       const amTag = termine.filter((t) => t.datum === datum);
       return {
         datum,
-        anwesend,
+        /** null heißt noch nicht eingetragen. */
+        anwesend: eingetragen ? plan.anwesend : null,
+        da: eingetragen ? plan.anwesend.map((p) => p.id) : [],
+        /** Wie viele da sein können. */
+        gesamt: mitAnwesenden(aktive, [plan]).length,
+        rezeptionId,
         geaendert,
         vorbei,
         titel: this.sprache.tagKurz(datum),
@@ -165,10 +212,19 @@ export class Dienstplan {
         istHeute: datum === heute(),
         zu: ganztags(plan),
         teilweise: sperren.filter((s) => s.zeit),
-        unpassend: vorbei ? 0 : unpassende(amTag, { anwesend, sperren }).length,
+        unpassend: vorbei ? 0 : unpassende(amTag, plan).length,
       };
     });
   });
+
+  /** Der Tag, so wie er mit diesem Eintrag aussähe. */
+  private mitDienst(plan: Tagesplan, dienst: Dienst | null): Tagesplan {
+    if (!dienst) {
+      return { ...plan, eingetragen: false, anwesend: this.geladen().aktive, rezeptionId: '' };
+    }
+    const anwesend = this.zeilen().filter((p) => dienst.anwesend.includes(p.id));
+    return { ...plan, eingetragen: true, anwesend, rezeptionId: dienst.rezeptionId };
+  }
 
   /** Beim Blättern stehen bis zum Ende des Ladens noch die Tage der vorigen Woche da. */
   protected readonly laedt = computed(() => this.spalten()[0]?.datum !== this.tage()[0]);
@@ -195,7 +251,12 @@ export class Dienstplan {
   }
 
   /** null zeigt die Woche von heute. */
-  protected zeige(datum: string | null): void {
+  protected zuHeute(): void {
+    this.neuLaden();
+    this.zeige(null);
+  }
+
+  private zeige(datum: string | null): void {
     this.router.navigate(['/dienstplan'], {
       queryParams: { datum },
       replaceUrl: true,
@@ -210,26 +271,53 @@ export class Dienstplan {
     const tage = this.tage();
     this.druck.druckeBlatt(
       Dienstplanblatt,
-      { zeitraum: this.zeitraum(), tage: this.spalten() },
+      { zeitraum: this.zeitraum(), tage: this.spalten(), personen: this.zeilen() },
       `${this.sprache.t('Dienstplan')} ${tage[0]} – ${tage.at(-1)}`,
     );
   }
 
-  // ---------- Anwesenheit ----------
+  // ---------- Anwesenheit und Rezeption ----------
 
-  protected setze(datum: string, anwesend: string[] | null): void {
-    const gespeichert = this.geladen().plaene.find((p) => p.datum === datum)!.anwesend;
+  /** Die Rezeption bleibt, solange die Person da ist. */
+  protected setze(
+    datum: string,
+    anwesend: string[] | null,
+    rezeptionId = this.dienst(datum)?.rezeptionId ?? '',
+  ): void {
+    const neu = anwesend && {
+      anwesend,
+      rezeptionId: anwesend.includes(rezeptionId) ? rezeptionId : '',
+    };
+    const vorher = this.vorher(datum);
     this.entwurf.update(({ [datum]: _, ...andere }) =>
-      gleich(anwesend, gespeichert) ? andere : { ...andere, [datum]: anwesend },
+      gleich(neu, vorher) ? andere : { ...andere, [datum]: { vorher, neu } },
     );
   }
 
+  /** Was beim ersten Klick zu sehen war. Gab es noch keinen, das Geladene. */
+  private vorher(datum: string): Dienst | null {
+    const aenderung = this.entwurf()[datum];
+    return aenderung
+      ? aenderung.vorher
+      : dienstVon(this.geladen().plaene.find((p) => p.datum === datum)!);
+  }
+
+  /** Was gerade für den Tag gilt, mit den noch nicht gespeicherten Änderungen. */
+  private dienst(datum: string): Dienst | null {
+    const aenderung = this.entwurf()[datum];
+    return aenderung ? aenderung.neu : this.vorher(datum);
+  }
+
   /** Beim ersten Klick an einem Tag entsteht der Plan mit genau dieser Person. */
-  protected schalteUm(datum: string, person: string): void {
-    const da = this.spalten().find((s) => s.datum === datum)?.anwesend ?? [];
+  protected schalteUm(datum: string, id: string): void {
+    const dienst = this.dienst(datum);
+    const da = dienst?.anwesend ?? [];
+    // Wer nur versehentlich abgewählt wurde, sitzt danach wieder an der Rezeption.
+    const bisher = this.vorher(datum)?.rezeptionId;
     this.setze(
       datum,
-      BERATER.filter((b) => (b === person ? !da.includes(b) : da.includes(b))),
+      da.includes(id) ? da.filter((andere) => andere !== id) : [...da, id],
+      dienst?.rezeptionId || (bisher === id ? id : ''),
     );
   }
 
@@ -240,45 +328,52 @@ export class Dienstplan {
     return vorgang;
   }
 
-  /** Was nicht gespeichert werden konnte, bleibt im Entwurf. */
+  /** Bei einem Ausfall bleibt die Änderung im Entwurf, eine abgelehnte fällt weg. */
   private async speichereEntwurf(): Promise<boolean> {
     this.fehlgeschlagen.set(false);
     const entwurf = Object.entries(this.entwurf());
     const ergebnisse = await Promise.all(
-      entwurf.map(([datum, anwesend]) => firstValueFrom(this.speichereTag(datum, anwesend))),
+      entwurf.map(([datum, aenderung]) => firstValueFrom(this.speichereTag(datum, aenderung))),
     );
-    const gespeichert = Object.fromEntries(entwurf.filter((_, i) => ergebnisse[i]));
-    const offen = entwurf.filter((_, i) => !ergebnisse[i]);
+    const mit = (ergebnis: Ergebnis) => entwurf.filter((_, i) => ergebnisse[i] === ergebnis);
+    const gespeichert = Object.fromEntries(mit('gespeichert'));
+    const abgelehnt = mit('abgelehnt').map(([datum]) => datum);
+    const offen = mit('ausfall');
 
-    this.geladen.update(({ plaene, termine }) => ({
-      plaene: plaene.map((p) =>
-        p.datum in gespeichert ? { ...p, anwesend: gespeichert[p.datum] } : p,
+    this.geladen.update((daten) => ({
+      ...daten,
+      plaene: daten.plaene.map((p) =>
+        p.datum in gespeichert ? this.mitDienst(p, gespeichert[p.datum].neu) : p,
       ),
-      termine,
     }));
     this.entwurf.set(Object.fromEntries(offen));
     this.vorgang.set(null);
     this.neuLaden();
-    if (offen.length) {
-      this.fehlgeschlagen.set(true);
-      return false;
+    if (offen.length) this.fehlgeschlagen.set(true);
+    if (abgelehnt.length) {
+      const werte = { datum: abgelehnt.join(', ') };
+      this.meldung.zeige({ satz: 'tagGeaendert', werte }, 'hinweis');
     }
-    this.meldung.zeige('Dienstplan gespeichert');
-    return true;
+    const alles = !offen.length && !abgelehnt.length;
+    if (alles) this.meldung.zeige('Dienstplan gespeichert');
+    return alles;
   }
 
-  /** Bei einem Fehler zählt, was wirklich gespeichert ist: Vielleicht kam nur die Antwort nicht an. */
-  private speichereTag(datum: string, anwesend: string[] | null): Observable<boolean> {
-    return this.dienstplan.setzeAnwesend(datum, anwesend).pipe(
+  /** Bei einem Ausfall zählt, was wirklich gespeichert ist: Vielleicht fehlt nur die Antwort. */
+  private speichereTag(datum: string, { vorher, neu }: Aenderung): Observable<Ergebnis> {
+    const nachsehen = this.dienstplan.list(datum, datum, true).pipe(
       timeout(ZEITLIMIT),
-      map(() => true),
-      catchError(() =>
-        this.dienstplan.list(datum, datum).pipe(
-          timeout(ZEITLIMIT),
-          map(([plan]) => gleich(plan.anwesend, anwesend)),
-        ),
-      ),
-      catchError(() => of(false)),
+      map(([plan]): Ergebnis => (gleich(dienstVon(plan), neu) ? 'gespeichert' : 'ausfall')),
+      defaultIfEmpty<Ergebnis, Ergebnis>('ausfall'),
+      catchError(() => of<Ergebnis>('ausfall')),
+    );
+    return this.dienstplan.setzeDienst(datum, vorher, neu).pipe(
+      timeout(ZEITLIMIT),
+      map((ja): Ergebnis => (ja ? 'gespeichert' : 'abgelehnt')),
+      // Endet das Speichern ohne Wert, ist es fehlgeschlagen.
+      defaultIfEmpty(null),
+      catchError(() => of(null)),
+      switchMap((ergebnis) => (ergebnis ? of(ergebnis) : nachsehen)),
     );
   }
 
@@ -324,48 +419,30 @@ export class Dienstplan {
 
   protected bearbeiten(sperre: Sperre | null): void {
     const vorbei = sortierwert(this.tag()) < sortierwert(heute());
-    const data: SperreDialogDaten = { sperre, tag: vorbei ? heute() : this.tag() };
+    const data: SperreDialogDaten = {
+      sperre,
+      tag: vorbei ? heute() : this.tag(),
+      speichern: (werte) =>
+        this.danach(
+          sperre
+            ? this.dienstplan.sperreAendern(sperre, werte)
+            : this.dienstplan.sperreAnlegen(werte),
+          'Sperre gespeichert',
+        ),
+      loeschen: () => this.danach(this.dienstplan.sperreLoeschen(sperre!.id), 'Sperre gelöscht'),
+    };
     this.dialog
-      .open<SperreDialogErgebnis>(SperreDialog, {
+      .open(SperreDialog, {
         ...DIALOG,
         data,
         ariaLabel: this.sprache.t(sperre ? 'Sperre bearbeiten' : 'Sperre anlegen'),
       })
-      .closed.pipe(
-        switchMap((ergebnis): Observable<Text> => {
-          if (!ergebnis) return EMPTY;
-          if (ergebnis === 'loeschen') return this.loeschen(sperre!);
-          return (
-            sperre
-              ? this.dienstplan.sperreAendern(sperre.id, ergebnis)
-              : this.dienstplan.sperreAnlegen(ergebnis)
-          ).pipe(map(() => 'Sperre gespeichert'));
-        }),
-      )
-      .subscribe((text) => {
-        this.neuLaden();
-        this.meldung.zeige(text);
-      });
+      // Auch nach „Abbrechen“ neu laden: Wurde etwas abgelehnt, steht danach der neue Stand da.
+      .closed.subscribe(() => this.neuLaden());
   }
 
-  private loeschen(sperre: Sperre): Observable<Text> {
-    return this.frage({
-      titel: 'Sperre löschen?',
-      text: 'In dieser Zeit sind dann wieder Termine möglich.',
-      knopf: 'Sperre löschen',
-    }).pipe(
-      switchMap((ja) => (ja ? this.dienstplan.sperreLoeschen(sperre.id) : EMPTY)),
-      map(() => 'Sperre gelöscht'),
-    );
-  }
-
-  private frage(frage: Rueckfrage): Observable<boolean> {
-    return this.dialog
-      .open<boolean>(RueckfrageDialog, {
-        ...DIALOG,
-        data: frage,
-        ariaLabel: this.sprache.t(frage.titel),
-      })
-      .closed.pipe(map((ja) => !!ja));
+  /** Meldet, sobald das Speichern gelungen ist. */
+  private danach(anfrage: Observable<unknown>, text: Text): Observable<unknown> {
+    return anfrage.pipe(tap(() => this.meldung.zeige(text)));
   }
 }

@@ -1,14 +1,22 @@
 import { Component, inject } from '@angular/core';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { Observable } from 'rxjs';
 import { LEISTUNGSGRUPPEN, Leistung, NeueLeistung, TOPICS } from '../../core/models';
 import { DAUERN } from '../../core/termine';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { DialogRahmen } from '../../shared/dialoge';
 import { pflicht } from '../../shared/pruefungen';
+import { speicherer } from '../../shared/speicherer';
 import { Textfeld } from '../../shared/textfeld';
 
-/** Legt eine Leistung an oder ändert sie. Schließt mit den Werten, gespeichert wird in der Seite. */
+export interface LeistungDialogDaten {
+  /** null beim Anlegen. */
+  leistung: Leistung | null;
+  speichern: (werte: NeueLeistung) => Observable<unknown>;
+}
+
+/** Legt eine Leistung an oder ändert sie. Schließt erst, wenn das Speichern gelungen ist. */
 @Component({
   selector: 'app-leistung-dialog',
   imports: [ReactiveFormsModule, DialogRahmen, Textfeld, TPipe, SatzPipe],
@@ -18,7 +26,12 @@ import { Textfeld } from '../../shared/textfeld';
       (speichern)="speichern()"
     >
       <div class="feld-raster" [formGroup]="form">
-        <app-textfeld class="breit" label="Bezeichnung" [control]="form.controls.name" />
+        <app-textfeld
+          class="breit"
+          label="Bezeichnung"
+          [control]="form.controls.name"
+          [hoechstens]="200"
+        />
         <div class="feld breit">
           <label for="gruppe">{{ 'Gruppe' | t }}</label>
           <select id="gruppe" class="eingabe" formControlName="gruppe">
@@ -74,9 +87,10 @@ import { Textfeld } from '../../shared/textfeld';
   `,
 })
 export class LeistungDialog {
-  private readonly ref = inject<DialogRef<NeueLeistung>>(DialogRef);
-  /** null beim Anlegen. */
-  protected readonly leistung = inject<Leistung | null>(DIALOG_DATA);
+  private readonly ref = inject(DialogRef);
+  private readonly daten = inject<LeistungDialogDaten>(DIALOG_DATA);
+  protected readonly leistung = this.daten.leistung;
+  private readonly einmal = speicherer();
 
   protected readonly gruppen = LEISTUNGSGRUPPEN;
   protected readonly themen = TOPICS;
@@ -95,6 +109,9 @@ export class LeistungDialog {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const werte = this.form.getRawValue();
-    this.ref.close({ ...werte, name: werte.name.trim() });
+    this.einmal(
+      () => this.daten.speichern({ ...werte, name: werte.name.trim() }),
+      () => this.ref.close(),
+    );
   }
 }

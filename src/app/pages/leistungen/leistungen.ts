@@ -1,16 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Dialog } from '@angular/cdk/dialog';
 import { LucideClipboardList, LucideGlobe, LucidePencil, LucidePlus } from '@lucide/angular';
-import { filter, switchMap } from 'rxjs';
-import { LEISTUNGSGRUPPEN, Leistung, NeueLeistung, topicColor } from '../../core/models';
-import { LeistungService } from '../../core/services';
+import { tap } from 'rxjs';
+import { LEISTUNGSGRUPPEN, Leistung, topicColor } from '../../core/models';
+import { AuthService, LeistungService } from '../../core/services';
 import { SatzPipe, TPipe, ZahlPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { DIALOG } from '../../shared/dialoge';
 import { MeldungService } from '../../shared/meldung';
-import { LeistungDialog } from './leistung-dialog';
+import { LeistungDialog, LeistungDialogDaten } from './leistung-dialog';
 
 /** Übersicht der Leistungen: was der Verein anbietet und wie lange es dauert. */
 @Component({
@@ -24,12 +23,14 @@ import { LeistungDialog } from './leistung-dialog';
         <h1>
           {{ 'Leistungen' | t }} <span class="anzahl">{{ leistungen().length | zahl }}</span>
         </h1>
-        <div class="seitenknoepfe">
-          <button type="button" class="knopf" (click)="bearbeiten(null)">
-            <svg lucidePlus></svg>
-            {{ 'Leistung anlegen' | t }}
-          </button>
-        </div>
+        @if (darfAendern()) {
+          <div class="seitenknoepfe">
+            <button type="button" class="knopf" (click)="bearbeiten(null)">
+              <svg lucidePlus></svg>
+              {{ 'Leistung anlegen' | t }}
+            </button>
+          </div>
+        }
       </header>
       @for (gruppe of gruppen(); track gruppe.name) {
         <section class="karte tabellen-karte">
@@ -60,15 +61,17 @@ import { LeistungDialog } from './leistung-dialog';
                     {{ (l.online ? 'Online buchbar' : 'Nur intern') | t }}
                   </span>
                 </span>
-                <button
-                  type="button"
-                  class="knopf still nur-icon"
-                  [title]="'Bearbeiten' | t"
-                  [attr.aria-label]="('Bearbeiten' | t) + ': ' + (l.name | t)"
-                  (click)="bearbeiten(l)"
-                >
-                  <svg lucidePencil></svg>
-                </button>
+                @if (darfAendern()) {
+                  <button
+                    type="button"
+                    class="knopf still nur-icon"
+                    [title]="'Bearbeiten' | t"
+                    [attr.aria-label]="('Bearbeiten' | t) + ': ' + (l.name | t)"
+                    (click)="bearbeiten(l)"
+                  >
+                    <svg lucidePencil></svg>
+                  </button>
+                }
               </li>
             }
           </ul>
@@ -162,6 +165,11 @@ export class Leistungen {
   private readonly service = inject(LeistungService);
   private readonly sprache = inject(SpracheService);
   private readonly meldung = inject(MeldungService);
+  private readonly sitzung = inject(AuthService).sitzung;
+
+  protected readonly darfAendern = computed(
+    () => this.sitzung()?.rechte.includes('leistungen') ?? false,
+  );
 
   protected readonly icon = LucideClipboardList;
   protected readonly themenfarbe = topicColor;
@@ -178,29 +186,28 @@ export class Leistungen {
   );
 
   constructor() {
-    this.service
-      .list()
-      .pipe(takeUntilDestroyed())
-      .subscribe((l) => this.leistungen.set(l));
+    this.lade();
+  }
+
+  private lade(): void {
+    this.service.list().subscribe((alle) => this.leistungen.set(alle));
   }
 
   protected bearbeiten(leistung: Leistung | null): void {
+    const data: LeistungDialogDaten = {
+      leistung,
+      speichern: (werte) =>
+        (leistung ? this.service.update(leistung, werte) : this.service.create(werte)).pipe(
+          tap(() => this.meldung.zeige('Leistung gespeichert')),
+        ),
+    };
     this.dialog
-      .open<NeueLeistung>(LeistungDialog, {
+      .open(LeistungDialog, {
         ...DIALOG,
-        data: leistung,
+        data,
         ariaLabel: this.sprache.t(leistung ? 'Leistung bearbeiten' : 'Leistung anlegen'),
       })
-      .closed.pipe(
-        filter((werte) => werte !== undefined),
-        switchMap((werte) =>
-          leistung ? this.service.update(leistung.id, werte) : this.service.create(werte),
-        ),
-        switchMap(() => this.service.list()),
-      )
-      .subscribe((alle) => {
-        this.leistungen.set(alle);
-        this.meldung.zeige('Leistung gespeichert');
-      });
+      // Auch nach „Abbrechen“ neu laden: Wurde etwas abgelehnt, steht danach der neue Stand da.
+      .closed.subscribe(() => this.lade());
   }
 }

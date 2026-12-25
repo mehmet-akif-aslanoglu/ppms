@@ -20,6 +20,7 @@ import { TPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
 import { Avatar } from '../../shared/avatar';
 import { NachrichtenStand } from '../../shared/nachrichten-stand';
+import { finalize } from 'rxjs';
 import { TerminOeffner } from '../kalender/termin-oeffner';
 import { verweisText } from './verweis';
 
@@ -119,7 +120,9 @@ export class Verlauf {
   protected oeffne(termin: Termin): void {
     this.oeffner
       .oeffne((aktionen) => aktionen.bearbeiten(termin))
-      .subscribe(() => this.stand.neuLaden());
+      // Auch nach „Abbrechen“: Wurde etwas abgelehnt, steht danach der neue Stand da.
+      .pipe(finalize(() => this.stand.neuLaden()))
+      .subscribe();
   }
 
   private abstand(zeile: Element): number {

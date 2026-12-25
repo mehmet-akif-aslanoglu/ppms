@@ -1,8 +1,10 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { formatDatum, parseDatum, sortierwert } from '../core/datum';
 import { heute } from '../core/heute';
+import { pruefeKontakt } from '../core/kontakte';
+import { KontaktArt } from '../core/models';
 import { pruefeSvn } from '../core/svn';
-import { parseBetrag } from '../core/zahlen';
+import { formatBetrag, parseBetrag } from '../core/zahlen';
 import { Text } from '../i18n/sprache.service';
 
 /** Alle Prüfungen melden ihren Fehler als fertigen Text, den <app-textfeld> direkt am Feld zeigt. */
@@ -26,8 +28,48 @@ export const datumBisHeute: ValidatorFn = (control) => {
 export const betragGueltig: ValidatorFn = ({ value }) =>
   parseBetrag(value) === null ? fehler('Bitte einen Betrag eingeben, z. B. 20,00') : null;
 
-/** Vergleicht die SVN mit dem Feld „geburt“ im selben Formular. */
-export const svnPasst: ValidatorFn = (control: AbstractControl) => {
-  const meldung = pruefeSvn(control.value, control.parent?.get('geburt')?.value ?? '');
+export const svnGueltig: ValidatorFn = ({ value }) => {
+  const meldung = pruefeSvn(value);
   return meldung ? fehler(meldung) : null;
 };
+
+/** Für ein Feld mit fester Kontaktart. Ein alter, unveränderter Wert hält nichts auf. */
+export const kontaktGueltig =
+  (art: KontaktArt, alt = ''): ValidatorFn =>
+  ({ value }) => {
+    const meldung = value === alt ? null : pruefeKontakt(art, value);
+    return meldung ? fehler(meldung) : null;
+  };
+
+/** Für eine Zeile aus Kontaktart und Wert. */
+export const kontaktZeileGueltig: ValidatorFn = ({ value }) => {
+  const meldung = pruefeKontakt(value.art, value.wert);
+  return meldung ? fehler(meldung) : null;
+};
+
+/** Höchstens so viel, wie für das Jahr im Feld „jahr“ desselben Formulars noch offen ist. */
+export const hoechstensOffen =
+  (offen: (jahr: number) => number | null): ValidatorFn =>
+  (control: AbstractControl) => {
+    const betrag = parseBetrag(control.value);
+    const jahr = control.parent?.get('jahr')?.value;
+    const rest = jahr ? offen(jahr) : null;
+    return betrag !== null && rest !== null && betrag > rest
+      ? fehler({ satz: 'hoechstensOffen', werte: { betrag: formatBetrag(rest) } })
+      : null;
+  };
+
+const MAX_BYTES = 10 * 1024 * 1024;
+
+/** Was sich als unterschriebener Antrag hochladen lässt. */
+export const ANTRAG_DATEIEN = 'application/pdf,image/*,.heic,.heif';
+
+/** Die Fehlermeldung zur gewählten Datei oder '', wenn sie passt. */
+export function pruefeAntragDatei({ name, type, size }: File): string {
+  // Windows kennt den Typ von iPhone-Fotos nicht, da zählt die Endung.
+  const heic = /\.hei[cf]$/i.test(name);
+  if (type !== 'application/pdf' && !type.startsWith('image/') && !heic) {
+    return 'Nur PDF oder Foto möglich';
+  }
+  return size > MAX_BYTES ? 'Die Datei ist größer als 10 MB' : '';
+}

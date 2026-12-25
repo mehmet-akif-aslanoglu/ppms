@@ -50,7 +50,8 @@ thead th {
   vertical-align: top;
 }
 
-thead p {
+thead p,
+td > p {
   font-size: 9pt;
   line-height: 12pt;
   font-weight: 400;

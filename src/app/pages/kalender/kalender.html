@@ -9,7 +9,7 @@
   <header>
     <div class="titel">
       <h1>{{ zeitraum() }}</h1>
-      <p role="status">{{ anzahl() | t }}</p>
+      <p role="status">{{ fehler() ? '' : (anzahl() | t) }}</p>
     </div>
     <div class="steuerung">
       @if (modus() !== 'tag') {
@@ -19,8 +19,8 @@
           (change)="zeige({ berater: $any($event.target).value || null })"
         >
           <option value="" [selected]="!person()">{{ 'Allgemein' | t }}</option>
-          @for (name of alleBerater; track name) {
-            <option [value]="name" [selected]="name === person()">{{ name }}</option>
+          @for (p of alleBerater(); track p.id) {
+            <option [value]="p.id" [selected]="p.id === person()?.id">{{ p.name }}</option>
           }
         </select>
       }
@@ -61,7 +61,7 @@
         type="button"
         class="knopf pdf"
         [attr.aria-label]="'Termine als PDF' | t"
-        [disabled]="laedt()"
+        [disabled]="laedt() || fehler()"
         (click)="alsPdf()"
       >
         <svg lucideFileDown></svg>
@@ -70,41 +70,13 @@
     </div>
   </header>
 
-  @switch (modus()) {
-    @case ('monat') {
-      <app-monat
-        [datum]="tag()"
-        [tage]="gezeigteTage()"
-        [termine]="geplante()"
-        [plaene]="plaene()"
-        [leistungen]="leistungen()"
-        (anlegen)="anlegen($event)"
-        (bearbeiten)="bearbeiten($event)"
-        (oeffneTag)="oeffneTag($event)"
-      />
-    }
-    @case ('liste') {
-      <app-termin-liste
-        [termine]="alleTermine()"
-        [plaene]="plaene()"
-        [leistungen]="leistungen()"
-        (bearbeiten)="bearbeiten($event)"
-        (oeffneTag)="oeffneTag($event)"
-      />
-    }
-    @default {
-      @if (schmal()) {
-        <app-termin-liste
-          [tage]="gezeigteTage()"
-          [termine]="alleTermine()"
-          [plaene]="plaene()"
-          [leistungen]="leistungen()"
-          (bearbeiten)="bearbeiten($event)"
-          (oeffneTag)="oeffneTag($event)"
-        />
-      } @else {
-        <app-raster
-          [modus]="modus() === 'woche' ? 'woche' : 'tag'"
+  @if (fehler()) {
+    <app-ladefehler (nochmal)="neuLaden()" />
+  } @else {
+    @switch (modus()) {
+      @case ('monat') {
+        <app-monat
+          [datum]="tag()"
           [tage]="gezeigteTage()"
           [termine]="geplante()"
           [plaene]="plaene()"
@@ -113,6 +85,39 @@
           (bearbeiten)="bearbeiten($event)"
           (oeffneTag)="oeffneTag($event)"
         />
+      }
+      @case ('liste') {
+        <app-termin-liste
+          [termine]="alleTermine()"
+          [plaene]="plaene()"
+          [leistungen]="leistungen()"
+          (bearbeiten)="bearbeiten($event)"
+          (oeffneTag)="oeffneTag($event)"
+        />
+      }
+      @default {
+        @if (schmal()) {
+          <app-termin-liste
+            [tage]="gezeigteTage()"
+            [termine]="alleTermine()"
+            [plaene]="plaene()"
+            [leistungen]="leistungen()"
+            (bearbeiten)="bearbeiten($event)"
+            (oeffneTag)="oeffneTag($event)"
+          />
+        } @else {
+          <app-raster
+            [modus]="modus() === 'woche' ? 'woche' : 'tag'"
+            [tage]="gezeigteTage()"
+            [termine]="geplante()"
+            [plaene]="plaene()"
+            [leistungen]="leistungen()"
+            [personen]="alleBerater()"
+            (anlegen)="anlegen($event)"
+            (bearbeiten)="bearbeiten($event)"
+            (oeffneTag)="oeffneTag($event)"
+          />
+        }
       }
     }
   }

@@ -9,6 +9,8 @@ import {
   signal,
 } from '@angular/core';
 import { Antrag } from '../core/antrag';
+import { Vereinsangaben } from '../core/models';
+import { VereinService } from '../core/services';
 
 /**
  * Solange hier ein Antrag liegt, druckt der Browser nur dieses Blatt (siehe @media print in styles.css).
@@ -18,23 +20,53 @@ import { Antrag } from '../core/antrag';
 export class DruckService {
   private readonly injector = inject(Injector);
   private readonly app = inject(ApplicationRef);
+  private readonly vereinService = inject(VereinService);
   readonly antrag = signal<Antrag | null>(null);
+  /** Steht auf der Datenschutzseite des Antrags. */
+  readonly verein = signal<Vereinsangaben | null>(null);
   /** Sperrt den Knopf, solange ein Blatt vorbereitet wird. */
   private bereitetVor = false;
   /** Entfernt das zuletzt gedruckte Blatt. Manche Handy-Browser melden das Ende des Druckens nicht. */
   private blattEntfernen = (): void => {};
 
-  /** Öffnet den Druckdialog, sobald das Blatt fertig im Dokument steht. */
+  /** Lädt die Angaben zum Verein beim ersten Mal. Gelingt das nicht, wird auch nicht gedruckt. */
+  mitVerein(dann: () => void): void {
+    if (this.verein()) return dann();
+    this.vereinService.angaben().subscribe((verein) => {
+      this.verein.set(verein);
+      dann();
+    });
+  }
+
+  /** Öffnet den Druckdialog, sobald der Antrag fertig im Dokument steht. */
   drucke(): void {
-    afterNextRender({ read: () => window.print() }, { injector: this.injector });
+    const drucken = async () => {
+      await this.bereit(document.querySelector('.druckbereich'));
+      window.print();
+    };
+    this.mitVerein(() =>
+      afterNextRender({ read: () => void drucken() }, { injector: this.injector }),
+    );
   }
 
   /** Druckt einen Antrag und räumt danach wieder auf. */
   druckeEinmal(antrag: Antrag): void {
-    this.blattEntfernen();
-    this.antrag.set(antrag);
-    window.addEventListener('afterprint', () => this.antrag.set(null), { once: true });
-    this.drucke();
+    this.mitVerein(() => {
+      this.blattEntfernen();
+      this.antrag.set(antrag);
+      window.addEventListener('afterprint', () => this.antrag.set(null), { once: true });
+      this.drucke();
+    });
+  }
+
+  /** Ohne das Laden vorab fehlten Schriften und Bilder, die der Bildschirm noch nicht gebraucht hat. */
+  private async bereit(blatt: Element | null): Promise<void> {
+    await Promise.allSettled([
+      ...[400, 600, 700, 800].map((staerke) =>
+        document.fonts.load(`${staerke} 16px Inter`, blatt?.textContent ?? ''),
+      ),
+      ...[...(blatt?.querySelectorAll('img') ?? [])].map((bild) => bild.decode()),
+    ]);
   }
 
   /**
@@ -58,12 +90,7 @@ export class DruckService {
       document.title = bisherigerTitel;
     };
     const drucken = async () => {
-      // Ohne das Laden vorab fehlten Schriftdateien, die der Bildschirm noch nicht gebraucht hat.
-      await Promise.allSettled(
-        [400, 600, 800].map((staerke) =>
-          document.fonts.load(`${staerke} 16px Inter`, element.textContent),
-        ),
-      );
+      await this.bereit(element);
       document.title = titel;
       window.addEventListener('afterprint', () => this.blattEntfernen(), { once: true });
       this.bereitetVor = false;

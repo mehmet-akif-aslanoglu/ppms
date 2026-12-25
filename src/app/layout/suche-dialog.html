@@ -16,10 +16,10 @@
     (keydown)="taste($event)"
   />
 </div>
-@if (liste().titel === 'Zuletzt geöffnet') {
-  <h2 class="klein">{{ liste().titel | t }}</h2>
+@if (liste()?.titel === 'Zuletzt geöffnet') {
+  <h2 class="klein">{{ 'Zuletzt geöffnet' | t }}</h2>
 }
-<ul id="treffer-liste" role="listbox" [attr.aria-label]="liste().titel | t">
+<ul id="treffer-liste" role="listbox" [attr.aria-label]="liste()?.titel ?? 'Mitglieder' | t">
   @for (m of treffer(); track m.num; let i = $index) {
     <li
       role="option"
@@ -36,6 +36,6 @@
     </li>
   }
 </ul>
-@if (!treffer().length) {
+@if (liste() && !treffer().length) {
   <p role="status">{{ 'Keine Treffer' | t }}</p>
 }

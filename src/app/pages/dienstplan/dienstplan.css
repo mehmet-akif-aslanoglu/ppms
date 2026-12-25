@@ -52,6 +52,11 @@ h1 {
   right: -4px;
 }
 
+/* Immer da, damit ein Screenreader den Hinweis ansagt, sobald er erscheint. */
+.ansage {
+  display: contents;
+}
+
 .warnung {
   padding: 4px 0;
   font-size: 15px;
@@ -130,6 +135,15 @@ h1 {
   color: var(--text-2);
 }
 
+/* Nur als Text, damit die Rezeption nicht allein an einer Farbe hängt */
+.aufgabe,
+.rezeption > span {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
 .fuss .knopf {
   min-height: 44px;
   padding: 0 8px;
@@ -156,6 +170,7 @@ td .knopf {
 
 /* Beim Springen mit der Tabulatortaste bleibt der Fokus über der Speicherleiste sichtbar. */
 .schalter,
+.rezeption select,
 .fuss .knopf,
 .warnung,
 td .knopf {
@@ -167,7 +182,7 @@ td .knopf {
   .woche {
     display: grid;
     grid-template-columns: clamp(152px, 16vw, 224px) repeat(5, minmax(0, 1fr));
-    grid-template-rows: auto repeat(var(--personen), minmax(56px, auto)) auto;
+    grid-template-rows: auto repeat(var(--personen), minmax(56px, auto)) auto auto;
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: var(--radius-karte);
@@ -210,8 +225,28 @@ td .knopf {
   }
 
   .schalter {
+    flex-direction: column;
     justify-content: center;
+    gap: 4px;
+    padding: 4px;
     border-top: 1px solid var(--line);
+  }
+
+  .rezeption {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 4px;
+    padding: 8px 4px;
+    border-top: 1px solid var(--line);
+  }
+
+  /* Die Spalten sind schmal, der Name soll trotzdem hineinpassen. */
+  .rezeption select {
+    min-height: 44px;
+    padding: 4px 20px 4px 8px;
+    background-position: right 2px center;
+    font-size: 15px;
   }
 
   .schalter app-avatar,
@@ -260,6 +295,7 @@ td .knopf {
   }
 
   .namen,
+  .luecke,
   .notiz.leer {
     display: none;
   }
@@ -302,6 +338,18 @@ td .knopf {
   .person {
     flex: 1;
     min-width: 0;
+  }
+
+  .rezeption {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .rezeption select {
+    flex: 1;
   }
 
   .fuss {

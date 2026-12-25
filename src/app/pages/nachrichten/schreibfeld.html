@@ -19,7 +19,7 @@
               <span>{{ sprache.tagKurz(termin.datum) }}, {{ termin.von }}</span>
               @if (termin.status === 'Abgesagt') {
                 <span class="klein">{{ 'Abgesagt' | t }}</span>
-              } @else if (termin.datum === heute) {
+              } @else if (termin.datum === heute()) {
                 <span class="klein">{{ 'Heute' | t }}</span>
               }
               <span class="klein unter">

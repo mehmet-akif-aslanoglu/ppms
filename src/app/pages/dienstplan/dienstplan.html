@@ -18,7 +18,7 @@
       >
         <svg lucideChevronLeft></svg>
       </button>
-      <button type="button" class="knopf" (click)="zeige(null)">{{ 'Heute' | t }}</button>
+      <button type="button" class="knopf" (click)="zuHeute()">{{ 'Heute' | t }}</button>
       <button
         type="button"
         class="knopf nur-icon"
@@ -31,7 +31,7 @@
         type="button"
         class="knopf"
         [attr.aria-label]="'Dienstplan als PDF' | t"
-        [disabled]="laedt()"
+        [disabled]="laedt() || fehler()"
         (click)="alsPdf()"
       >
         <svg lucideFileDown></svg>
@@ -40,95 +40,131 @@
     </div>
   </header>
 
-  <!-- Am Handy ist jeder Tag eine Karte, sonst eine Spalte neben den Namen. -->
-  <div class="woche" [style.--personen]="alleBerater.length" [inert]="!!vorgang()">
-    <!-- Nur zum Ansehen: Jeder Schalter nennt die Person selbst. -->
-    <ul class="namen" aria-hidden="true">
-      @for (person of alleBerater; track person) {
-        <li><app-avatar [name]="person" />{{ person }}</li>
-      }
-    </ul>
-    @for (s of spalten(); track s.datum) {
-      <section class="tag" [class.vorbei]="s.vorbei" [attr.aria-label]="s.name">
-        <div class="kopf">
-          <h2 [class.heute]="s.istHeute" [attr.aria-current]="s.istHeute ? 'date' : null">
-            {{ s.titel }}
-            @if (s.geaendert) {
-              <span class="punkt"></span>
-              <span class="nur-vorlesen">, {{ 'Nicht gespeichert' | t }}</span>
-            }
-          </h2>
-          @if (!s.zu) {
-            <p class="klein">
-              @if (s.anwesend; as da) {
-                {{ 'anzahlAnwesend' | satz: { n: da.length, gesamt: alleBerater.length } }}
-              } @else {
-                {{ 'Noch nicht geplant' | t }}
+  @if (fehler()) {
+    <app-ladefehler (nochmal)="neuLaden()" />
+  } @else {
+    <!-- Am Handy ist jeder Tag eine Karte, sonst eine Spalte neben den Namen. -->
+    <div class="woche" [style.--personen]="zeilen().length" [inert]="!!vorgang()">
+      <!-- Nur zum Ansehen: Jeder Schalter nennt die Person selbst. -->
+      <ul class="namen" aria-hidden="true">
+        @for (person of zeilen(); track person.id) {
+          <li><app-avatar [name]="person.name" />{{ person.name }}</li>
+        }
+      </ul>
+      @for (s of spalten(); track s.datum) {
+        <section class="tag" [class.vorbei]="s.vorbei" [attr.aria-label]="s.name">
+          <div class="kopf">
+            <h2 [class.heute]="s.istHeute" [attr.aria-current]="s.istHeute ? 'date' : null">
+              {{ s.titel }}
+              @if (s.geaendert) {
+                <span class="punkt"></span>
+                <span class="nur-vorlesen">, {{ 'Nicht gespeichert' | t }}</span>
               }
-            </p>
-            @for (sperre of s.teilweise; track sperre.id) {
-              <p class="klein ganz">
-                <strong>{{ sperre.zeit?.von }}–{{ sperre.zeit?.bis }}</strong>
-                {{ sperre.grund | t }}
-                @if (sperre.notiz) {
-                  <span>· {{ sperre.notiz }}</span>
+            </h2>
+            @if (!s.zu) {
+              <p class="klein">
+                @if (s.anwesend; as da) {
+                  {{ 'anzahlAnwesend' | satz: { n: da.length, gesamt: s.gesamt } }}
+                } @else {
+                  {{ 'Noch nicht geplant' | t }}
                 }
               </p>
+              @for (sperre of s.teilweise; track sperre.id) {
+                <p class="klein ganz">
+                  <strong>{{ sperre.zeit?.von }}–{{ sperre.zeit?.bis }}</strong>
+                  {{ sperre.grund | t }}
+                  @if (sperre.notiz) {
+                    <span>· {{ sperre.notiz }}</span>
+                  }
+                </p>
+              }
             }
-          }
-          @if (s.unpassend) {
-            <a
-              class="warnung ganz"
-              routerLink="/kalender"
-              [queryParams]="{ ansicht: 'tag', datum: s.datum }"
-            >
-              {{
-                (s.unpassend === 1 ? 'unpassendeTermineEins' : 'unpassendeTermine')
-                  | satz: { n: s.unpassend }
-              }}
-            </a>
-          }
-        </div>
-
-        @if (s.zu; as sperre) {
-          <div class="zu">
-            <strong>{{ sperre.grund | t }}</strong>
-            @if (sperre.notiz) {
-              <span class="klein">{{ sperre.notiz }}</span>
-            }
-          </div>
-        } @else {
-          @for (person of alleBerater; track person) {
-            <button
-              type="button"
-              class="schalter"
-              [class.ungeplant]="!s.anwesend"
-              [disabled]="s.vorbei"
-              [attr.aria-pressed]="!!s.anwesend?.includes(person)"
-              [attr.aria-label]="person + ', ' + s.name"
-              (click)="schalteUm(s.datum, person)"
-            >
-              <app-avatar [name]="person" />
-              <span class="person">{{ person }}</span>
-              <span class="haken"><svg lucideCheck></svg></span>
-            </button>
-          }
-          @if (!s.vorbei) {
-            <div class="fuss">
-              <button type="button" class="knopf still" (click)="setze(s.datum, alleBerater)">
-                {{ 'Alle da' | t }}<span class="nur-vorlesen">, {{ s.name }}</span>
-              </button>
-              @if (s.anwesend) {
-                <button type="button" class="knopf still" (click)="setze(s.datum, null)">
-                  {{ 'Eintrag löschen' | t }}<span class="nur-vorlesen">, {{ s.name }}</span>
-                </button>
+            <div class="ansage" role="status">
+              @if (s.unpassend) {
+                <a
+                  class="warnung ganz"
+                  routerLink="/kalender"
+                  [queryParams]="{ ansicht: 'tag', datum: s.datum }"
+                >
+                  {{
+                    (s.unpassend === 1 ? 'unpassendeTermineEins' : 'unpassendeTermine')
+                      | satz: { n: s.unpassend }
+                  }}
+                </a>
               }
             </div>
+          </div>
+
+          @if (s.zu; as sperre) {
+            <div class="zu">
+              <strong>{{ sperre.grund | t }}</strong>
+              @if (sperre.notiz) {
+                <span class="klein">{{ sperre.notiz }}</span>
+              }
+            </div>
+          } @else {
+            @for (person of zeilen(); track person.id) {
+              @if (aktiveIds().includes(person.id) || s.da.includes(person.id)) {
+                <button
+                  type="button"
+                  class="schalter"
+                  [class.ungeplant]="!s.anwesend"
+                  [disabled]="s.vorbei || !aktiveIds().includes(person.id)"
+                  [attr.aria-pressed]="s.da.includes(person.id)"
+                  [attr.aria-label]="
+                    person.name +
+                    ', ' +
+                    s.name +
+                    (s.rezeptionId === person.id ? ', ' + ('Rezeption' | t) : '')
+                  "
+                  (click)="schalteUm(s.datum, person.id)"
+                >
+                  <app-avatar [name]="person.name" />
+                  <span class="person">{{ person.name }}</span>
+                  @if (s.rezeptionId === person.id) {
+                    <span class="aufgabe">{{ 'Rezeption' | t }}</span>
+                  }
+                  <span class="haken"><svg lucideCheck></svg></span>
+                </button>
+              } @else {
+                <!-- Hält nur die Zeile frei: Wer inaktiv ist, steht nicht zur Auswahl. -->
+                <span class="schalter luecke"></span>
+              }
+            }
+            <label class="rezeption">
+              <span>{{ 'Rezeption' | t }}</span>
+              <select
+                #auswahl
+                class="eingabe"
+                [attr.aria-label]="('Rezeption' | t) + ', ' + s.name"
+                [disabled]="s.vorbei || !s.anwesend"
+                (change)="setze(s.datum, s.da, auswahl.value)"
+              >
+                <option value="" [selected]="!s.rezeptionId">{{ 'Niemand' | t }}</option>
+                @for (person of s.anwesend ?? []; track person.id) {
+                  <option [value]="person.id" [selected]="person.id === s.rezeptionId">
+                    {{ person.name }}
+                  </option>
+                }
+              </select>
+            </label>
+            @if (!s.vorbei) {
+              <div class="fuss">
+                <button type="button" class="knopf still" (click)="setze(s.datum, aktiveIds())">
+                  {{ 'Alle da' | t }}<span class="nur-vorlesen">, {{ s.name }}</span>
+                </button>
+                @if (s.anwesend) {
+                  <button type="button" class="knopf still" (click)="setze(s.datum, null)">
+                    {{ 'Eintrag löschen' | t }}<span class="nur-vorlesen">, {{ s.name }}</span>
+                  </button>
+                }
+              </div>
+            }
           }
-        }
-      </section>
-    }
-  </div>
+        </section>
+      }
+    </div>
+  }
 
   <h2>{{ 'Gesperrte Zeiten' | t }}</h2>
   @if (sperren(); as liste) {

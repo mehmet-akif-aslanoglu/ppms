@@ -1,3 +1,4 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
@@ -7,11 +8,32 @@ import {
   LucideChevronRight,
   LucideFileDown,
 } from '@lucide/angular';
-import { forkJoin, fromEvent, map, switchMap } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  catchError,
+  concat,
+  defaultIfEmpty,
+  exhaustMap,
+  filter,
+  finalize,
+  forkJoin,
+  fromEvent,
+  interval,
+  map,
+  merge,
+  of,
+  switchMap,
+} from 'rxjs';
 import { formatDatum, parseDatum, sortierwert } from '../../core/datum';
 import { heute } from '../../core/heute';
-import { BERATER, NeuerTermin, Tagesplan, Termin } from '../../core/models';
-import { DienstplanService, LeistungService, TerminService } from '../../core/services';
+import { Berater, Leistung, NeuerTermin, Tagesplan, Termin } from '../../core/models';
+import {
+  DienstplanService,
+  LeistungService,
+  MemberService,
+  TerminService,
+} from '../../core/services';
 import {
   ganzeWoche,
   oeffnungstagAus,
@@ -24,6 +46,7 @@ import { TPipe } from '../../i18n/pipes';
 import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { DruckService } from '../../shared/druck.service';
+import { Ladefehler } from '../../shared/ladefehler';
 import { Monat } from './monat';
 import { Raster } from './raster';
 import { TerminAktionen } from './termin-aktionen';
@@ -32,8 +55,21 @@ import { Terminauszug, Terminblatt } from './terminblatt';
 
 type Ansicht = 'tag' | 'woche' | 'monat' | 'liste';
 
+/** Solange nichts geladen ist. */
+const leer = () => ({
+  termine: [] as Termin[],
+  plaene: [] as Tagesplan[],
+  personen: [] as Berater[],
+  leistungen: [] as Leistung[],
+});
+
+type Geladen = ReturnType<typeof leer> & { tage: string[]; fehler: boolean };
+
 /** So viele Tage zeigt die Liste auf einmal. */
 const LISTENTAGE = 60;
+
+/** So oft holt der offene Kalender, was andere geändert haben. */
+const NEU_LADEN_MS = 30_000;
 
 /**
  * Rahmen für die vier Ansichten: lädt die Termine, blättert und öffnet die Dialoge.
@@ -44,6 +80,7 @@ const LISTENTAGE = 60;
   imports: [
     Kopfleiste,
     TPipe,
+    Ladefehler,
     Monat,
     Raster,
     TerminListe,
@@ -60,15 +97,17 @@ export class Kalender {
   private readonly aktionen = inject(TerminAktionen);
   private readonly termineService = inject(TerminService);
   private readonly dienstplan = inject(DienstplanService);
+  private readonly members = inject(MemberService);
+  private readonly leistungenService = inject(LeistungService);
   private readonly druck = inject(DruckService);
+  private readonly dialog = inject(Dialog);
 
-  // Aus der Adresse, z. B. /kalender?ansicht=woche&datum=10.12.2026&berater=Defne%20Duru
+  // Aus der Adresse, z. B. /kalender?ansicht=woche&datum=10.12.2026&berater=p1
   readonly datum = input<string>();
   readonly ansicht = input<string>();
   readonly berater = input<string>();
 
   protected readonly icon = LucideCalendarDays;
-  protected readonly alleBerater = BERATER;
   protected readonly ansichten: { wert: Ansicht; text: string }[] = [
     { wert: 'tag', text: 'Tag' },
     { wert: 'woche', text: 'Woche' },
@@ -79,12 +118,23 @@ export class Kalender {
   protected readonly modus = computed(
     (): Ansicht => this.ansichten.find((a) => a.wert === this.ansicht())?.wert ?? 'tag',
   );
-  /** Zeigt außer am Tag nur Termine dieser Person. null heißt „Allgemein“, also alle Termine. */
-  protected readonly person = computed(() => BERATER.find((b) => b === this.berater()) ?? null);
+  /** Alle aktiven Personen, für Filter und Raster. */
+  protected readonly alleBerater = computed(() => this.geladen().personen);
+  /**
+   * Zeigt außer am Tag nur Termine dieser Person, in der Adresse steht ihre id. null heißt
+   * „Allgemein“, also alle Termine.
+   */
+  protected readonly person = computed(
+    () => this.alleBerater().find((b) => b.id === this.berater()) ?? null,
+  );
   /** Am Tag stehen alle Personen nebeneinander, dort gilt der Filter nicht. */
   private readonly gefiltert = computed(() => (this.modus() === 'tag' ? null : this.person()));
   /** Der gewählte Tag. Auch Montag und Sonntag, denn Mitarbeiter:innen können dort Termine eintragen. */
-  protected readonly tag = computed(() => tagAus(this.datum()));
+  protected readonly tag = computed(() => {
+    // „Heute“ lädt neu: Blieb die Seite über Nacht offen, ist inzwischen ein anderer Tag.
+    this.stand();
+    return tagAus(this.datum());
+  });
   /** Alle Tage, für die Termine geladen werden. */
   private readonly tage = computed((): string[] => {
     switch (this.modus()) {
@@ -111,18 +161,39 @@ export class Kalender {
   /** Wird nach jeder Änderung neu gesetzt, damit die Termine neu geladen werden. */
   private readonly stand = signal(0);
   private readonly abfrage = computed(() => ({ tage: this.tage(), stand: this.stand() }));
+  /** Nur solange jemand hinsieht: nicht in einem verdeckten Tab und nicht hinter einem Dialog. */
+  private readonly takt = merge(
+    interval(NEU_LADEN_MS),
+    fromEvent(document, 'visibilitychange'),
+  ).pipe(filter(() => !document.hidden && !this.dialog.openDialogs.length));
   private readonly geladen = toSignal(
     toObservable(this.abfrage).pipe(
-      switchMap(({ tage }) => {
-        const [von, bis] = [tage[0], tage.at(-1)!];
-        return forkJoin({
-          termine: this.termineService.list(von, bis, true),
-          plaene: this.dienstplan.list(von, bis),
-        }).pipe(map((daten) => ({ ...daten, tage })));
-      }),
+      switchMap(({ tage }) =>
+        concat(
+          this.lade(tage).pipe(
+            // Bei einem Ausfall endet das Laden ohne Wert.
+            catchError(() => of(null)),
+            defaultIfEmpty(null),
+            map((daten) => daten ?? { ...leer(), tage, fehler: true }),
+          ),
+          // Von selbst: Bei einem Ausfall bleibt stehen, was da ist.
+          this.takt.pipe(exhaustMap(() => this.lade(tage, true).pipe(catchError(() => EMPTY)))),
+        ),
+      ),
     ),
-    { initialValue: { termine: [] as Termin[], plaene: [] as Tagesplan[], tage: [] as string[] } },
+    { initialValue: { ...leer(), tage: [] as string[], fehler: false } },
   );
+  private lade(tage: string[], leise = false): Observable<Geladen> {
+    const [von, bis] = [tage[0], tage.at(-1)!];
+    return forkJoin({
+      termine: this.termineService.list(von, bis, true, leise),
+      plaene: this.dienstplan.list(von, bis, leise),
+      personen: this.members.berater(leise),
+      leistungen: this.leistungenService.list(leise),
+    }).pipe(map((daten) => ({ ...daten, tage, fehler: false })));
+  }
+
+  protected readonly fehler = computed(() => this.geladen().fehler);
   /** Beim Blättern sind kurz noch die Termine des alten Zeitraums da. */
   protected readonly laedt = computed(() => this.geladen().tage !== this.tage());
   /**
@@ -147,12 +218,12 @@ export class Kalender {
   });
 
   protected readonly plaene = computed(() => this.geladen().plaene);
-  protected readonly leistungen = toSignal(inject(LeistungService).list(), { initialValue: [] });
+  protected readonly leistungen = computed(() => this.geladen().leistungen);
 
   /** Mit abgesagten Terminen, für die Liste. */
   protected readonly alleTermine = computed(() => {
     const person = this.gefiltert();
-    return this.geladen().termine.filter((t) => !person || t.berater === person);
+    return this.geladen().termine.filter((t) => !person || t.beraterId === person.id);
   });
   protected readonly geplante = computed(() =>
     this.alleTermine().filter((t) => t.status === 'Geplant'),
@@ -173,7 +244,7 @@ export class Kalender {
     const imMonat = this.modus() === 'monat';
     const monat = this.tag().slice(3);
     const tage = this.gezeigteTage().filter((datum) => !imMonat || datum.endsWith(monat));
-    const person = this.gefiltert();
+    const person = this.gefiltert()?.name ?? null;
     const auszug: Terminauszug = {
       zeitraum: this.zeitraum(),
       person,
@@ -212,6 +283,7 @@ export class Kalender {
   }
 
   protected zuHeute(): void {
+    this.neuLaden();
     this.zeige({ datum: null });
   }
 
@@ -240,18 +312,23 @@ export class Kalender {
     const tag = vorbei ? heute() : this.tag();
     // Nur wer den Tag selbst vor sich hat, meint auch einen Montag oder Sonntag.
     const datum = this.modus() === 'tag' ? tag : oeffnungstagAus(tag);
-    return { datum, berater: this.gefiltert() };
+    return { datum, beraterId: this.gefiltert()?.id ?? '' };
   });
 
   protected anlegen(vorgabe: Partial<NeuerTermin>): void {
-    const { datum, berater } = this.terminVorgabe();
+    const { datum, beraterId } = this.terminVorgabe();
     this.aktionen
-      .anlegen({ datum, ...vorgabe, berater: vorgabe.berater ?? berater })
-      .subscribe(() => this.neuLaden());
+      .anlegen({ datum, ...vorgabe, beraterId: vorgabe.beraterId || beraterId })
+      .pipe(finalize(() => this.neuLaden()))
+      .subscribe();
   }
 
   protected bearbeiten(termin: Termin): void {
-    this.aktionen.bearbeiten(termin).subscribe(() => this.neuLaden());
+    // Auch nach „Abbrechen“ neu laden: Wurde etwas abgelehnt, steht danach der neue Stand da.
+    this.aktionen
+      .bearbeiten(termin)
+      .pipe(finalize(() => this.neuLaden()))
+      .subscribe();
   }
 
   protected neuLaden(): void {

@@ -11,7 +11,7 @@
     <td>{{ termin.von }}–{{ ende(termin) }}</td>
     <td class="name">{{ termin.name }}</td>
     <td>{{ leistung(termin, auszug().leistungen) | t }}</td>
-    <td>{{ termin.berater ?? 'Allgemein' | t }}</td>
+    <td>{{ termin.berater || ('Allgemein' | t) }}</td>
     @if (mitTelefon()) {
       <td>{{ termin.telefon }}</td>
     }

@@ -29,8 +29,13 @@ describe('Türkische Suche', () => {
     const ismail = mitglied('İsmail', 'Arıkol');
     expect(passtZuFilter(ismail, { ...leer, vorname: 'ismail' })).toBe(true);
     expect(passtZuFilter(ismail, { ...leer, vorname: 'İSM' })).toBe(true);
-    // Das große I gehört im Türkischen zum ı, nicht zum i.
-    expect(passtZuFilter(ismail, { ...leer, vorname: 'ISMAIL' })).toBe(false);
+    expect(passtZuFilter(ismail, { ...leer, vorname: 'ISMAIL' })).toBe(true);
+  });
+
+  it('findet Namen in der Liste auch ohne türkische Sonderzeichen', () => {
+    const kirdal = mitglied('Nalan', 'Kırdal');
+    expect(passtZuFilter(kirdal, { ...leer, nachname: 'kirdal' })).toBe(true);
+    expect(passtZuFilter(kirdal, { ...leer, nachname: 'kirdem' })).toBe(false);
   });
 
   it('findet Teiltreffer und ignoriert Leerzeichen am Rand', () => {

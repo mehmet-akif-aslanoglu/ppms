@@ -2,7 +2,8 @@
   "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
   "version": 1,
   "cli": {
-    "packageManager": "npm"
+    "packageManager": "npm",
+    "analytics": "f8e4297b-6c96-4b68-87b2-a79746a8d960"
   },
   "newProjectRoot": "projects",
   "projects": {
@@ -24,16 +25,14 @@
                 "input": "public"
               }
             ],
-            "styles": [
-              "src/styles.css"
-            ]
+            "styles": ["src/styles.css"]
           },
           "configurations": {
             "production": {
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "500kB",
+                  "maximumWarning": "540kB",
                   "maximumError": "1MB"
                 },
                 {
@@ -48,6 +47,39 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "backend": {
+              "outputPath": "dist/ppms-backend",
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "670kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "fileReplacements": [
+                {
+                  "replace": "src/app/core/heute.ts",
+                  "with": "src/app/core/heute.backend.ts"
+                },
+                {
+                  "replace": "src/app/core/dienste.ts",
+                  "with": "src/app/core/dienste.backend.ts"
+                },
+                {
+                  "replace": "src/app/core/demo.ts",
+                  "with": "src/app/core/demo.backend.ts"
+                },
+                {
+                  "replace": "src/app/zusatz.ts",
+                  "with": "src/app/zusatz.backend.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -60,6 +92,10 @@
             },
             "development": {
               "buildTarget": "perspektive-frontend:build:development"
+            },
+            "backend": {
+              "buildTarget": "perspektive-frontend:build:development,backend",
+              "proxyConfig": "proxy.conf.json"
             }
           },
           "defaultConfiguration": "development"

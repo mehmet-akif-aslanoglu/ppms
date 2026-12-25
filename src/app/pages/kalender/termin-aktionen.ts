@@ -52,7 +52,15 @@ export class TerminAktionen {
         ariaLabel: this.sprache.t(frage.titel),
       })
       .closed.pipe(
-        switchMap((ja) => (ja ? this.termine.absagen(termin.id) : EMPTY)),
+        switchMap((ja) => (ja ? this.termine.absagen(termin) : EMPTY)),
+        filter((abgesagt): abgesagt is Termin => {
+          if (abgesagt) return true;
+          this.meldung.zeige(
+            'Der Termin wurde inzwischen geändert und ist nicht abgesagt. Bitte noch einmal ansehen.',
+            'hinweis',
+          );
+          return false;
+        }),
         tap(() => this.meldung.zeige('Termin abgesagt')),
       );
   }

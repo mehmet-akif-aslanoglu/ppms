@@ -14,7 +14,7 @@
               type="button"
               class="zeile termin"
               [class.naechster]="t.von === tag.naechste"
-              [class.eigener]="t.berater === ich()"
+              [class.eigener]="t.beraterId === ich()"
               (click)="bearbeiten(t)"
             >
               <span class="zeit">
@@ -27,7 +27,7 @@
                 @if (t.von === tag.naechste) {
                   <span class="hinweis">{{ 'Als Nächstes' | t }}</span>
                 }
-                @if (t.berater === ich()) {
+                @if (t.beraterId === ich()) {
                   <span class="hinweis mein">{{ 'Dein Termin' | t }}</span>
                 }
               </span>
@@ -35,8 +35,8 @@
                 <span class="punkt" [style.background]="farbe(t, leistungen())"></span>
                 {{ leistung(t, leistungen()) | t }}
               </span>
-              <span class="berater" [class.klein]="!t.berater">
-                {{ t.berater ?? 'Allgemein' | t }}
+              <span class="berater" [class.klein]="!t.beraterId">
+                {{ t.berater || ('Allgemein' | t) }}
               </span>
             </button>
           </li>
@@ -48,6 +48,8 @@
     </section>
 
     <div class="rechts">
+      <app-aufgaben-heute />
+
       <section class="karte">
         <div class="kopf">
           <h2>{{ 'Nächste freie Zeiten' | t }}</h2>
@@ -58,7 +60,7 @@
             <li>
               <button type="button" class="zeile frei" (click)="anlegen(f)">
                 <span class="nur-vorlesen">{{ 'Termin anlegen' | t }}:</span>
-                <span>{{ f.datum === heute ? ('Heute' | t) : sprache.tagKurz(f.datum) }}</span>
+                <span>{{ f.datum === heute() ? ('Heute' | t) : sprache.tagKurz(f.datum) }}</span>
                 <strong>{{ f.von }}</strong>
                 <svg lucidePlus size="20"></svg>
               </button>

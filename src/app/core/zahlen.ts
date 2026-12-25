@@ -8,12 +8,17 @@ const EURO = '\u00a0€';
 
 export const formatZahl = (n: number): string => ganz.format(n);
 export const formatBetrag = (n: number): string => cent.format(n) + EURO;
+/** Ohne €-Zeichen, so wie der Betrag in einem Eingabefeld steht. */
+export const formatBetragFeld = (n: number): string => cent.format(n);
 export const formatGanzeEuro = (n: number): string => ganz.format(n) + EURO;
 
-/** Liest „20“, „20,5“ oder „1.020,00“. Gibt null zurück, wenn es kein Betrag über 0 ist. */
+/**
+ * Liest „20“, „20,5“ oder „1.020,00“. Gibt null zurück, wenn es kein Betrag über 0 und unter einer
+ * Million ist, mehr nimmt auch der Server nicht an.
+ */
 export function parseBetrag(text: string): number | null {
   const sauber = text.replace('€', '').trim();
   if (!/^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(sauber)) return null;
   const betrag = Number(sauber.replaceAll('.', '').replace(',', '.'));
-  return betrag > 0 ? betrag : null;
+  return betrag > 0 && betrag < 1_000_000 ? betrag : null;
 }

@@ -1,6 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { finalize } from 'rxjs';
+import { DEMO_LOGIN, IST_DEMO } from '../../core/demo';
 import { AuthService } from '../../core/services';
 import { TPipe } from '../../i18n/pipes';
 import { pflicht } from '../../shared/pruefungen';
@@ -35,7 +37,9 @@ import { Textfeld } from '../../shared/textfeld';
           </p>
         }
         <button type="submit" class="knopf primaer">{{ 'Anmelden' | t }}</button>
-        <p class="klein">{{ 'Prototyp · Demo-Zugang ist schon eingetragen' | t }}</p>
+        @if (istDemo) {
+          <p class="klein">{{ 'Prototyp · Demo-Zugang ist schon eingetragen' | t }}</p>
+        }
       </form>
     </main>
   `,
@@ -105,21 +109,29 @@ export class Login {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
-  /** Nur für die Demo vorausgefüllt. Mit dem echten Backend beide Felder leer lassen. */
+  protected readonly istDemo = IST_DEMO;
+
+  /** Nur in der Demo vorausgefüllt. */
   protected readonly form = inject(NonNullableFormBuilder).group({
-    benutzername: ['defne.duru', pflicht],
-    passwort: ['demo1234', pflicht],
+    benutzername: [DEMO_LOGIN.benutzername, pflicht],
+    passwort: [DEMO_LOGIN.passwort, pflicht],
   });
   protected readonly falsch = signal(false);
+  /** Sonst wäre ein Doppelklick am Server ein zweiter Fehlversuch. */
+  private laeuft = false;
 
   protected anmelden(): void {
     this.falsch.set(false);
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.laeuft) return;
+    this.laeuft = true;
     const { benutzername, passwort } = this.form.getRawValue();
-    this.auth.login(benutzername, passwort).subscribe((ok) => {
-      if (ok) this.router.navigateByUrl('/');
-      else this.falsch.set(true);
-    });
+    this.auth
+      .login(benutzername, passwort)
+      .pipe(finalize(() => (this.laeuft = false)))
+      .subscribe((ok) => {
+        if (ok) this.router.navigateByUrl('/');
+        else this.falsch.set(true);
+      });
   }
 }

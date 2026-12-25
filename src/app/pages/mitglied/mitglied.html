@@ -22,10 +22,12 @@
         <svg lucidePrinter></svg>
         {{ 'Mitgliedsantrag drucken' | t }}
       </button>
-      <button type="button" class="gefahr" cdkMenuItem (cdkMenuItemTriggered)="loeschen(a)">
-        <svg lucideTrash2></svg>
-        {{ 'Löschen' | t }}
-      </button>
+      @if (darfLoeschen()) {
+        <button type="button" class="gefahr" cdkMenuItem (cdkMenuItemTriggered)="loeschen(a)">
+          <svg lucideTrash2></svg>
+          {{ 'Löschen' | t }}
+        </button>
+      }
     </div>
   </ng-template>
 
@@ -93,7 +95,7 @@
           @for (jahr of jahre(a.member); track jahr) {
             <li [class]="marke(a.member, jahr)">
               {{ jahr }}
-              <span class="nur-vorlesen">{{ marke(a.member, jahr) | t }}</span>
+              <span class="nur-vorlesen">{{ markenText(a.member, jahr) | t }}</span>
             </li>
           }
         </ul>
@@ -127,7 +129,10 @@
               [tabindex]="tab() === t.name ? 0 : -1"
               (click)="tab.set(t.name)"
             >
-              {{ t.name | t }} <span>{{ t.anzahl | zahl }}</span>
+              {{ t.name | t }}
+              @if (t.anzahl !== null) {
+                <span>{{ t.anzahl | zahl }}</span>
+              }
             </button>
           }
         </div>
@@ -230,7 +235,7 @@
                           </div>
                         </td>
                         <td class="nowrap" [attr.data-titel]="'Berater:in' | t">
-                          {{ t.berater ?? 'Allgemein' | t }}
+                          {{ t.berater || ('Allgemein' | t) }}
                         </td>
                         <td [attr.data-titel]="'Status' | t">
                           <app-status-label [status]="terminStatus(t)" />
@@ -253,8 +258,13 @@
                   </tbody>
                 </table>
               }
+              @if (termineFehlen()) {
+                <app-ladefehler (nochmal)="ladeTermine()" />
+              }
               <p class="mehr" [class.allein]="!termine().length">
-                <span class="klein">{{ termine().length ? '' : ('Keine Termine' | t) }}</span>
+                <span class="klein">
+                  {{ termine().length || termineFehlen() ? '' : ('Keine Termine' | t) }}
+                </span>
                 <button type="button" class="knopf" (click)="terminAnlegen()">
                   <svg lucideCalendarPlus></svg>
                   {{ 'Termin anlegen' | t }}
@@ -273,7 +283,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (z of zahlungsJahre(); track z.jahr) {
+                  @for (z of zahlungsZeilen(); track $index) {
                     <tr>
                       <td class="kartentitel">
                         <strong>{{ z.jahr }}</strong>
@@ -287,11 +297,15 @@
                       </td>
                       <td [attr.data-titel]="'Status' | t">
                         <span class="mit-marke">
-                          <span
-                            class="marke-klein"
-                            [class]="z.zahlung ? 'bezahlt' : 'offen'"
-                          ></span>
-                          {{ (z.zahlung ? 'bezahlt' : 'offen') | t }}
+                          <span class="marke-klein" [class]="z.marke"></span>
+                          <span>
+                            {{ z.text | t }}
+                            @if (z.offen !== null) {
+                              <span class="klein noch-offen">
+                                {{ 'nochOffen' | satz: { betrag: (z.offen | betrag) } }}
+                              </span>
+                            }
+                          </span>
                         </span>
                       </td>
                     </tr>
@@ -316,13 +330,39 @@
                 @for (d of a.detail.docs; track $index) {
                   <li class="dokument">
                     <svg lucidePaperclip></svg>
-                    <span>{{ d.name }}</span>
+                    @if (adresse(d.id); as link) {
+                      <a [href]="link" target="_blank" rel="noopener">{{ d.name }}</a>
+                    } @else {
+                      <span>{{ d.name }}</span>
+                    }
                     <span class="klein">{{ d.datum }}</span>
                   </li>
                 } @empty {
                   <li class="nichts">{{ 'Keine Einträge' | t }}</li>
                 }
               </ul>
+              <div class="mehr hochladen">
+                <span class="klein">{{ 'PDF oder Foto, bis 10 MB' | t }}</span>
+                <button
+                  type="button"
+                  class="knopf umbruch"
+                  [disabled]="laedtHoch()"
+                  (click)="auswahl.click()"
+                >
+                  <svg lucideUpload></svg>
+                  {{ 'Unterschriebenen Antrag hochladen' | t }}
+                </button>
+                <input
+                  #auswahl
+                  type="file"
+                  hidden
+                  [accept]="antragDateien"
+                  (change)="antragHochladen(auswahl)"
+                />
+                @if (dateiFehler(); as text) {
+                  <p class="feld-fehler" role="alert">{{ text | t }}</p>
+                }
+              </div>
             }
             @case ('Sperrliste') {
               <ul class="liste">

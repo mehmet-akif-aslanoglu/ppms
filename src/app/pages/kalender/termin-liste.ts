@@ -29,7 +29,7 @@ export class TerminListe {
   /** Wechselt zur Tagesansicht dieses Tages. */
   readonly oeffneTag = output<string>();
 
-  protected readonly heute = heute();
+  protected readonly heute = heute;
   protected readonly ende = endeVon;
   protected readonly farbe = leistungsFarbe;
   protected readonly leistung = leistungsName;

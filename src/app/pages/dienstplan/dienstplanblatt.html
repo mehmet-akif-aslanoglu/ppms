@@ -27,22 +27,25 @@
     </tr>
   </thead>
   <tbody>
-    @for (person of alleBerater; track person; let erste = $first) {
+    @for (person of personen(); track person.id; let erste = $first) {
       <tr>
-        <th class="person">{{ person }}</th>
+        <th class="person">{{ person.name }}</th>
         @for (tag of tage(); track tag.datum) {
-          @if (!tag.zu && tag.anwesend; as da) {
+          @if (!tag.zu && tag.anwesend) {
             <td>
-              @if (da.includes(person)) {
+              @if (tag.da.includes(person.id)) {
                 <svg lucideCheck></svg>
                 <span class="nur-vorlesen">{{ 'Anwesend' | t }}</span>
+                @if (tag.rezeptionId === person.id) {
+                  <p>{{ 'Rezeption' | t }}</p>
+                }
               } @else {
                 –
               }
             </td>
           } @else if (erste) {
             <!-- Geschlossen oder nicht geplant gilt für alle, daher ein Feld über alle Zeilen. -->
-            <td [attr.rowspan]="alleBerater.length">
+            <td [attr.rowspan]="personen().length">
               @if (tag.zu; as sperre) {
                 <strong>{{ sperre.grund | t }}</strong>
                 @if (sperre.notiz) {

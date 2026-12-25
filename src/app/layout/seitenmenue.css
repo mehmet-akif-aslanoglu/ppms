@@ -129,7 +129,12 @@ nav app-ungelesen {
   width: 124px;
 }
 
-.darstellung {
+.einstellungen {
+  display: grid;
+  gap: 16px;
+}
+
+.einstellungen .knopf {
   justify-content: flex-start;
   gap: 12px;
   padding: 0 12px;
@@ -153,6 +158,60 @@ nav app-ungelesen {
 .person strong,
 .person .klein {
   display: block;
+}
+
+/* Am Computer soll alles ohne Scrollen Platz haben. Die Zeilen richten sich nach der Fensterhöhe. */
+@media (min-width: 768px) {
+  :host {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .logo {
+    padding: 8px 16px;
+  }
+
+  .suche {
+    height: 40px;
+  }
+
+  nav {
+    gap: 0;
+  }
+
+  nav a {
+    min-height: clamp(32px, 5.4dvh, 44px);
+  }
+
+  .unten {
+    gap: 8px;
+  }
+
+  .einstellungen {
+    display: flex;
+    gap: 4px;
+  }
+
+  .einstellungen .sprache {
+    margin-right: auto;
+    padding-left: 0;
+  }
+
+  .einstellungen .sprache .klein,
+  .einstellungen .knopf span {
+    display: none;
+  }
+
+  .einstellungen .knopf {
+    justify-content: center;
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+
+  .person {
+    padding-top: 8px;
+  }
 }
 
 /* Am Handy kommt das Menü von unten. Die Suche und die meisten Seiten stehen schon in den Leisten. */

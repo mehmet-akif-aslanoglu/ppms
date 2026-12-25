@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
+import { Termin } from '../models';
 import { VERWEIS } from '../nachrichten';
 import { AuthService, MemberService, NachrichtenService, TerminService } from '../services';
 import { BEISPIELNACHRICHTEN } from './beispielnachrichten';
@@ -52,7 +53,7 @@ describe('Mock-Nachrichten', () => {
 
   it('zeigt geänderte Termine sofort und gelöschte Mitglieder nicht mehr', async () => {
     const termin = async () => (await verlauf('u3'))[2].verweise[0];
-    await firstValueFrom(TestBed.inject(TerminService).absagen('t29'));
+    await firstValueFrom(TestBed.inject(TerminService).absagen({ id: 't29' } as Termin));
     expect(await termin()).toMatchObject({ termin: { status: 'Abgesagt' } });
     await firstValueFrom(TestBed.inject(MemberService).remove('2019-200716'));
     expect(await termin()).toMatchObject({ id: 't29', termin: null });
