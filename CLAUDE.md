@@ -46,6 +46,13 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 - Fehlermeldungen beim Laden fehlen noch bei den Zahlen der Übersicht, den Berichten und den Nachrichten. Kommen diese ans Backend, sind sie automatisch da.
 - Website für Kund:innen mit Online-Buchung, SMS an Kund:innen.
 - Später möglich: wiederkehrende Aufgaben, Aufgaben direkt aus Akte oder Chat, Dateien anheften, Berichte nach Jahr und zum Drucken.
+- Gewünscht, aber erst nach dem Backend. Sobald es fertig ist, von selbst daran erinnern:
+  - Briefvorlagen wie Vollmacht, Einspruch und Bestätigung, Name und Adresse sind schon ausgefüllt.
+  - Fristen wie Einspruch oder Klage, möglichst über die Aufgaben: Erinnerung einige Tage vorher und Warnung auf der Übersicht.
+  - Offene und teilweise bezahlte Beiträge als Liste zum Herunterladen unter „Berichte“.
+  - Zahlungserinnerung für offene Mitgliedsbeiträge, als Brief oder E-Mail.
+  - „Erschienen“ oder „nicht erschienen“ mit einem Klick beim Termin, später auch als Auswertung.
+  - Checkliste „Bitte mitbringen“ für jede Leistung, auf Deutsch und Türkisch zum Ausdrucken. Sie hilft auch beim Einschulen neuer Mitarbeiter:innen.
 - Weitere Ideen für die Übersicht: wer heute im Dienst ist, Auslastung der Woche, nächste Schließtage.
 - Den Zoom im Kalender auf einem echten iPad ausprobieren. In Safari am Mac geht er vermutlich nur über die Knöpfe.
 
