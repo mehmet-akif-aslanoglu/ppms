@@ -16,7 +16,10 @@ import {
   DateiAngaben,
   Dienst,
   GeloeschteDatei,
+  Gruppe,
   Leistung,
+  Nachricht,
+  NeueNachricht,
   NeueLeistung,
   NeueSperre,
   NeuerTermin,
@@ -34,7 +37,9 @@ import {
   NeuesMitglied,
   Payment,
   Stammdaten,
+  Unterhaltung,
   Vereinsangaben,
+  Verlaufsteil,
   Zugang,
   ZugangAenderung,
 } from '../models';
@@ -49,6 +54,7 @@ import {
   MemberListe,
   MemberService,
   MitgliedsZeile,
+  NachrichtenService,
   ProtokollListe,
   ProtokollService,
   ReportService,
@@ -63,7 +69,7 @@ import {
 import { MemberFilter } from '../suche';
 import { fehlerInterceptor, fehlerText, leise, selbst } from './fehler';
 
-/** Alle Dienste, die es schon über das Backend gibt, siehe schnittstelle.md dort. */
+/** Alle Dienste über das Backend, siehe schnittstelle.md dort. */
 
 @Injectable()
 export class HttpAuthService extends AuthService {
@@ -460,6 +466,50 @@ export class HttpStatsService extends StatsService {
   }
 }
 
+const UNTERHALTUNGEN = '/api/unterhaltungen';
+
+@Injectable()
+export class HttpNachrichtenService extends NachrichtenService {
+  private readonly http = inject(HttpClient);
+
+  unterhaltungen(): Observable<Unterhaltung[]> {
+    return this.http.get<Unterhaltung[]>(UNTERHALTUNGEN, { context: leise() });
+  }
+
+  nachrichten(unterhaltungId: string, anzahl: number): Observable<Verlaufsteil> {
+    const adresse = `${this.adresse(unterhaltungId)}/nachrichten/laden`;
+    return this.http.post<Verlaufsteil>(adresse, { anzahl }, { context: leise() });
+  }
+
+  /** Ohne Meldung: Die zeigt NachrichtenStand und hebt dabei den Text auf. */
+  senden(unterhaltungId: string, neu: NeueNachricht): Observable<Nachricht> {
+    const adresse = `${this.adresse(unterhaltungId)}/nachrichten`;
+    return this.http.post<Nachricht>(adresse, neu, { context: leise() });
+  }
+
+  gelesen(unterhaltungId: string, nachrichtId: string): Observable<void> {
+    const adresse = `${this.adresse(unterhaltungId)}/gelesen`;
+    return this.http.put<void>(adresse, { nachrichtId }, { context: leise() });
+  }
+
+  beginnen(personenIds: string[], name: string): Observable<Unterhaltung> {
+    return this.http.post<Unterhaltung>(UNTERHALTUNGEN, { personenIds, name });
+  }
+
+  gruppeAendern(id: string, vorher: Gruppe, neu: Gruppe): Observable<Unterhaltung> {
+    return this.http.put<Unterhaltung>(this.adresse(id), { vorher, neu });
+  }
+
+  loeschen(unterhaltungId: string, nachrichtId: string): Observable<void> {
+    const adresse = `${this.adresse(unterhaltungId)}/nachrichten`;
+    return this.http.delete<void>(`${adresse}/${encodeURIComponent(nachrichtId)}`);
+  }
+
+  private adresse(id: string): string {
+    return `${UNTERHALTUNGEN}/${encodeURIComponent(id)}`;
+  }
+}
+
 const BERICHTE = '/api/berichte';
 
 @Injectable()
@@ -488,6 +538,7 @@ export const provideHttpDienste = (): EnvironmentProviders =>
     { provide: LeistungService, useClass: HttpLeistungService },
     { provide: DienstplanService, useClass: HttpDienstplanService },
     { provide: TerminService, useClass: HttpTerminService },
+    { provide: NachrichtenService, useClass: HttpNachrichtenService },
     { provide: StatsService, useClass: HttpStatsService },
     { provide: ReportService, useClass: HttpReportService },
     provideAppInitializer(() => (inject(AuthService) as HttpAuthService).laden()),

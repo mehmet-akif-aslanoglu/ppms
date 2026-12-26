@@ -1,57 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { EMPTY, firstValueFrom, of } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { provideMockServices } from '../../core/mock/mock-services';
-import { Termin } from '../../core/models';
 import { VERWEIS } from '../../core/nachrichten';
-import { AuthService, NachrichtenService, TerminService } from '../../core/services';
+import { AuthService, NachrichtenService } from '../../core/services';
 import { Verlauf } from './verlauf';
 
-const VOM_SERVER: Termin = {
-  id: '77',
-  datum: '15.12.2026',
-  von: '09:00',
-  dauer: 30,
-  leistungId: '1',
-  beraterId: '3',
-  berater: 'Test Berater',
-  mitgliedNr: '',
-  name: 'Test Muster',
-  telefon: '',
-  notiz: '',
-  status: 'Geplant',
-};
+describe('Verlauf', () => {
+  let chat: NachrichtenService;
 
-describe('Termine in Nachrichten', () => {
-  const list = vi.fn();
-
-  /** Ohne `mitBackend` läuft die Demo. */
-  async function richte(mitBackend: boolean): Promise<NachrichtenService> {
-    localStorage.clear();
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter([]),
-        provideMockServices(),
-        mitBackend ? { provide: TerminService, useValue: { list } } : [],
-      ],
-    });
-    await firstValueFrom(TestBed.inject(AuthService).login('defne.duru', 'demo1234'));
-    return TestBed.inject(NachrichtenService);
-  }
-
-  /** Die Knöpfe zum Öffnen eines Termins in dieser Unterhaltung, und der ganze Text. */
-  async function zeige(chat: NachrichtenService, id: string) {
-    const fixture = TestBed.createComponent(Verlauf);
-    fixture.componentRef.setInput('nachrichten', await firstValueFrom(chat.nachrichten(id)));
-    await fixture.whenStable();
-    const seite: HTMLElement = fixture.nativeElement;
-    return {
-      knoepfe: [...seite.querySelectorAll('button.verweis')].map((b) => b.textContent),
-      text: seite.textContent,
-    };
-  }
-
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -59,46 +17,78 @@ describe('Termine in Nachrichten', () => {
         disconnect(): void {}
       },
     );
-    list.mockReset().mockReturnValue(of([VOM_SERVER]));
+    localStorage.clear();
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideMockServices()] });
+    await firstValueFrom(TestBed.inject(AuthService).login('defne.duru', 'demo1234'));
+    chat = TestBed.inject(NachrichtenService);
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('lässt sich in der Demo öffnen', async () => {
-    const chat = await richte(false);
-    const { knoepfe } = await zeige(chat, 'u3');
+  async function zeige(id: string, anzahl = 100) {
+    const teil = await firstValueFrom(chat.nachrichten(id, anzahl));
+    const fixture = TestBed.createComponent(Verlauf);
+    fixture.componentRef.setInput('nachrichten', teil.nachrichten);
+    fixture.componentRef.setInput('mehr', teil.mehr);
+    await fixture.whenStable();
+    const seite: HTMLElement = fixture.nativeElement;
+    return {
+      fixture,
+      seite,
+      knoepfe: [...seite.querySelectorAll('button.verweis')].map((b) => b.textContent),
+      text: seite.textContent,
+    };
+  }
+
+  it('lässt Termine öffnen', async () => {
+    const { knoepfe } = await zeige('u3');
     expect(knoepfe.length).toBeGreaterThan(0);
   });
 
-  it('ist mit Backend ein Beispieltermin nur zum Lesen', async () => {
-    const chat = await richte(true);
-    const { knoepfe, text } = await zeige(chat, 'u3');
+  it('zeigt Gelöschtes nur als Hinweis', async () => {
+    const { knoepfe, text } = await zeige('u5');
     expect(knoepfe).toEqual([]);
-    expect(text).toContain('Erdal Kırsoy');
-    expect(list).not.toHaveBeenCalled();
+    expect(text).toContain('Gelöschtes Mitglied');
+    expect(text).toContain('Gelöschter Termin');
   });
 
-  it('kommt ein selbst eingefügter Termin vom Server und lässt sich öffnen', async () => {
-    const chat = await richte(true);
-    const verweise = [{ art: 'termin' as const, id: '77' }];
-    const neu = await firstValueFrom(chat.senden('u5', { text: VERWEIS, verweise }));
-    expect(neu.verweise[0]).toMatchObject({ termin: { name: 'Test Muster' } });
-    list.mockClear();
-    const { knoepfe } = await zeige(chat, 'u5');
-    expect(knoepfe.at(-1)).toContain('Test Muster');
-    expect(list).toHaveBeenLastCalledWith('10.11.2026', '10.12.2027', true, true);
+  it('zeigt Name und Termin eines selbst eingefügten Verweises', async () => {
+    const verweise = [{ art: 'mitglied' as const, id: '2019-200716' }];
+    await firstValueFrom(chat.senden('u5', { text: VERWEIS, verweise }));
+    const { text } = await zeige('u5');
+    expect(text).toContain('Erdal Kırsoy · 2019 200716');
+  });
 
-    // Ein Mitglied, das nur der Server kennt, ist nicht gelöscht. Zu sehen ist seine Nummer.
-    const mitglied = [{ art: 'mitglied' as const, id: '2026-299999' }];
-    await firstValueFrom(chat.senden('u5', { text: VERWEIS, verweise: mitglied }));
-    const { text } = await zeige(chat, 'u5');
-    expect(text).toContain('2026 299999');
-    expect(text).not.toContain('Die Akte von 0');
-    expect(text.match(/Gelöschtes Mitglied/g)).toHaveLength(1);
+  it('erkennt eigene Nachrichten an der id, auch bei gleichem Namen', async () => {
+    const { nachrichten } = await firstValueFrom(chat.nachrichten('u3', 100));
+    const fixture = TestBed.createComponent(Verlauf);
+    fixture.componentRef.setInput(
+      'nachrichten',
+      nachrichten.map((n) => ({ ...n, von: 'Defne Duru' })),
+    );
+    await fixture.whenStable();
+    const seite: HTMLElement = fixture.nativeElement;
+    expect(seite.querySelectorAll('li.nachricht')).toHaveLength(4);
+    expect(seite.querySelectorAll('li.eigene')).toHaveLength(2);
+    expect(seite.querySelectorAll('button.loeschen')).toHaveLength(2);
+  });
 
-    // Bei einem Ausfall ist trotzdem gesendet.
-    list.mockReturnValue(EMPTY);
-    const nochmal = await firstValueFrom(chat.senden('u5', { text: VERWEIS, verweise }));
-    expect(nochmal.verweise[0]).toMatchObject({ termin: null });
+  it('bietet ältere Nachrichten an und nennt die Frist erst, wenn alle da sind', async () => {
+    const { fixture, seite, text } = await zeige('u3', 2);
+    expect(text).not.toContain('1 Jahr');
+    let verlangt = false;
+    fixture.componentInstance.aeltere.subscribe(() => (verlangt = true));
+    seite.querySelector<HTMLButtonElement>('button.aeltere')!.click();
+    expect(verlangt).toBe(true);
+    expect((await zeige('u3')).text).toContain('1 Jahr');
+  });
+
+  it('zeigt bei einem Ausfall den Ladefehler statt einer leeren Unterhaltung', async () => {
+    const fixture = TestBed.createComponent(Verlauf);
+    fixture.componentRef.setInput('nachrichten', null);
+    await fixture.whenStable();
+    const seite: HTMLElement = fixture.nativeElement;
+    expect(seite.querySelector('app-ladefehler')).not.toBeNull();
+    expect(seite.textContent).not.toContain('Hier steht noch nichts');
   });
 });

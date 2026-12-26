@@ -8,6 +8,8 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
+  signal,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
@@ -17,38 +19,54 @@ import {
   LucideMessageSquare,
   LucidePanelLeftClose,
   LucidePanelLeftOpen,
+  LucidePencil,
   LucidePlus,
   LucideUsers,
 } from '@lucide/angular';
 import {
   EMPTY,
   catchError,
+  defaultIfEmpty,
   filter,
+  finalize,
   fromEvent,
   map,
   mergeWith,
   of,
+  scan,
   startWith,
   switchMap,
+  throwIfEmpty,
 } from 'rxjs';
 import { heute } from '../../core/heute';
-import { Unterhaltung } from '../../core/models';
+import { Unterhaltung, Verlaufsteil } from '../../core/models';
 import { AuthService, NachrichtenService } from '../../core/services';
 import { plusTage } from '../../core/termine';
 import { TPipe } from '../../i18n/pipes';
 import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { Avatar } from '../../shared/avatar';
-import { DIALOG } from '../../shared/dialoge';
+import { DIALOG, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
+import { Ladefehler } from '../../shared/ladefehler';
 import { MeldungService } from '../../shared/meldung';
 import { NachrichtenStand } from '../../shared/nachrichten-stand';
 import { Ungelesen } from '../../shared/ungelesen';
-import { NeueUnterhaltung, NeueUnterhaltungDialog } from './neue-unterhaltung-dialog';
 import { Schreibfeld } from './schreibfeld';
+import { UnterhaltungDialog } from './unterhaltung-dialog';
 import { Verlauf } from './verlauf';
 import { auszug } from './verweis';
 
 const vorname = (name: string): string => name.split(' ')[0];
+
+/** So viele Nachrichten werden zuerst geladen und mit „Ältere anzeigen“ dazu. */
+const SEITE = 100;
+
+interface Geladen {
+  id: string;
+  anzahl: number;
+  /** null bei einem Ausfall ohne Daten. */
+  teil: Verlaufsteil | null;
+}
 
 /**
  * Chat zwischen den Mitarbeiter:innen. Am Computer stehen Liste und Unterhaltung nebeneinander,
@@ -63,8 +81,10 @@ const vorname = (name: string): string => name.split(' ')[0];
     Verlauf,
     Schreibfeld,
     TPipe,
+    Ladefehler,
     LucidePanelLeftClose,
     LucidePanelLeftOpen,
+    LucidePencil,
     LucidePlus,
     LucideUsers,
   ],
@@ -85,7 +105,8 @@ export class Nachrichten {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly sprache = inject(SpracheService);
-  private readonly ich = inject(AuthService).sitzung()?.name;
+  private readonly sitzung = inject(AuthService).sitzung();
+  private readonly ich = this.sitzung?.id;
   protected readonly stand = inject(NachrichtenStand);
 
   /** Die id der offenen Unterhaltung, aus der Adresse. */
@@ -124,19 +145,48 @@ export class Nachrichten {
     ];
   });
 
+  /** Ändern darf die Gruppe, wer sie angelegt hat, und wer fremde Einträge löschen darf. */
+  protected readonly darfAendern = computed(() => {
+    const u = this.offene();
+    if (u?.art !== 'gruppe') return false;
+    return u.angelegtVonId === this.ich || !!this.sitzung?.rechte.includes('fremdes_loeschen');
+  });
+
+  /** Beginnt bei jeder Unterhaltung wieder von vorne. */
+  private readonly anzahl = linkedSignal({ source: this.chat, computation: () => SEITE });
+  private readonly versuch = signal(0);
+  private aeltereVerlangt = false;
+
   /** Lädt auch neu, wenn sich etwas an den Unterhaltungen ändert. */
   protected readonly verlauf = toSignal(
-    toObservable(this.offene).pipe(
-      switchMap((u) =>
+    toObservable(
+      computed(() => ({ u: this.offene(), anzahl: this.anzahl(), versuch: this.versuch() })),
+    ).pipe(
+      switchMap(({ u, anzahl }) =>
         u
-          ? this.nachrichten.nachrichten(u.id).pipe(
-              map((nachrichten) => ({ id: u.id, nachrichten })),
-              catchError(() => EMPTY),
+          ? this.nachrichten.nachrichten(u.id, anzahl).pipe(
+              defaultIfEmpty(null),
+              catchError(() => of(null)),
+              map((teil): Geladen => ({ id: u.id, anzahl, teil })),
             )
           : of(undefined),
       ),
+      // Bei einem Ausfall bleibt stehen, was schon da ist.
+      scan((vorher: Geladen | undefined, neu: Geladen | undefined) => {
+        const verlangt = this.aeltereVerlangt;
+        this.aeltereVerlangt = false;
+        if (!neu || neu.teil || vorher?.id !== neu.id || !vorher.teil) return neu;
+        if (verlangt) this.meldung.zeige('Das konnte nicht geladen werden.', 'hinweis');
+        return vorher;
+      }, undefined),
     ),
   );
+
+  /** Der Verlauf der offenen Unterhaltung. undefined, solange geladen wird. */
+  protected readonly geladen = computed(() => {
+    const verlauf = this.verlauf();
+    return verlauf && verlauf.id === this.offene()?.id ? verlauf : undefined;
+  });
 
   private readonly chatname = viewChild<ElementRef<HTMLElement>>('chatname');
   private readonly schreibfeld = viewChild(Schreibfeld);
@@ -154,18 +204,21 @@ export class Nachrichten {
 
     let gemeldet: string | undefined;
     effect(() => {
-      const verlauf = this.verlauf();
-      const letzte = verlauf?.nachrichten.at(-1);
+      const letzte = this.geladen()?.teil?.nachrichten.at(-1);
       const offene = this.offene();
       if (!letzte || !offene?.ungelesen || !this.tabSichtbar()) return;
       // Erst wenn die neueste Nachricht wirklich dasteht, und für jede nur einmal.
       if (letzte.id !== offene.letzte?.id || letzte.id === gemeldet) return;
       gemeldet = letzte.id;
-      this.nachrichten.gelesen(offene.id, letzte.id).subscribe({
-        next: () => this.stand.neuLaden(),
-        // Dann bleibt sie ungelesen, bis es beim nächsten Laden klappt.
-        error: () => (gemeldet = undefined),
-      });
+      this.nachrichten
+        .gelesen(offene.id, letzte.id)
+        // Mit Backend endet ein Ausfall ohne Wert, ohne Fehler.
+        .pipe(throwIfEmpty())
+        .subscribe({
+          next: () => this.stand.neuLaden(),
+          // Dann bleibt sie ungelesen, bis es beim nächsten Laden klappt.
+          error: () => (gemeldet = undefined),
+        });
     });
 
     // Am Handy zurück in der Liste: Der Fokus kommt wieder auf die Unterhaltung, die offen war.
@@ -190,8 +243,8 @@ export class Nachrichten {
 
   protected auszug(u: Unterhaltung): string {
     if (!u.letzte) return this.sprache.t('Noch keine Nachrichten');
-    const { von } = u.letzte;
-    const wer = von === this.ich ? this.sprache.t('Du') : u.art === 'direkt' ? '' : vorname(von);
+    const { von, vonId } = u.letzte;
+    const wer = vonId === this.ich ? this.sprache.t('Du') : u.art === 'direkt' ? '' : vorname(von);
     return (wer && `${wer}: `) + auszug(u.letzte, (text) => this.sprache.t(text));
   }
 
@@ -214,29 +267,67 @@ export class Nachrichten {
   }
 
   protected neueUnterhaltung(): void {
+    this.dialogFuer(null, 'Neue Unterhaltung').subscribe((neu) => {
+      if (!neu) return this.stand.neuLaden();
+      this.stand.nimmAuf(neu);
+      this.oeffne(neu.id);
+    });
+  }
+
+  protected bearbeite(gruppe: Unterhaltung): void {
+    // Auch nach „Abbrechen“ neu laden: Wurde etwas abgelehnt, steht danach der neue Stand da.
+    this.dialogFuer(gruppe, 'Gruppe bearbeiten').subscribe((neu) =>
+      neu ? this.stand.nimmAuf(neu) : this.stand.neuLaden(),
+    );
+  }
+
+  protected aeltere(anzahl: number): void {
+    this.aeltereVerlangt = true;
+    this.anzahl.set(anzahl + SEITE);
+    this.versuch.update((n) => n + 1);
+  }
+
+  protected nochmal(): void {
+    this.versuch.update((n) => n + 1);
+  }
+
+  protected loesche(unterhaltung: string, nachricht: string): void {
+    const frage: Rueckfrage = {
+      titel: 'Nachricht löschen?',
+      text: 'Die Nachricht verschwindet bei allen.',
+      knopf: 'Löschen',
+    };
     this.dialog
-      .open<NeueUnterhaltung>(NeueUnterhaltungDialog, {
+      .open<boolean>(RueckfrageDialog, {
         ...DIALOG,
-        autoFocus: 'input',
-        ariaLabel: this.sprache.t('Neue Unterhaltung'),
+        ariaLabel: this.sprache.t(frage.titel),
+        data: frage,
       })
       .closed.pipe(
-        filter((neu) => neu !== undefined),
-        switchMap(({ personen, name }) => this.nachrichten.beginnen(personen, name)),
+        filter(Boolean),
+        switchMap(() =>
+          this.nachrichten
+            .loeschen(unterhaltung, nachricht)
+            .pipe(finalize(() => this.stand.neuLaden())),
+        ),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe({
-        next: (neu) => {
-          this.stand.nimmAuf(neu);
-          this.oeffne(neu.id);
-        },
-        error: () =>
-          this.meldung.zeige('Speichern fehlgeschlagen. Bitte noch einmal versuchen.', 'hinweis'),
-      });
+      .subscribe();
+  }
+
+  private dialogFuer(gruppe: Unterhaltung | null, titel: string) {
+    return this.dialog
+      .open<Unterhaltung>(UnterhaltungDialog, {
+        ...DIALOG,
+        autoFocus: 'input',
+        ariaLabel: this.sprache.t(titel),
+        data: gruppe,
+      })
+      .closed.pipe(takeUntilDestroyed(this.destroyRef));
   }
 
   private andere(u: Unterhaltung): string[] {
-    return u.personen.filter((p) => p !== this.ich);
+    return u.personen.filter((p) => p.id !== this.ich).map((p) => p.name);
   }
 
   private fokussiere(wer: string): void {

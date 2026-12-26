@@ -43,4 +43,15 @@ describe('NachrichtenStand', () => {
     expect(stand.entwuerfe.size).toBe(0);
     expect(stand.unterhaltungen()).toBeUndefined();
   });
+
+  it('hebt den Text auch auf, wenn man sich inzwischen neu angemeldet hat', async () => {
+    const antwort = new Subject<Nachricht>();
+    TestBed.inject(NachrichtenService).senden = () => antwort;
+    stand.senden('u1', inhalt).subscribe();
+    // Nach einer abgelaufenen Anmeldung: dieselbe Person, aber eine neue Sitzung.
+    await firstValueFrom(auth.login('defne.duru', 'demo1234'));
+    TestBed.tick();
+    antwort.complete();
+    expect(stand.gescheitert()).toEqual([{ unterhaltung: 'u1', inhalt }]);
+  });
 });

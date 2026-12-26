@@ -16,6 +16,16 @@
   text-align: center;
 }
 
+.aeltere {
+  display: flex;
+  margin: 0 auto 12px;
+}
+
+.loeschen {
+  flex: none;
+  color: var(--text-3);
+}
+
 .leer {
   padding: 24px 0;
   text-align: center;
@@ -98,6 +108,10 @@ ul {
 }
 
 @media (hover: hover) {
+  .nachricht:not(:hover) .loeschen:not(:focus-visible) {
+    opacity: 0;
+  }
+
   a.verweis:hover,
   button.verweis:hover {
     background: var(--raised);

@@ -14,6 +14,9 @@
         <svg lucidePlus></svg>
         {{ 'Neue Unterhaltung' | t }}
       </button>
+      @if (!stand.unterhaltungen() && stand.ausfall()) {
+        <app-ladefehler (nochmal)="stand.nochmal()" />
+      }
       @for (gruppe of gruppen(); track gruppe.titel) {
         @if (gruppe.unterhaltungen.length) {
           <h2>{{ gruppe.titel | t }}</h2>
@@ -81,8 +84,27 @@
               <p class="klein">{{ mitglieder(u) | t }}</p>
             }
           </div>
+          @if (darfAendern()) {
+            @let titel = 'Gruppe bearbeiten' | t;
+            <button
+              type="button"
+              class="knopf still nur-icon aendern"
+              [title]="titel"
+              [attr.aria-label]="titel"
+              (click)="bearbeite(u)"
+            >
+              <svg lucidePencil></svg>
+            </button>
+          }
         </header>
-        <app-verlauf [nachrichten]="verlauf()?.id === u.id ? verlauf()?.nachrichten : undefined" />
+        @let v = geladen();
+        <app-verlauf
+          [nachrichten]="v ? (v.teil?.nachrichten ?? null) : undefined"
+          [mehr]="!!v?.teil?.mehr"
+          (aeltere)="aeltere(v!.anzahl)"
+          (loeschen)="loesche(u.id, $event)"
+          (nochmal)="nochmal()"
+        />
         <app-schreibfeld [unterhaltung]="u.id" />
       </section>
     } @empty {

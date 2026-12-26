@@ -5,11 +5,13 @@ import {
   EMPTY,
   Observable,
   catchError,
+  defaultIfEmpty,
   interval,
   merge,
   of,
   switchMap,
   tap,
+  throwIfEmpty,
 } from 'rxjs';
 import { Nachricht, NachrichtInhalt, Unterhaltung } from '../core/models';
 import { AuthService, NachrichtenService } from '../core/services';
@@ -32,6 +34,9 @@ export class NachrichtenStand {
   private readonly _unterhaltungen = signal<Unterhaltung[] | undefined>(undefined);
   /** undefined, solange geladen wird. */
   readonly unterhaltungen = this._unterhaltungen.asReadonly();
+  private readonly _ausfall = signal(false);
+  /** Das letzte Laden ist fehlgeschlagen. */
+  readonly ausfall = this._ausfall.asReadonly();
 
   readonly ungelesen = computed(() =>
     (this.unterhaltungen() ?? []).reduce((summe, u) => summe + u.ungelesen, 0),
@@ -51,14 +56,22 @@ export class NachrichtenStand {
         switchMap((sitzung) =>
           sitzung
             ? merge(this.stand, interval(ALLE_30_SEKUNDEN)).pipe(
-                // Bei einem Ausfall bleiben die alten Daten stehen, bis es wieder klappt.
-                switchMap(() => this.nachrichten.unterhaltungen().pipe(catchError(() => EMPTY))),
+                switchMap(() =>
+                  this.nachrichten.unterhaltungen().pipe(
+                    defaultIfEmpty(null),
+                    catchError(() => of(null)),
+                  ),
+                ),
               )
             : of(undefined),
         ),
         takeUntilDestroyed(),
       )
-      .subscribe((alle) => this._unterhaltungen.set(alle));
+      .subscribe((alle) => {
+        this._ausfall.set(alle === null);
+        // Bei einem Ausfall bleiben die alten Daten stehen, bis es wieder klappt.
+        if (alle !== null) this._unterhaltungen.set(alle);
+      });
 
     effect(() => {
       if (this.sitzung()) return;
@@ -71,13 +84,16 @@ export class NachrichtenStand {
 
   /** Schlägt das Senden fehl, geht der Text nicht verloren, auch wenn man inzwischen woanders ist. */
   senden(unterhaltung: string, inhalt: NachrichtInhalt): Observable<Nachricht> {
-    const sitzung = this.sitzung();
+    const person = this.sitzung()?.id;
     const verweise = inhalt.verweise.map(({ art, id }) => ({ art, id }));
     return this.nachrichten.senden(unterhaltung, { text: inhalt.text, verweise }).pipe(
+      // Mit Backend endet eine gescheiterte Anfrage ohne Wert, ohne Fehler.
+      throwIfEmpty(),
       tap(() => this.neuLaden()),
       catchError(() => {
         // Nach dem Abmelden darf nichts mehr davon im Speicher landen.
-        if (sitzung && this.sitzung() === sitzung) {
+        // Verglichen wird die id: Nach einer abgelaufenen Anmeldung ist die Sitzung neu.
+        if (person && this.sitzung()?.id === person) {
           this.gescheitert.update((alle) => [...alle, { unterhaltung, inhalt }]);
           this.meldung.zeige('Senden fehlgeschlagen. Bitte noch einmal versuchen.', 'hinweis');
         }
@@ -86,11 +102,19 @@ export class NachrichtenStand {
     );
   }
 
-  /** Eine neue Unterhaltung ist sofort da, nicht erst nach dem nächsten Laden. */
+  /** Eine neue oder geänderte Unterhaltung ist sofort da, nicht erst nach dem nächsten Laden. */
   nimmAuf(neu: Unterhaltung): void {
     this._unterhaltungen.update((alle = []) =>
-      alle.some((u) => u.id === neu.id) ? alle : [neu, ...alle],
+      alle.some((u) => u.id === neu.id)
+        ? alle.map((u) => (u.id === neu.id ? neu : u))
+        : [neu, ...alle],
     );
+    this.neuLaden();
+  }
+
+  /** Nach „Noch einmal versuchen“. */
+  nochmal(): void {
+    this._ausfall.set(false);
     this.neuLaden();
   }
 

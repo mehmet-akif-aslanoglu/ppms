@@ -1,5 +1,13 @@
 <div #inhalt>
-  <p class="klein frist">{{ 'Nachrichten werden nach 1 Jahr gelöscht.' | t }}</p>
+  @if (nachrichten() === null) {
+    <app-ladefehler (nochmal)="nochmal.emit()" />
+  } @else if (mehr()) {
+    <button type="button" class="knopf aeltere" (click)="zeigeAeltere()">
+      {{ 'Ältere anzeigen' | t }}
+    </button>
+  } @else if (zeilen()) {
+    <p class="klein frist">{{ 'Nachrichten werden nach 1 Jahr gelöscht.' | t }}</p>
+  }
   @if (zeilen()?.length === 0) {
     <p class="leer">{{ 'Hier steht noch nichts. Schreib die erste Nachricht.' | t }}</p>
   }
@@ -9,7 +17,18 @@
         <li class="tag">{{ tag(n.datum) }}</li>
       }
       <li class="nachricht" [class.eigene]="n.eigene">
-        @if (!n.eigene) {
+        @if (n.eigene) {
+          @let loeschtext = 'Nachricht löschen' | t;
+          <button
+            type="button"
+            class="knopf still nur-icon loeschen"
+            [title]="loeschtext"
+            [attr.aria-label]="loeschtext"
+            (click)="loeschen.emit(n.id)"
+          >
+            <svg lucideTrash2 size="20"></svg>
+          </button>
+        } @else {
           <app-avatar [name]="n.von" />
         }
         <div>
@@ -31,11 +50,6 @@
                   <span class="verweis weg">
                     <svg lucideUserX size="16"></svg>
                     <span>{{ verweisText(v) | t }}</span>
-                  </span>
-                } @else if (v.nurLesen && v.termin?.status === 'Geplant') {
-                  <span class="verweis">
-                    <svg lucideCalendarDays size="16"></svg>
-                    <span>{{ verweisText(v) }}</span>
                   </span>
                 } @else if (v.termin?.status === 'Geplant') {
                   <button type="button" class="verweis" (click)="oeffne(v.termin!)">

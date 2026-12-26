@@ -7,7 +7,6 @@ import { beitragFuer } from '../beitraege';
 import { formatDatum, jahrVon, parseDatum, sortierwert } from '../datum';
 import {
   Art,
-  BERATER,
   Beratung,
   Detail,
   MarkStatus,
@@ -18,6 +17,7 @@ import {
   SOURCES,
   Topic,
 } from '../models';
+import { BERATER } from './beispielpersonen';
 import { personId } from './beispielpersonen';
 
 const YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];

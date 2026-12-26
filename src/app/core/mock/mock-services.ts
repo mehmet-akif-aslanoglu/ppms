@@ -22,6 +22,7 @@ import {
   Dienst,
   Doc,
   GeloeschteDatei,
+  Gruppe,
   KontaktArt,
   Leistung,
   Member,
@@ -46,6 +47,7 @@ import {
   Termin,
   Unterhaltung,
   Vereinsangaben,
+  Verlaufsteil,
   Verweis,
   memberKey,
   memberName,
@@ -71,7 +73,7 @@ import {
   MitgliedsZeile,
   ZahlungsZeile,
 } from '../services';
-import { istAbgelaufen } from '../nachrichten';
+import { MAX_GRUPPENNAME, istAbgelaufen } from '../nachrichten';
 import { MemberFilter, passtZuFilter, passtZurSuche } from '../suche';
 import { istFrei, plusTage } from '../termine';
 import { ART_COUNTS, COUNSELLOR_CHART, PERIODS, SOURCE_COUNTS, VORJAHR } from './beispieldaten';
@@ -816,85 +818,148 @@ export class MockTerminService extends TerminService {
 export class MockNachrichtenService extends NachrichtenService {
   private readonly store = inject(MockStore);
   private readonly sitzung = inject(AuthService).sitzung;
-  private readonly termine = inject(TerminService);
-  /** Mit Backend kommen die Termine vom Server, die Beispieltermine gibt es dort nicht. */
-  private readonly nurBeispiele = !(this.termine instanceof MockTerminService);
 
   unterhaltungen(): Observable<Unterhaltung[]> {
-    return defer(() => {
-      const meine = this.meine();
-      const letzte = meine.map((u) => this.verlauf(u).at(-1)).filter((n) => n !== undefined);
-      return this.vomServer(letzte).pipe(map((server) => meine.map((u) => this.zeige(u, server))));
-    });
+    return antwort(() => this.meine().map((u) => this.zeige(u)));
   }
 
-  nachrichten(unterhaltungId: string): Observable<Nachricht[]> {
-    return defer(() => {
+  nachrichten(unterhaltungId: string, anzahl: number): Observable<Verlaufsteil> {
+    return antwort(() => {
       const verlauf = this.verlauf(this.finde(unterhaltungId));
-      return this.vomServer(verlauf).pipe(
-        map((server) => verlauf.map((n) => this.loeseAuf(n, server))),
-      );
+      return {
+        nachrichten: verlauf.slice(-anzahl).map((n) => this.loeseAuf(n)),
+        mehr: verlauf.length > anzahl,
+      };
     });
   }
 
   senden(unterhaltungId: string, neu: NeueNachricht): Observable<Nachricht> {
-    return defer(() => {
+    return antwort(() => {
       const alt = this.finde(unterhaltungId);
       const nachricht: MockNachricht = {
         ...neu,
         id: crypto.randomUUID(),
-        von: this.ich(),
+        vonId: this.ich(),
         datum: heute(),
         zeit: jetzt(),
       };
-      this.nachVorne({
-        ...alt,
-        nachrichten: [...alt.nachrichten, nachricht],
-        gelesenBis: nachricht.id,
-      });
-      // Gesendet ist die Nachricht auch dann, wenn der Termin gerade nicht zu laden ist.
-      return this.vomServer([nachricht]).pipe(
-        defaultIfEmpty([]),
-        map((server) => this.loeseAuf(nachricht, server)),
-      );
+      this.nachVorne({ ...alt, nachrichten: [...alt.nachrichten, nachricht] });
+      return this.loeseAuf(nachricht);
     });
   }
 
   gelesen(unterhaltungId: string, nachrichtId: string): Observable<void> {
     return antwort(() => {
       const alt = this.finde(unterhaltungId);
-      this.store.unterhaltungen.update((alle) =>
-        alle.map((u) => (u === alt ? { ...alt, gelesenBis: nachrichtId } : u)),
-      );
+      const stelle = (id: string | null) => alt.nachrichten.findIndex((n) => n.id === id);
+      // Nie zurück.
+      if (stelle(nachrichtId) > stelle(alt.gelesenBis)) {
+        this.ersetze({ ...alt, gelesenBis: nachrichtId });
+      }
     });
   }
 
-  beginnen(personen: string[], name: string): Observable<Unterhaltung> {
+  beginnen(personenIds: string[], name: string): Observable<Unterhaltung> {
     return antwort(() => {
-      const direkt = personen.length === 1;
-      const vorhanden = this.meine().find(
-        (u) => direkt && u.art === 'direkt' && u.personen.includes(personen[0]),
+      const ich = this.ich();
+      const direkt = personenIds.length === 1;
+      this.pruefe(
+        personenIds.length > 0 &&
+          new Set(personenIds).size === personenIds.length &&
+          personenIds.every((id) => id !== ich && this.aktiv(id)) &&
+          (direkt || passtAlsName(name)),
       );
-      if (vorhanden) return this.zeige(vorhanden, []);
+      const vorhanden = this.meine().find(
+        (u) => direkt && u.art === 'direkt' && u.personenIds.includes(personenIds[0]),
+      );
+      if (vorhanden) return this.zeige(vorhanden);
       const neu: MockUnterhaltung = {
         id: crypto.randomUUID(),
         art: direkt ? 'direkt' : 'gruppe',
-        name: direkt ? '' : name,
-        personen: [this.ich(), ...personen],
+        name: direkt ? '' : name.trim(),
+        angelegtVonId: direkt ? '' : ich,
+        personenIds: [ich, ...personenIds],
         nachrichten: [],
         gelesenBis: null,
+        verborgen: {},
       };
       this.nachVorne(neu);
-      return this.zeige(neu, []);
+      return this.zeige(neu);
     });
   }
 
+  gruppeAendern(id: string, vorher: Gruppe, neu: Gruppe): Observable<Unterhaltung> {
+    return antwort(() => {
+      const alt = this.finde(id);
+      const ich = this.ich();
+      this.pruefe(
+        alt.art === 'gruppe' &&
+          (alt.angelegtVonId === ich || !!this.sitzung()?.rechte.includes('fremdes_loeschen')),
+      );
+      // Gesperrte bleiben in der Gruppe und zählen beim Vergleichen nicht.
+      const gesperrte = alt.personenIds.filter((p) => !this.aktiv(p));
+      const ohneGesperrte = (ids: string[]) => ids.filter((p) => !gesperrte.includes(p));
+      const gleich = (a: string[], b: string[]) =>
+        a.length === b.length && a.every((p) => b.includes(p));
+
+      const dabei = ohneGesperrte(alt.personenIds).filter((p) => p !== ich);
+      const andere = ohneGesperrte(neu.personenIds);
+      const name = neu.name.trim();
+      this.pruefe(
+        passtAlsName(name) &&
+          andere.length > 0 &&
+          new Set(neu.personenIds).size === neu.personenIds.length &&
+          andere.every((p) => p !== ich && this.aktiv(p)) &&
+          (!dabei.includes(alt.angelegtVonId) || andere.includes(alt.angelegtVonId)),
+      );
+      if (name === alt.name && gleich(andere, dabei)) return this.zeige(alt);
+      this.pruefe(vorher.name === alt.name && gleich(ohneGesperrte(vorher.personenIds), dabei));
+
+      const personenIds = [ich, ...andere, ...gesperrte];
+      const verborgen = Object.fromEntries(
+        personenIds.map((p) => [
+          p,
+          alt.personenIds.includes(p) ? (alt.verborgen[p] ?? []) : alt.nachrichten.map((n) => n.id),
+        ]),
+      );
+      const gruppe = { ...alt, name, personenIds, verborgen };
+      this.ersetze(gruppe);
+      return this.zeige(gruppe);
+    });
+  }
+
+  loeschen(unterhaltungId: string, nachrichtId: string): Observable<void> {
+    return antwort(() => {
+      const alt = this.finde(unterhaltungId);
+      const weg = this.verlauf(alt).find((n) => n.id === nachrichtId);
+      this.pruefe(weg?.vonId === this.ich());
+      const stelle = alt.nachrichten.indexOf(weg!);
+      this.ersetze({
+        ...alt,
+        nachrichten: alt.nachrichten.filter((n) => n !== weg),
+        // Sonst gälte wieder alles als ungelesen.
+        gelesenBis:
+          alt.gelesenBis === nachrichtId
+            ? (alt.nachrichten[stelle - 1]?.id ?? null)
+            : alt.gelesenBis,
+      });
+    });
+  }
+
+  private pruefe(erlaubt: boolean): void {
+    if (!erlaubt) throw new Error('Das ist nicht erlaubt.');
+  }
+
   private ich(): string {
-    return this.sitzung()?.name ?? '';
+    return this.sitzung()?.id ?? '';
+  }
+
+  private aktiv(id: string): boolean {
+    return this.store.personen().some((p) => p.id === id && p.aktiv);
   }
 
   private meine(): MockUnterhaltung[] {
-    return this.store.unterhaltungen().filter((u) => u.personen.includes(this.ich()));
+    return this.store.unterhaltungen().filter((u) => u.personenIds.includes(this.ich()));
   }
 
   private finde(id: string): MockUnterhaltung {
@@ -907,27 +972,17 @@ export class MockNachrichtenService extends NachrichtenService {
     this.store.unterhaltungen.update((alle) => [neu, ...alle.filter((u) => u.id !== neu.id)]);
   }
 
-  private verlauf = (u: MockUnterhaltung): MockNachricht[] =>
-    u.nachrichten.filter((n) => !istAbgelaufen(n.datum));
-
-  /**
-   * Die Termine, die die Beispieldaten nicht kennen: höchstens eine Abfrage je Laden. Bei einem
-   * Ausfall endet sie ohne Wert.
-   */
-  private vomServer(nachrichten: MockNachricht[]): Observable<Termin[]> {
-    const unbekannt = nachrichten.some((n) =>
-      n.verweise.some((v) => v.art === 'termin' && !this.beispielTermin(v.id)),
-    );
-    if (!unbekannt) return of([]);
-    return this.termine.list(plusTage(heute(), -30), plusTage(heute(), 365), true, true);
+  private ersetze(neu: MockUnterhaltung): void {
+    this.store.unterhaltungen.update((alle) => alle.map((u) => (u.id === neu.id ? neu : u)));
   }
 
-  private beispielTermin(id: string): Termin | undefined {
-    return this.store.termine().find((t) => t.id === id);
+  private verlauf(u: MockUnterhaltung): MockNachricht[] {
+    const davor = u.verborgen[this.ich()] ?? [];
+    return u.nachrichten.filter((n) => !istAbgelaufen(n.datum) && !davor.includes(n.id));
   }
 
-  private zeige(u: MockUnterhaltung, server: Termin[]): Unterhaltung {
-    const { id, art, name, personen } = u;
+  private zeige(u: MockUnterhaltung): Unterhaltung {
+    const { id, art, name, angelegtVonId } = u;
     const verlauf = this.verlauf(u);
     const letzte = verlauf.at(-1);
     const neue = verlauf.slice(verlauf.findIndex((n) => n.id === u.gelesenBis) + 1);
@@ -935,30 +990,31 @@ export class MockNachrichtenService extends NachrichtenService {
       id,
       art,
       name,
-      personen,
-      ungelesen: neue.filter((n) => n.von !== this.ich()).length,
-      letzte: letzte ? this.loeseAuf(letzte, server) : null,
+      angelegtVonId,
+      personen: u.personenIds
+        .filter((p) => art === 'direkt' || this.aktiv(p))
+        .map((p) => ({ id: p, name: this.store.personName(p) }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'de')),
+      ungelesen: neue.filter((n) => n.vonId !== this.ich()).length,
+      letzte: letzte ? this.loeseAuf(letzte) : null,
     };
   }
 
   /** Setzt ein, wie das Mitglied und der Termin jetzt heißen. Gelöschte sind null. */
-  private loeseAuf(n: MockNachricht, server: Termin[]): Nachricht {
+  private loeseAuf(n: MockNachricht): Nachricht {
     const verweise = n.verweise.map(({ art, id }): Verweis => {
       if (art === 'termin') {
-        const beispiel = this.beispielTermin(id);
-        const termin = beispiel ?? server.find((t) => t.id === id) ?? null;
-        return beispiel && this.nurBeispiele
-          ? { art, id, termin, nurLesen: true }
-          : { art, id, termin };
+        return { art, id, termin: this.store.termine().find((t) => t.id === id) ?? null };
       }
       const akte = this.store.finde(id);
-      // Das gelöschte Mitglied der Beispiele hat keine richtige Nummer. Die anderen kennt der Server.
-      const unbekannt = this.nurBeispiele && id.includes('-') ? '' : null;
-      return { art, id, name: akte ? memberName(akte.member) : unbekannt };
+      return { art, id, name: akte ? memberName(akte.member) : null };
     });
-    return { ...n, verweise };
+    return { ...n, von: this.store.personName(n.vonId), verweise };
   }
 }
+
+const passtAlsName = (name: string): boolean =>
+  !!name.trim() && name.trim().length <= MAX_GRUPPENNAME;
 
 // ---------- Übersicht ----------
 
@@ -1092,7 +1148,7 @@ export class MockReportService extends ReportService {
   }
 }
 
-/** Die Beispiel-Dienste. Im Build „backend“ ersetzt core/dienste.backend.ts alle bis auf die Nachrichten. */
+/** Die Beispiel-Dienste, nur für die Demo. */
 export const provideMockServices = (): Provider[] => [
   { provide: AuthService, useClass: MockAuthService },
   { provide: AufgabenService, useClass: MockAufgabenService },

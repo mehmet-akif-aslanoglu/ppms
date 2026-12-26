@@ -1,19 +1,26 @@
 /** Erfundene Nachrichten, passend zu den Beispielterminen und zum festen Datum in heute.ts. */
-import { BERATER, NeueNachricht, Unterhaltung, memberKey } from '../models';
+import { NeueNachricht, Unterhaltung, memberKey } from '../models';
 import { VERWEIS } from '../nachrichten';
 import { initialMembers } from './beispieldaten';
+import { BERATER, personId } from './beispielpersonen';
 
 export interface MockNachricht extends NeueNachricht {
   id: string;
-  von: string;
+  vonId: string;
   datum: string;
   zeit: string;
 }
 
-export interface MockUnterhaltung extends Pick<Unterhaltung, 'id' | 'art' | 'name' | 'personen'> {
+export interface MockUnterhaltung extends Pick<
+  Unterhaltung,
+  'id' | 'art' | 'name' | 'angelegtVonId'
+> {
+  personenIds: string[];
   nachrichten: MockNachricht[];
   /** Die letzte Nachricht, die Defne gelesen hat. Anmelden kann man sich nur mit ihrem Zugang. */
   gelesenBis: string | null;
+  /** Je Person die Nachrichten von vor ihrem Beitritt, die sieht sie nicht. */
+  verborgen: Readonly<Record<string, readonly string[]>>;
 }
 
 const [DEFNE, TANER, NAZLI, , SELIN] = BERATER;
@@ -32,7 +39,7 @@ function nachricht([von, datum, zeit, text]: Zeile, id: string): MockNachricht {
     );
     return VERWEIS;
   });
-  return { id, von, datum, zeit, text: mitPlatzhaltern, verweise };
+  return { id, vonId: personId(von), datum, zeit, text: mitPlatzhaltern, verweise };
 }
 
 const unterhaltung = (
@@ -42,13 +49,16 @@ const unterhaltung = (
   personen: string[],
   ungelesen: number,
   zeilen: Zeile[],
+  angelegtVon = '',
 ): MockUnterhaltung => {
   const nachrichten = zeilen.map((zeile, i) => nachricht(zeile, `${id}-${i + 1}`));
   return {
     id,
     art,
     name,
-    personen,
+    angelegtVonId: angelegtVon && personId(angelegtVon),
+    personenIds: personen.map(personId),
+    verborgen: {},
     nachrichten,
     gelesenBis: nachrichten.at(-1 - ungelesen)?.id ?? null,
   };
@@ -76,7 +86,7 @@ export const BEISPIELNACHRICHTEN: MockUnterhaltung[] = [
     [TANER, '03.12.2026', '10:15', '{m200716} war gerade da. Für den Antrag fehlen noch Unterlagen.'],
     [DEFNE, '03.12.2026', '10:22', 'Danke. Gibt es schon einen neuen Termin?'],
     [TANER, '03.12.2026', '10:25', 'Ja: {t29}'],
-  ]),
+  ], DEFNE),
   unterhaltung('u5', 'direkt', '', [DEFNE, SELIN], 0, [
     [SELIN, '02.12.2026', '11:00', 'Die Akte von {m0} ist gelöscht. Damit ist auch {t0} weg.'],
     [DEFNE, '02.12.2026', '11:05', 'Danke für die Info.'],

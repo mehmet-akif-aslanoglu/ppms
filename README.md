@@ -2,7 +2,7 @@
 
 Das Frontend der internen Mitgliederverwaltung: Mitglieder suchen, Termine im Kalender planen, den Dienstplan führen, Leistungen verwalten, sich im Team Nachrichten schreiben, Beratungen und Zahlungen erfassen, Mitglieder anlegen, Antrag drucken und Berichte exportieren. Alles auf Deutsch und Türkisch.
 
-Gebaut mit Angular, eigenem CSS und `@angular/cdk` für Dialoge und Menüs. **Ohne weitere Angaben startet die Demo:** Alle Daten sind erfunden und liegen nur im Speicher. Fast alles lässt sich schon mit einem Backend verbinden, siehe [Demo und Backend](#demo-und-backend). Es fehlen noch die Nachrichten.
+Gebaut mit Angular, eigenem CSS und `@angular/cdk` für Dialoge und Menüs. **Ohne weitere Angaben startet die Demo:** Alle Daten sind erfunden und liegen nur im Speicher. Mit einem Backend kommen alle Daten vom Server, siehe [Demo und Backend](#demo-und-backend).
 
 ## Starten
 
@@ -39,7 +39,7 @@ Zum Hosten den Inhalt von `dist/perspektive-frontend/browser` hochladen, und zwa
 - Termine sind normalerweise „Allgemein“, also ohne feste Berater:in. Alle können jede Leistung übernehmen, deshalb sind so viele Termine gleichzeitig möglich, wie laut Dienstplan Personen da und nicht an der Rezeption sind. Ist für einen Tag nichts eingetragen, gelten alle als anwesend.
 - „Aufgaben“ sehen und abhaken alle. Löschen darf nur, wer eine Aufgabe angelegt hat, und wer das Recht `fremdes_loeschen` hat. Auf der Übersicht und als Zahl im Menü stehen die offenen Aufgaben, die heute fällig oder überfällig und für einen selbst oder für alle sind.
 - Unter „Dateien“ liegen allgemeine Dateien wie leere Formulare und Vorlagen in Ordnern, Unterlagen von Mitgliedern gehören in die Akte. Erlaubt sind PDF, Fotos und Office-Dateien bis 10 MB (`src/app/core/dateien.ts`). Gelöschte Dateien bleiben 30 Tage im Papierkorb. Eine Datei löschen darf, wer sie hochgeladen hat oder das Recht `fremdes_loeschen` hat, Ordner nur mit diesem Recht. In der Demo bleibt Hochgeladenes bis zum Neuladen.
-- „Nachrichten“ ist ein Chat nur zwischen Mitarbeiter:innen, mit „Alle“, Gruppen und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Beides lässt sich in der Nachricht anklicken und zeigt immer den aktuellen Stand. Nachrichten verschwinden nach einem Jahr. In der Demo antwortet niemand.
+- „Nachrichten“ ist ein Chat nur zwischen Mitarbeiter:innen, mit „Alle“, Gruppen und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Beides lässt sich in der Nachricht anklicken und zeigt immer den aktuellen Stand. Eine Gruppe ändern darf, wer sie angelegt hat oder das Recht `fremdes_loeschen` hat. Wer dazukommt, sieht nichts Älteres. Eigene Nachrichten lassen sich löschen. Nachrichten verschwinden nach einem Jahr. In der Demo antwortet niemand.
 - SMS und Online-Buchung gibt es noch nicht. Beim Absagen wird niemand automatisch benachrichtigt.
 - Die Mitgliederliste zeigt 50 Mitglieder je Seite. „Zurück“ aus einer Akte führt wieder auf dieselbe Seite.
 - Der Jahresbeitrag ist ab 2026 für alle 59 €. Er steht nur in `src/app/core/beitraege.ts`, für eine Erhöhung kommt dort eine Zeile dazu (und im Backend). Bis alles gezahlt ist, gilt ein Jahr als „teilweise bezahlt“. Vor 2026 macht jede Zahlung das Jahr bezahlt.
@@ -64,7 +64,7 @@ Die Seiten kennen nur die dreizehn abstrakten Klassen in **`src/app/core/service
 
 | Demo | mit Backend | Unterschied |
 |---|---|---|
-| `core/dienste.ts` | `core/dienste.backend.ts` | Alles kommt vom Server, nur die Nachrichten bleiben bei den Beispieldaten |
+| `core/dienste.ts` | `core/dienste.backend.ts` | Alles kommt vom Server statt aus den Beispieldaten |
 | `zusatz.ts` | `zusatz.backend.ts` | Seiten „Zugänge“ und „Protokoll“, „Passwort ändern“, mit ihren türkischen Texten |
 | `core/heute.ts` | `core/heute.backend.ts` | echtes Datum und echte Uhrzeit |
 | `core/demo.ts` | `core/demo.backend.ts` | nichts ist vorausgefüllt, der Hinweis auf den Demo-Zugang fehlt |
@@ -88,8 +88,7 @@ Darauf muss das Backend bei den nächsten Teilen achten:
 - **Zugriffsschutz:** Der Guard in `src/app/core/auth.guard.ts` und die Rechte in der Sitzung blenden nur aus. Jede Anfrage muss der Server selbst prüfen.
 - **Termine:** Ob noch jemand frei ist, prüft der Server beim Speichern selbst, nach denselben Regeln wie `istFrei()` in `src/app/core/termine.ts`. Ändert sich dort etwas, muss es auch am Server geändert werden.
 - **Öffnungszeiten:** Die spätere Online-Buchung darf nur Termine annehmen, die von Anfang bis Ende in `oeffnungszeit()` liegen (Regel: `inOeffnungszeit()` in `src/app/core/termine.ts`). Mitarbeiter:innen dürfen darüber hinausgehen. Der Server muss deshalb prüfen, wer bucht.
-- **Nachrichten:** Der Server prüft bei jeder Anfrage, ob die Person bei der Unterhaltung dabei ist, und setzt Absender:in, Datum und Uhrzeit selbst. Im Text steht für jeden Verweis das Zeichen U+FFFC, die Verweise kommen getrennt davon und enthalten nur die id. Name und Termin setzt der Server beim Laden ein und liefert `null`, wenn es sie nicht mehr gibt. Erlaubt sind 4.000 Zeichen und 40 im Namen einer Gruppe. Nachrichten, die älter als ein Jahr sind, muss er wirklich löschen. Die Seite fragt alle 30 Sekunden nach neuen.
-- **Personen:** Die Nachrichten erkennen Personen noch am Namen. Mit Backend muss das wie überall sonst über die id gehen, denn zwei Personen können gleich heißen.
+- **Nachrichten:** Die Seite fragt alle 30 Sekunden nach neuen. Nachrichten, die älter als ein Jahr sind, muss der Server wirklich löschen.
 
 ## Aufbau
 

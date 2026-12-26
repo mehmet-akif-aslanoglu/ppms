@@ -45,13 +45,6 @@ export const ARTEN: Art[] = [
   'Gegenäußerung',
 ];
 export const CASE_STATUS: CaseStatus[] = ['In Bearbeitung', 'Abgeschlossen'];
-export const BERATER = [
-  'Defne Duru',
-  'Taner Kumsal',
-  'Nazlı Şenova',
-  'Kerem Öztepe',
-  'Selin Arıkol',
-];
 export const PAY_METHODS: PayMethod[] = ['Bar', 'Bankomatkarte', 'Überweisung'];
 export const SOURCES = [
   'Familie',
@@ -268,11 +261,9 @@ export interface Termin {
 /**
  * Ein Termin oder Mitglied in einer Nachricht. Gespeichert wird nur die id, beim Mitglied der Schlüssel
  * „2019-200716“. Name und Termin kommen beim Laden dazu und sind null, wenn es sie nicht mehr gibt.
- * Ein leerer Name heißt: Das Mitglied gibt es, die Beispieldaten kennen es aber nicht.
  */
 export type Verweis =
-  /** `nurLesen`: ein Beispieltermin, den es am Server nicht gibt. Er lässt sich nicht öffnen. */
-  | { art: 'termin'; id: string; termin: Termin | null; nurLesen?: boolean }
+  | { art: 'termin'; id: string; termin: Termin | null }
   | { art: 'mitglied'; id: string; name: string | null };
 
 /** Im Text steht für jeden Verweis das Zeichen VERWEIS, siehe core/nachrichten.ts. */
@@ -283,6 +274,8 @@ export interface NachrichtInhalt {
 
 export interface Nachricht extends NachrichtInhalt {
   id: string;
+  vonId: string;
+  /** Anzeigename. Zwei Personen können gleich heißen, verglichen wird immer `vonId`. */
   von: string;
   datum: string;
   zeit: string;
@@ -300,9 +293,25 @@ export interface Unterhaltung {
   /** Nur bei Gruppen, sonst leer. */
   name: string;
   /** Alle, die mitlesen, auch man selbst. */
-  personen: string[];
+  /** Wer dabei ist, auch man selbst, nach Namen sortiert. */
+  personen: Berater[];
+  /** Nur bei Gruppen, sonst "". */
+  angelegtVonId: string;
   ungelesen: number;
   letzte: Nachricht | null;
+}
+
+/** Was sich an einer Gruppe ändern lässt. `personenIds`: alle außer einem selbst. */
+export interface Gruppe {
+  name: string;
+  personenIds: string[];
+}
+
+/** Die neuesten Nachrichten einer Unterhaltung, die älteste zuerst. */
+export interface Verlaufsteil {
+  nachrichten: Nachricht[];
+  /** Es gibt noch ältere. */
+  mehr: boolean;
 }
 
 export type NeueLeistung = Omit<Leistung, 'id'>;

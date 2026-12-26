@@ -17,6 +17,7 @@ import {
   MemberStatus,
   NeueAufgabe,
   NeueBeratung,
+  Gruppe,
   Nachricht,
   NeueLeistung,
   NeueNachricht,
@@ -33,6 +34,7 @@ import {
   Topic,
   Unterhaltung,
   Vereinsangaben,
+  Verlaufsteil,
   Zugang,
   ZugangAenderung,
 } from './models';
@@ -42,7 +44,7 @@ import { MemberFilter } from './suche';
  * Die Schnittstelle zwischen Oberfläche und Daten. Komponenten kennen nur diese Klassen.
  * Welche Umsetzung dahinter steckt, entscheidet allein core/dienste.ts:
  * in der Demo die Beispieldaten im Speicher (core/mock), im Build „backend“ HTTP-Aufrufe an FastAPI
- * (core/http), nur bei den Nachrichten noch nicht.
+ * (core/http).
  *
  * Jedes Observable liefert wie HttpClient genau einen Wert und ist dann fertig.
  * Nach dem Speichern kommt die aktualisierte Akte zurück.
@@ -201,8 +203,9 @@ export abstract class TerminService {
 export abstract class NachrichtenService {
   /** Die mit der neuesten Nachricht zuerst. */
   abstract unterhaltungen(): Observable<Unterhaltung[]>;
-  /** Die älteste zuerst. Nach einem Jahr sind Nachrichten gelöscht. */
-  abstract nachrichten(unterhaltungId: string): Observable<Nachricht[]>;
+  /** Die neuesten `anzahl`. Nach einem Jahr sind Nachrichten gelöscht. */
+  abstract nachrichten(unterhaltungId: string, anzahl: number): Observable<Verlaufsteil>;
+  /** Schlägt es fehl, endet es ohne Wert oder mit Fehler, ohne Meldung. Die zeigt der Aufrufer. */
   abstract senden(unterhaltungId: string, neu: NeueNachricht): Observable<Nachricht>;
   /** Merkt, dass alles bis zu dieser Nachricht gelesen ist. */
   abstract gelesen(unterhaltungId: string, nachrichtId: string): Observable<void>;
@@ -210,7 +213,11 @@ export abstract class NachrichtenService {
    * Mit einer Person: die Direktnachrichten mit ihr, auch wenn es sie schon gibt.
    * Mit mehreren: eine neue Gruppe, dann braucht sie einen Namen.
    */
-  abstract beginnen(personen: string[], name: string): Observable<Unterhaltung>;
+  abstract beginnen(personenIds: string[], name: string): Observable<Unterhaltung>;
+  /** Nur Gruppen. Wer sie angelegt hat, bleibt darin. Wer dazukommt, sieht nichts Älteres. */
+  abstract gruppeAendern(id: string, vorher: Gruppe, neu: Gruppe): Observable<Unterhaltung>;
+  /** Nur eigene Nachrichten. Sie verschwinden bei allen. */
+  abstract loeschen(unterhaltungId: string, nachrichtId: string): Observable<void>;
 }
 
 export interface ErledigteAufgaben {

@@ -7,8 +7,7 @@ const nummer = (key: string): string => key.replace('-', ' ');
 /** „15.12.2026, 10:00 · Erdal Kırsoy“ oder „Erdal Kırsoy · 2019 200716“. Wörterbuch-Eintrag, wenn gelöscht. */
 export function verweisText(v: Verweis): string {
   if (v.art === 'mitglied') {
-    if (v.name === null) return 'Gelöschtes Mitglied';
-    return v.name ? `${v.name} · ${nummer(v.id)}` : nummer(v.id);
+    return v.name === null ? 'Gelöschtes Mitglied' : `${v.name} · ${nummer(v.id)}`;
   }
   return v.termin ? `${v.termin.datum}, ${v.termin.von} · ${v.termin.name}` : 'Gelöschter Termin';
 }
