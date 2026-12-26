@@ -36,7 +36,7 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 - Mitarbeiter:innen tragen Termine zwischen 8 und 17 Uhr ein.
 - Farbe und Schrift wählt jede Person selbst, weil die Mitarbeiter:innen Verschiedenes wollten. Standard sind Türkis und Inter.
 - Der Chat „Nachrichten“ ist nur für Mitarbeiter:innen, mit Team-Chats und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Nachrichten werden nach 1 Jahr gelöscht.
-- Der Vergleich mit dem Vorjahr zählt dort nur bis zum selben Tag, sonst sähe jedes Jahr bis Dezember schlecht aus.
+- Auf der Übersicht zählt der Vergleich mit dem Vorjahr nur bis zum selben Tag, sonst sähe jedes Jahr bis Dezember schlecht aus.
 - Exporte stehen im Protokoll, weil sie auch SVN enthalten.
 - Notizen ändern und löschen alle. Einträge der Sperrliste ändern alle, löschen nur, wer sie angelegt hat, und Admins. Wer einen Eintrag angelegt hat, steht immer dabei.
 - Dokumente in der Akte benennt um und löscht, wer sie hochgeladen hat, und Admins.
@@ -63,7 +63,6 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 
 **Backend**
 
-- Das Frontend hat genug Funktionen. Neue kommen erst wieder dazu, wenn das Backend steht.
 - Anmeldung, Mitglieder, Aufgaben, Dateien, Leistungen, Dienstplan, Termine, Übersicht, Berichte und Nachrichten sind angeschlossen, aber nur mit der Build-Konfiguration `backend`, siehe README. Als Nächstes die Website für Kund:innen.
 - Das Backend hat ein eigenes, privates Repository. Nichts davon gehört hierher.
 - Die öffentliche Seite auf GitHub Pages ist eine Demo und bleibt bei den Beispieldaten. Sie darf weder kaputtgehen noch echte Daten zeigen.

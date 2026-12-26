@@ -77,13 +77,13 @@ npm run start:backend
 
 Das Backend muss dafür auf `http://127.0.0.1:8000` laufen. Alles unter `/api` leitet der Entwicklungsserver dorthin weiter (`proxy.conf.json`). Fertig gebaut wird mit `npm run build:backend`, das Ergebnis liegt in `dist/ppms-backend`.
 
-**Den nächsten Dienst anschließen:** eine Umsetzung in `src/app/core/http/` schreiben, nach dem Vorbild der vorhandenen, und in `core/dienste.backend.ts` eintragen. Zu beachten ist dabei:
+**Einen neuen Dienst anschließen:** eine Umsetzung in `src/app/core/http/` schreiben, nach dem Vorbild der vorhandenen, und in `core/dienste.backend.ts` eintragen. Zu beachten ist dabei:
 
 - **Fehlgeschlagene Anfragen** meldet eine einzige Stelle in `core/http/`, auf Deutsch und Türkisch. Die Anfrage endet dann ohne Wert. Was gespeichert wird, gilt also erst als gespeichert, wenn ein Wert kommt. Bis dahin bleibt ein Dialog mit den Eingaben offen.
 - **Namen und SVN stehen nie in einer Adresse**, weder in Anfragen noch oben im Browser. Gesucht und gefiltert wird deshalb per POST. Im Browser steht mit Backend höchstens die Mitgliedsnummer.
 - **Datum:** Alle Datumswerte sind Texte im Format `TT.MM.JJJJ`.
 
-Darauf muss das Backend bei den nächsten Teilen achten:
+Darauf muss das Backend achten:
 
 - **Zugriffsschutz:** Der Guard in `src/app/core/auth.guard.ts` und die Rechte in der Sitzung blenden nur aus. Jede Anfrage muss der Server selbst prüfen.
 - **Termine:** Ob noch jemand frei ist, prüft der Server beim Speichern selbst, nach denselben Regeln wie `istFrei()` in `src/app/core/termine.ts`. Ändert sich dort etwas, muss es auch am Server geändert werden.
