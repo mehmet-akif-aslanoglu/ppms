@@ -1,7 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
-import { FormControl, ReactiveFormsModule, ValidatorFn } from '@angular/forms';
 import { Observable, Subject, startWith, switchMap } from 'rxjs';
 import { baum, mitUnterordnern } from '../../core/dateien';
 import { Ordner } from '../../core/models';
@@ -9,49 +8,7 @@ import { DateienService } from '../../core/services';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { DialogRahmen } from '../../shared/dialoge';
 import { MeldungService } from '../../shared/meldung';
-import { fehler, pflicht } from '../../shared/pruefungen';
 import { speicherer } from '../../shared/speicherer';
-import { Textfeld } from '../../shared/textfeld';
-
-const ohneStriche: ValidatorFn = ({ value }) =>
-  /[/\\\p{Cc}]/u.test(value) ? fehler('Ohne / und \\ bitte') : null;
-
-export interface NameDialogDaten {
-  titel: string;
-  /** Bei Dateien ohne Endung, die bleibt gleich. */
-  name: string;
-  hoechstens: number;
-  speichere: (name: string) => Observable<unknown>;
-}
-
-/** Neuer Ordner oder Umbenennen. Schließt mit true, wenn gespeichert wurde. */
-@Component({
-  selector: 'app-name-dialog',
-  imports: [DialogRahmen, Textfeld],
-  template: `
-    <app-dialog-rahmen [titel]="daten.titel" (speichern)="speichern()">
-      <app-textfeld label="Name" [control]="name" [hoechstens]="daten.hoechstens" />
-    </app-dialog-rahmen>
-  `,
-})
-export class NameDialog {
-  private readonly ref = inject<DialogRef<boolean>>(DialogRef);
-  protected readonly daten = inject<NameDialogDaten>(DIALOG_DATA);
-  protected readonly name = new FormControl(this.daten.name, {
-    nonNullable: true,
-    validators: [pflicht, ohneStriche],
-  });
-  private readonly einmal = speicherer();
-
-  protected speichern(): void {
-    this.name.markAsTouched();
-    if (this.name.invalid) return;
-    this.einmal(
-      () => this.daten.speichere(this.name.value.trim()),
-      () => this.ref.close(true),
-    );
-  }
-}
 
 export interface VerschiebenDaten {
   ordner: Ordner[];

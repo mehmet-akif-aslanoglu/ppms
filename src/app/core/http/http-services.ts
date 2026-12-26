@@ -193,6 +193,10 @@ export class HttpMemberService extends MemberService {
     return this.http.delete<MemberAkte>(this.dokumentAdresse(key, id));
   }
 
+  renameDokument(key: string, id: string, vorher: string, neu: string): Observable<MemberAkte> {
+    return this.http.put<MemberAkte>(this.dokumentAdresse(key, id), { vorher, neu });
+  }
+
   addPayment(key: string, zahlung: Payment): Observable<MemberAkte> {
     return this.http.post<MemberAkte>(`${this.adresse(key)}/zahlungen`, zahlung);
   }
@@ -496,8 +500,17 @@ export class HttpNachrichtenService extends NachrichtenService {
     return this.http.post<Unterhaltung>(UNTERHALTUNGEN, { personenIds, name });
   }
 
-  gruppeAendern(id: string, vorher: Gruppe, neu: Gruppe): Observable<Unterhaltung> {
-    return this.http.put<Unterhaltung>(this.adresse(id), { vorher, neu });
+  gruppeAendern(
+    id: string,
+    vorher: Gruppe,
+    neu: Gruppe,
+    freigeben: boolean,
+  ): Observable<Unterhaltung> {
+    return this.http.put<Unterhaltung>(this.adresse(id), { vorher, neu, freigeben });
+  }
+
+  verlassen(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.adresse(id)}/teilnahme`);
   }
 
   loeschen(unterhaltungId: string, nachrichtId: string): Observable<void> {

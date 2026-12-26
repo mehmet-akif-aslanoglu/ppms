@@ -4,6 +4,7 @@ import { NonNullableFormBuilder, ValidatorFn } from '@angular/forms';
 import { LucideDownload, LucideFileText } from '@lucide/angular';
 import { csvText } from '../../core/csv';
 import { jahrVon, parseDatum, sortierwert } from '../../core/datum';
+import { IST_DEMO } from '../../core/demo';
 import { heute } from '../../core/heute';
 import { memberNr } from '../../core/models';
 import { ReportService } from '../../core/services';
@@ -37,6 +38,9 @@ const nichtVorVon: ValidatorFn = (control) => {
           <app-textfeld label="Zeitraum von" art="datum" [control]="form.controls.von" />
           <app-textfeld label="bis" art="datum" [control]="form.controls.bis" />
         </div>
+        @if (!demo) {
+          <p class="klein hinweis">{{ 'Exporte werden im Protokoll festgehalten.' | t }}</p>
+        }
         @for (bericht of berichte; track bericht.titel) {
           <div class="zeile">
             <div>
@@ -57,6 +61,9 @@ const nichtVorVon: ValidatorFn = (control) => {
     .karte {
       max-width: 820px;
     }
+    .hinweis {
+      margin-top: 12px;
+    }
     .zeile {
       display: flex;
       align-items: center;
@@ -74,6 +81,7 @@ export class Berichte {
   private readonly sprache = inject(SpracheService);
   private readonly meldung = inject(MeldungService);
 
+  protected readonly demo = IST_DEMO;
   protected readonly icon = LucideFileText;
   protected readonly form = inject(NonNullableFormBuilder).group({
     von: [`01.01.${jahrVon(heute())}`, datumGueltig],

@@ -73,6 +73,14 @@ describe('Verlauf', () => {
     expect(seite.querySelectorAll('button.loeschen')).toHaveLength(2);
   });
 
+  it('zeigt den Papierkorb bei fremden Nachrichten nur, wenn man sie löschen darf', async () => {
+    const { fixture, seite } = await zeige('u3');
+    expect(seite.querySelectorAll('button.loeschen')).toHaveLength(2);
+    fixture.componentRef.setInput('fremdeLoeschbar', true);
+    await fixture.whenStable();
+    expect(seite.querySelectorAll('button.loeschen')).toHaveLength(4);
+  });
+
   it('bietet ältere Nachrichten an und nennt die Frist erst, wenn alle da sind', async () => {
     const { fixture, seite, text } = await zeige('u3', 2);
     expect(text).not.toContain('1 Jahr');

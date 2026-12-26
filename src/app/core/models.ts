@@ -106,6 +106,8 @@ export interface Doc {
   id: string;
   /** Die Beratung, zu der die Datei als Anhang gehört, sonst `''`. */
   beratungId: string;
+  /** Die Person, passend zu Sitzung.id. */
+  hochgeladenVonId: string;
 }
 
 /** Die Felder der Karte „Stammdaten“, die sich dort auch bearbeiten lassen. */
@@ -292,11 +294,12 @@ export interface Unterhaltung {
   art: 'alle' | 'gruppe' | 'direkt';
   /** Nur bei Gruppen, sonst leer. */
   name: string;
-  /** Alle, die mitlesen, auch man selbst. */
   /** Wer dabei ist, auch man selbst, nach Namen sortiert. */
   personen: Berater[];
-  /** Nur bei Gruppen, sonst "". */
+  /** Nur bei Gruppen, sonst "". Die Person muss nicht mehr dabei sein. */
   angelegtVonId: string;
+  /** Ob man selbst Name und Personen ändern darf. */
+  darfAendern: boolean;
   ungelesen: number;
   letzte: Nachricht | null;
 }
@@ -328,10 +331,14 @@ export interface ProtokollEintrag {
   zeit: string;
   person: string;
   aktion: string;
-  year: number;
-  num: number;
-  /** Leer, wenn es das Mitglied nicht mehr gibt. */
+  /** Bei Exporten null, sie gehören zu keinem Mitglied. */
+  year: number | null;
+  num: number | null;
+  /** Leer bei Exporten und wenn es das Mitglied nicht mehr gibt. */
   mitglied: string;
+  /** Der Zeitraum eines Exports, sonst "". */
+  von: string;
+  bis: string;
 }
 
 export interface Zugang {

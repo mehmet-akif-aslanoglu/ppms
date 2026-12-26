@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   ElementRef,
   Injector,
   afterNextRender,
@@ -44,7 +45,7 @@ import { Textfeld } from '../../shared/textfeld';
                 <input
                   type="checkbox"
                   [checked]="gewaehlt().includes(person.id)"
-                  [disabled]="person.id === gruppe?.angelegtVonId"
+                  [disabled]="person.id === bleibt"
                   (change)="wechsle(person.id)"
                 />
                 <app-avatar [name]="person.name" />
@@ -56,6 +57,22 @@ import { Textfeld } from '../../shared/textfeld';
             {{ niemand() ? ('Bitte mindestens eine Person auswählen' | t) : '' }}
           </p>
         </fieldset>
+        @if (darfFreigeben()) {
+          <label class="freigeben">
+            <input
+              type="checkbox"
+              aria-describedby="freigeben-gilt"
+              [checked]="freigeben()"
+              (change)="freigeben.set(!freigeben())"
+            />
+            <span>
+              {{ 'Bisherige Nachrichten freigeben' | t }}
+              <span id="freigeben-gilt" class="klein">{{
+                'Gilt für alle, die du jetzt hinzufügst.' | t
+              }}</span>
+            </span>
+          </label>
+        }
         @if (gruppe || gewaehlt().length > 1) {
           <app-textfeld label="Name der Gruppe" [control]="name" />
         }
@@ -80,10 +97,14 @@ import { Textfeld } from '../../shared/textfeld';
     label:has(:checked) {
       background: var(--accent-soft);
     }
+    .freigeben .klein {
+      display: block;
+    }
     label:has(:disabled) {
       cursor: default;
     }
     input {
+      flex: none;
       width: 24px;
       height: 24px;
       margin: 0;
@@ -108,7 +129,17 @@ export class UnterhaltungDialog {
 
   /** Wer außer einem selbst in der Gruppe ist. */
   private readonly bisher = (this.gruppe?.personen ?? []).filter((p) => p.id !== this.ich);
+  /** Wer die Gruppe angelegt hat, ist nicht abwählbar, solange die Person dabei ist. */
+  protected readonly bleibt = this.bisher.find((p) => p.id === this.gruppe?.angelegtVonId)?.id;
   protected readonly gewaehlt = signal(this.bisher.map((p) => p.id));
+  /** Nur wer die Gruppe angelegt hat, und nur, wenn gerade jemand dazukommt. */
+  protected readonly darfFreigeben = computed(
+    () =>
+      !!this.gruppe &&
+      this.gruppe.angelegtVonId === this.ich &&
+      this.gewaehlt().some((id) => !this.bisher.some((p) => p.id === id)),
+  );
+  protected readonly freigeben = signal(false);
   /** Ohne Auswahl auf „Beginnen“ gedrückt. */
   protected readonly niemand = signal(false);
   protected readonly name = new FormControl(this.gruppe?.name ?? '', {
@@ -156,15 +187,18 @@ export class UnterhaltungDialog {
     this.gewaehlt.update((alle) =>
       alle.includes(person) ? alle.filter((p) => p !== person) : [...alle, person],
     );
+    if (!this.darfFreigeben()) this.freigeben.set(false);
   }
 
   protected speichern(): void {
     if (!this.team() || this.laeuft) return;
     const personenIds = this.gewaehlt();
     const alsGruppe = !!this.gruppe || personenIds.length > 1;
-    this.niemand.set(!personenIds.length);
+    // Leer darf eine Gruppe nur bleiben, wenn schon sonst niemand mehr dabei ist.
+    const fehlt = !personenIds.length && (!this.gruppe || this.bisher.length > 0);
+    this.niemand.set(fehlt);
     if (alsGruppe) this.name.markAsTouched();
-    if (!personenIds.length) return;
+    if (fehlt) return;
     if (alsGruppe && this.name.invalid) return this.zeigeName();
 
     const name = alsGruppe ? this.name.value.trim() : '';
@@ -173,6 +207,7 @@ export class UnterhaltungDialog {
           this.gruppe.id,
           { name: this.gruppe.name, personenIds: this.bisher.map((p) => p.id) },
           { name, personenIds },
+          this.freigeben(),
         )
       : this.nachrichten.beginnen(personenIds, name);
     this.laeuft = true;

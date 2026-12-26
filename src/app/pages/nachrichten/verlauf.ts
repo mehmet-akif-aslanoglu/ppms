@@ -12,6 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import {
   LucideCalendarDays,
@@ -38,6 +39,7 @@ import { verweisText } from './verweis';
 @Component({
   selector: 'app-verlauf',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     TPipe,
     Avatar,
@@ -68,9 +70,10 @@ export class Verlauf {
   readonly nachrichten = input.required<Nachricht[] | null | undefined>();
   /** Es gibt noch ältere. */
   readonly mehr = input(false);
+  /** Auch Nachrichten anderer lassen sich löschen. */
+  readonly fremdeLoeschbar = input(false);
   readonly aeltere = output();
-  /** Die id einer eigenen Nachricht. */
-  readonly loeschen = output<string>();
+  readonly loeschen = output<Nachricht>();
   readonly nochmal = output();
 
   protected readonly verweisText = verweisText;

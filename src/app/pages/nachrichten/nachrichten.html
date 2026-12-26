@@ -84,23 +84,38 @@
               <p class="klein">{{ mitglieder(u) | t }}</p>
             }
           </div>
-          @if (darfAendern()) {
-            @let titel = 'Gruppe bearbeiten' | t;
+          @if (u.art === 'gruppe') {
+            @let mehr = 'Weitere Aktionen' | t;
             <button
               type="button"
-              class="knopf still nur-icon aendern"
-              [title]="titel"
-              [attr.aria-label]="titel"
-              (click)="bearbeite(u)"
+              class="knopf still nur-icon mehr"
+              [cdkMenuTriggerFor]="weitere"
+              [title]="mehr"
+              [attr.aria-label]="mehr"
             >
-              <svg lucidePencil></svg>
+              <svg lucideEllipsis></svg>
             </button>
+            <ng-template #weitere>
+              <div class="menue-liste" cdkMenu>
+                @if (u.darfAendern) {
+                  <button type="button" cdkMenuItem (cdkMenuItemTriggered)="bearbeite(u)">
+                    <svg lucidePencil></svg>
+                    {{ 'Gruppe bearbeiten' | t }}
+                  </button>
+                }
+                <button type="button" cdkMenuItem (cdkMenuItemTriggered)="verlasse(u)">
+                  <svg lucideLogOut></svg>
+                  {{ 'Gruppe verlassen' | t }}
+                </button>
+              </div>
+            </ng-template>
           }
         </header>
         @let v = geladen();
         <app-verlauf
           [nachrichten]="v ? (v.teil?.nachrichten ?? null) : undefined"
           [mehr]="!!v?.teil?.mehr"
+          [fremdeLoeschbar]="darfFremdeLoeschen()"
           (aeltere)="aeltere(v!.anzahl)"
           (loeschen)="loesche(u.id, $event)"
           (nochmal)="nochmal()"

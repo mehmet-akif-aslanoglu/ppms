@@ -17,19 +17,10 @@
         <li class="tag">{{ tag(n.datum) }}</li>
       }
       <li class="nachricht" [class.eigene]="n.eigene">
-        @if (n.eigene) {
-          @let loeschtext = 'Nachricht löschen' | t;
-          <button
-            type="button"
-            class="knopf still nur-icon loeschen"
-            [title]="loeschtext"
-            [attr.aria-label]="loeschtext"
-            (click)="loeschen.emit(n.id)"
-          >
-            <svg lucideTrash2 size="20"></svg>
-          </button>
-        } @else {
+        @if (!n.eigene) {
           <app-avatar [name]="n.von" />
+        } @else {
+          <ng-container [ngTemplateOutlet]="papierkorb" [ngTemplateOutletContext]="{ n }" />
         }
         <div>
           <p class="klein wer">
@@ -68,7 +59,23 @@
             }
           </div>
         </div>
+        @if (!n.eigene && fremdeLoeschbar()) {
+          <ng-container [ngTemplateOutlet]="papierkorb" [ngTemplateOutletContext]="{ n }" />
+        }
       </li>
     }
   </ul>
 </div>
+
+<ng-template #papierkorb let-n="n">
+  @let loeschtext = 'Nachricht löschen' | t;
+  <button
+    type="button"
+    class="knopf still nur-icon loeschen"
+    [title]="loeschtext"
+    [attr.aria-label]="loeschtext"
+    (click)="loeschen.emit(n)"
+  >
+    <svg lucideTrash2 size="20"></svg>
+  </button>
+</ng-template>

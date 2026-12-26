@@ -87,6 +87,8 @@ import { TerminAktionen } from '../kalender/termin-aktionen';
 import { landName } from '../../shared/laenderwahl';
 import { BeratungDialog, EintragDialog, StammdatenDialog, ZahlungDialog } from './dialoge';
 import { Eintraege } from './eintraege';
+import { NameDialog, NameDialogDaten } from '../../shared/name-dialog';
+import { teileName } from '../../core/dateien';
 import { stammdatenFelder } from './stammdaten';
 
 /** So viele Beratungen sind zu sehen, bevor man auf „Alle anzeigen“ klickt. */
@@ -163,9 +165,11 @@ export class Mitglied {
   /** Dort stehen Name und Link zur Akte. */
   private readonly aufgaben = inject(AufgabenStand);
 
-  protected readonly darfDokumenteLoeschen = computed(
-    () => this.sitzung()?.rechte.includes('fremdes_loeschen') ?? false,
-  );
+  /** Umbenennen und löschen darf, wer die Datei hochgeladen hat oder Fremdes löschen darf. */
+  protected darfDokument({ hochgeladenVonId }: Doc): boolean {
+    const sitzung = this.sitzung();
+    return sitzung?.id === hochgeladenVonId || !!sitzung?.rechte.includes('fremdes_loeschen');
+  }
 
   protected readonly darfLoeschen = computed(
     () => this.sitzung()?.rechte.includes('mitglied_loeschen') ?? false,
@@ -543,6 +547,23 @@ export class Mitglied {
       { titel: texte.loeschen, text: { satz: texte.frage, werte: { datum } }, knopf: 'Löschen' },
       () => this.speichere(this.members.removeEintrag(nr, liste, id), texte.geloescht),
     );
+  }
+
+  protected dokumentUmbenennen({ id, name }: Doc): void {
+    const nr = this.nr();
+    const [stamm, endung] = teileName(name);
+    const daten: NameDialogDaten = {
+      titel: 'Umbenennen',
+      name: stamm,
+      hoechstens: 200 - endung.length,
+      // `name` ist der Stand, der im Dialog zu sehen war, auch wenn die Akte neu geladen wird.
+      speichere: (neu) =>
+        this.speichere(
+          this.members.renameDokument(nr, id, name, neu + endung),
+          'Dokument umbenannt',
+        ),
+    };
+    this.oeffne(NameDialog, daten.titel, daten);
   }
 
   protected dokumentLoeschen({ id, name }: Doc): void {

@@ -96,6 +96,8 @@ export class NachrichtenStand {
         if (person && this.sitzung()?.id === person) {
           this.gescheitert.update((alle) => [...alle, { unterhaltung, inhalt }]);
           this.meldung.zeige('Senden fehlgeschlagen. Bitte noch einmal versuchen.', 'hinweis');
+          // Ging nur die Antwort verloren, sieht man so, dass die Nachricht angekommen ist.
+          this.neuLaden();
         }
         return EMPTY;
       }),
@@ -109,6 +111,14 @@ export class NachrichtenStand {
         ? alle.map((u) => (u.id === neu.id ? neu : u))
         : [neu, ...alle],
     );
+    this.neuLaden();
+  }
+
+  /** Nach dem Verlassen ist die Gruppe sofort weg, samt allem, was darin angefangen war. */
+  entferne(id: string): void {
+    this._unterhaltungen.update((alle) => alle?.filter((u) => u.id !== id));
+    this.entwuerfe.delete(id);
+    this.gescheitert.update((alle) => alle.filter((g) => g.unterhaltung !== id));
     this.neuLaden();
   }
 

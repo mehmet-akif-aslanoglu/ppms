@@ -36,7 +36,13 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 - Mitarbeiter:innen tragen Termine zwischen 8 und 17 Uhr ein.
 - Farbe und Schrift wählt jede Person selbst, weil die Mitarbeiter:innen Verschiedenes wollten. Standard sind Türkis und Inter.
 - Der Chat „Nachrichten“ ist nur für Mitarbeiter:innen, mit Team-Chats und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Nachrichten werden nach 1 Jahr gelöscht.
-- Gruppen im Chat legen alle an, ändern dürfen sie nur, wer sie angelegt hat, und Admins.
+- Der Vergleich mit dem Vorjahr zählt dort nur bis zum selben Tag, sonst sähe jedes Jahr bis Dezember schlecht aus.
+- Exporte stehen im Protokoll, weil sie auch SVN enthalten.
+- Notizen ändern und löschen alle. Einträge der Sperrliste ändern alle, löschen nur, wer sie angelegt hat, und Admins. Wer einen Eintrag angelegt hat, steht immer dabei.
+- Dokumente in der Akte benennt um und löscht, wer sie hochgeladen hat, und Admins.
+- Gruppen im Chat legen alle an und können sie verlassen. Ändern dürfen sie, wer sie angelegt hat, und Admins, beide nur als Mitglied. Ist niemand davon in der Gruppe, dürfen es alle darin.
+- Alte Nachrichten gibt beim Hinzufügen nur frei, wer die Gruppe angelegt hat. Ohne Häkchen sieht die neue Person nichts Älteres.
+- Admins löschen Nachrichten anderer nur in „Alle“ und in Gruppen, in denen sie selbst sind, nie in Direktnachrichten.
 - Im Chat haben die Nachrichten möglichst viel Platz: am Computer lässt sich die Liste ausblenden, am Handy fehlt im offenen Chat die Tab-Leiste. Die randlose Variante wurde verworfen, sie wirkte überladen.
 
 **Offen**

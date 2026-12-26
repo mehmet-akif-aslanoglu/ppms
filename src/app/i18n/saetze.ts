@@ -6,9 +6,18 @@ export const SAETZE = {
   begruessung: { de: 'Hallo {name}, schön, dass du da bist', tr: 'Merhaba {name}, hoş geldin' },
   stand: { de: '{monat} {jahr} · Stand {datum}', tr: '{monat} {jahr} · {datum} itibarıyla' },
   plusImMonat: { de: '+{n} im {monat}', tr: '{monat} ayında +{n}' },
-  prozentVs: { de: '{prozent} vs {jahr}', tr: '{jahr} yılına göre {prozent}' },
-  wenigerAls: { de: '{n} weniger als {jahr}', tr: '{jahr} yılına göre {n} daha az' },
-  mehrAls: { de: '{n} mehr als {jahr}', tr: '{jahr} yılına göre {n} daha fazla' },
+  prozentVs: {
+    de: '{prozent} zum gleichen Zeitraum {jahr}',
+    tr: '{jahr} yılının aynı dönemine göre {prozent}',
+  },
+  wenigerAls: {
+    de: '{n} weniger als im gleichen Zeitraum {jahr}',
+    tr: '{jahr} yılının aynı dönemine göre {n} daha az',
+  },
+  mehrAls: {
+    de: '{n} mehr als im gleichen Zeitraum {jahr}',
+    tr: '{jahr} yılının aynı dönemine göre {n} daha fazla',
+  },
   bezogenAuf: { de: 'Bezogen auf alle {n} Mitglieder', tr: 'Tüm {n} üyeye göre' },
   beitraegeJahr: { de: 'Beiträge {jahr}', tr: 'Aidatlar {jahr}' },
   neueJahr: { de: 'Neue Mitglieder {jahr}', tr: 'Yeni üyeler {jahr}' },
@@ -146,6 +155,11 @@ export const SAETZE = {
   notizLoeschenFrage: {
     de: 'Die Notiz vom {datum} wird endgültig gelöscht.',
     tr: '{datum} tarihli not kalıcı olarak silinecek.',
+  },
+  zeitraumVonBis: { de: '{von} bis {bis}', tr: '{von} – {bis}' },
+  fremdeNachrichtLoeschenFrage: {
+    de: 'Die Nachricht von {name} verschwindet bei allen.',
+    tr: '{name} adlı kişinin mesajı herkesten silinir.',
   },
   eintragLoeschenFrage: {
     de: 'Der Eintrag vom {datum} wird endgültig gelöscht.',

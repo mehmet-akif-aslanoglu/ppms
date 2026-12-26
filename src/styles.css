@@ -372,6 +372,11 @@ a.knopf {
   gap: 8px;
 }
 
+/* Zwei Icon-Knöpfe am Ende einer Zeile */
+.knopfpaar {
+  display: flex;
+}
+
 /* ---------- Felder ---------- */
 .feld {
   display: grid;
@@ -670,6 +675,11 @@ textarea.eingabe {
 
   .seitenknoepfe .knopf:not(.nur-icon) {
     flex: 1 1 auto;
+  }
+
+  /* In den Dokumenten der Akte unter das Datum, sonst bliebe für den Namen zu wenig Platz */
+  .dokument > .knopfpaar {
+    grid-area: 3 / 2;
   }
 
   .tabelle.als-karten,

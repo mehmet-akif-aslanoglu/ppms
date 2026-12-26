@@ -127,6 +127,13 @@ export abstract class MemberService {
   abstract removeEintrag(key: string, liste: Eintragsliste, id: string): Observable<MemberAkte>;
   /** Die Datei ist danach weg, einen Papierkorb gibt es hier nicht. */
   abstract removeDokument(key: string, id: string): Observable<MemberAkte>;
+  /** Die Endung muss gleich bleiben. `vorher` ist der Name, der beim Bearbeiten zu sehen war. */
+  abstract renameDokument(
+    key: string,
+    id: string,
+    vorher: string,
+    neu: string,
+  ): Observable<MemberAkte>;
   abstract addPayment(key: string, zahlung: Payment): Observable<MemberAkte>;
   abstract setStatus(key: string, status: MemberStatus): Observable<MemberAkte>;
   /** `vorher` ist der Stand, der beim Bearbeiten zu sehen war. */
@@ -214,9 +221,19 @@ export abstract class NachrichtenService {
    * Mit mehreren: eine neue Gruppe, dann braucht sie einen Namen.
    */
   abstract beginnen(personenIds: string[], name: string): Observable<Unterhaltung>;
-  /** Nur Gruppen. Wer sie angelegt hat, bleibt darin. Wer dazukommt, sieht nichts Älteres. */
-  abstract gruppeAendern(id: string, vorher: Gruppe, neu: Gruppe): Observable<Unterhaltung>;
-  /** Nur eigene Nachrichten. Sie verschwinden bei allen. */
+  /**
+   * Nur Gruppen. Wer dazukommt, sieht nichts Älteres, außer mit `freigeben`. Das darf nur, wer die
+   * Gruppe angelegt hat.
+   */
+  abstract gruppeAendern(
+    id: string,
+    vorher: Gruppe,
+    neu: Gruppe,
+    freigeben: boolean,
+  ): Observable<Unterhaltung>;
+  /** Nur Gruppen. Mit der letzten Person verschwindet die Gruppe samt Nachrichten. */
+  abstract verlassen(id: string): Observable<void>;
+  /** Eigene Nachrichten, mit dem Recht „fremdes_loeschen“ auch andere, außer in Direktnachrichten. */
   abstract loeschen(unterhaltungId: string, nachrichtId: string): Observable<void>;
 }
 
@@ -269,6 +286,7 @@ export interface Statistik {
   mitglieder: number;
   mitgliederImMonat: number;
   beitraege: number;
+  /** Die Werte zum Vorjahr zählen nur bis zum selben Tag. */
   beitraegeVorjahr: number;
   neue: number;
   neueVorjahr: number;

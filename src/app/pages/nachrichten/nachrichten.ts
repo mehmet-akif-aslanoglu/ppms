@@ -14,8 +14,11 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Dialog } from '@angular/cdk/dialog';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Router } from '@angular/router';
 import {
+  LucideEllipsis,
+  LucideLogOut,
   LucideMessageSquare,
   LucidePanelLeftClose,
   LucidePanelLeftOpen,
@@ -39,7 +42,7 @@ import {
   throwIfEmpty,
 } from 'rxjs';
 import { heute } from '../../core/heute';
-import { Unterhaltung, Verlaufsteil } from '../../core/models';
+import { Nachricht, Unterhaltung, Verlaufsteil } from '../../core/models';
 import { AuthService, NachrichtenService } from '../../core/services';
 import { plusTage } from '../../core/termine';
 import { TPipe } from '../../i18n/pipes';
@@ -82,6 +85,11 @@ interface Geladen {
     Schreibfeld,
     TPipe,
     Ladefehler,
+    CdkMenu,
+    CdkMenuItem,
+    CdkMenuTrigger,
+    LucideEllipsis,
+    LucideLogOut,
     LucidePanelLeftClose,
     LucidePanelLeftOpen,
     LucidePencil,
@@ -145,12 +153,10 @@ export class Nachrichten {
     ];
   });
 
-  /** Ändern darf die Gruppe, wer sie angelegt hat, und wer fremde Einträge löschen darf. */
-  protected readonly darfAendern = computed(() => {
-    const u = this.offene();
-    if (u?.art !== 'gruppe') return false;
-    return u.angelegtVonId === this.ich || !!this.sitzung?.rechte.includes('fremdes_loeschen');
-  });
+  /** Nachrichten anderer löscht nur, wer das Recht dazu hat, und nie in Direktnachrichten. */
+  protected readonly darfFremdeLoeschen = computed(
+    () => this.offene()?.art !== 'direkt' && !!this.sitzung?.rechte.includes('fremdes_loeschen'),
+  );
 
   /** Beginnt bei jeder Unterhaltung wieder von vorne. */
   private readonly anzahl = linkedSignal({ source: this.chat, computation: () => SEITE });
@@ -291,28 +297,49 @@ export class Nachrichten {
     this.versuch.update((n) => n + 1);
   }
 
-  protected loesche(unterhaltung: string, nachricht: string): void {
-    const frage: Rueckfrage = {
+  protected loesche(unterhaltung: string, { id, vonId, von }: Nachricht): void {
+    this.frage({
       titel: 'Nachricht löschen?',
-      text: 'Die Nachricht verschwindet bei allen.',
+      text:
+        vonId === this.ich
+          ? 'Die Nachricht verschwindet bei allen.'
+          : { satz: 'fremdeNachrichtLoeschenFrage', werte: { name: von } },
       knopf: 'Löschen',
-    };
-    this.dialog
+    })
+      .pipe(
+        switchMap(() =>
+          this.nachrichten.loeschen(unterhaltung, id).pipe(finalize(() => this.stand.neuLaden())),
+        ),
+      )
+      .subscribe();
+  }
+
+  protected verlasse({ id, personen }: Unterhaltung): void {
+    this.frage({
+      titel: 'Gruppe verlassen?',
+      text:
+        personen.length > 1
+          ? 'Du siehst die Gruppe und ihre Nachrichten dann nicht mehr. Zurück kommst du nur, wenn dich jemand wieder hinzufügt.'
+          : 'Du bist die letzte Person. Die Gruppe und ihre Nachrichten werden gelöscht.',
+      knopf: 'Verlassen',
+    })
+      .pipe(switchMap(() => this.nachrichten.verlassen(id)))
+      .subscribe(() => {
+        // Zuerst weg aus der Liste, sonst würde ihr Verlauf noch einmal geladen.
+        this.stand.entferne(id);
+        if (this.handy()) this.router.navigate(['/nachrichten'], { replaceUrl: true });
+      });
+  }
+
+  /** Liefert nur dann etwas, wenn bestätigt wurde. */
+  private frage(frage: Rueckfrage) {
+    return this.dialog
       .open<boolean>(RueckfrageDialog, {
         ...DIALOG,
         ariaLabel: this.sprache.t(frage.titel),
         data: frage,
       })
-      .closed.pipe(
-        filter(Boolean),
-        switchMap(() =>
-          this.nachrichten
-            .loeschen(unterhaltung, nachricht)
-            .pipe(finalize(() => this.stand.neuLaden())),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe();
+      .closed.pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef));
   }
 
   private dialogFuer(gruppe: Unterhaltung | null, titel: string) {

@@ -277,7 +277,38 @@ describe('Mock-Services', () => {
     }
   });
 
+  it('lässt alle fremde Einträge ändern, die Sperrliste und Dokumente aber nicht löschen', async () => {
+    const auth = TestBed.inject(AuthService);
+    await firstValueFrom(auth.login('defne.duru', 'demo1234'));
+    const key = '2019-200716';
+    const akte = await firstValueFrom(members.addEintrag(key, 'sperrliste', 'Von Defne'));
+    const { id } = akte.detail.sperrliste[0];
+    vi.spyOn(auth, 'sitzung').mockReturnValue({ id: 'p9', name: 'X', rolle: '', rechte: [] });
+
+    await firstValueFrom(members.updateEintrag(key, 'sperrliste', id, 'Von Defne', 'Anders'));
+    await firstValueFrom(members.removeEintrag(key, 'notizen', 'n1'));
+    await expect(firstValueFrom(members.removeEintrag(key, 'sperrliste', id))).rejects.toThrow();
+    await expect(firstValueFrom(members.removeDokument(key, 'd1'))).rejects.toThrow();
+    await expect(
+      firstValueFrom(members.renameDokument(key, 'd1', 'Mitgliedsantrag_2019.pdf', 'a.pdf')),
+    ).rejects.toThrow();
+  });
+
+  it('benennt ein Dokument nur mit gleicher Endung und vom gesehenen Stand aus um', async () => {
+    await firstValueFrom(TestBed.inject(AuthService).login('defne.duru', 'demo1234'));
+    const key = '2019-200716';
+    const alt = 'Vollmacht_Pension.pdf';
+    const benenne = (vorher: string, neu: string) =>
+      firstValueFrom(members.renameDokument(key, 'd2', vorher, neu));
+    await expect(benenne(alt, 'Vollmacht.docx')).rejects.toThrow();
+    await expect(benenne(alt, 'a/b.pdf')).rejects.toThrow();
+    const akte = await benenne(alt, ' Vollmacht.PDF ');
+    expect(akte.detail.docs.find((d) => d.id === 'd2')!.name).toBe('Vollmacht.PDF');
+    await expect(benenne(alt, 'Anders.pdf')).rejects.toThrow();
+  });
+
   it('ändert den Status einer Beratung und verwaltet ihre Anhänge', async () => {
+    await firstValueFrom(TestBed.inject(AuthService).login('defne.duru', 'demo1234'));
     const key = '2019-200716';
     const b2 = ({ detail }: MemberAkte) => detail.beratungen.find((b) => b.id === 'b2')!;
     let akte = await firstValueFrom(members.setBeratungStatus(key, 'b2', 'Abgeschlossen'));

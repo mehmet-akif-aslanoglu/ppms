@@ -2,31 +2,33 @@ import { Component, computed, inject, input, output } from '@angular/core';
 import { LucidePencil, LucidePlus, LucideTrash2 } from '@lucide/angular';
 import { Note } from '../../core/models';
 import { AuthService } from '../../core/services';
-import { TPipe } from '../../i18n/pipes';
+import { SatzPipe, TPipe } from '../../i18n/pipes';
 
 /** Die Tabs „Notizen“ und „Sperrliste“ in der Akte. */
 @Component({
   selector: 'app-eintraege',
-  imports: [TPipe, LucidePencil, LucidePlus, LucideTrash2],
+  imports: [TPipe, SatzPipe, LucidePencil, LucidePlus, LucideTrash2],
   template: `
     <ul>
       @for (e of eintraege(); track e.id) {
         <li>
           <div>
-            <span class="klein">{{ e.datum }} · {{ e.autor }}</span>
+            <span class="klein">{{
+              'angelegtAmVon' | satz: { datum: e.datum, name: e.autor }
+            }}</span>
             <p>{{ e.text }}</p>
           </div>
-          @if (alle() || e.autorId === ich()) {
-            <div class="knoepfe">
-              <button
-                type="button"
-                class="knopf still nur-icon"
-                [attr.aria-label]="'Bearbeiten' | t"
-                [title]="'Bearbeiten' | t"
-                (click)="bearbeiten.emit(e)"
-              >
-                <svg lucidePencil></svg>
-              </button>
+          <div class="knopfpaar">
+            <button
+              type="button"
+              class="knopf still nur-icon"
+              [attr.aria-label]="'Bearbeiten' | t"
+              [title]="'Bearbeiten' | t"
+              (click)="bearbeiten.emit(e)"
+            >
+              <svg lucidePencil></svg>
+            </button>
+            @if (!nurEigeneLoeschen() || alle() || e.autorId === ich()) {
               <button
                 type="button"
                 class="knopf still nur-icon"
@@ -36,8 +38,8 @@ import { TPipe } from '../../i18n/pipes';
               >
                 <svg lucideTrash2></svg>
               </button>
-            </div>
-          }
+            }
+          </div>
         </li>
       } @empty {
         <li class="nichts">{{ 'Keine Einträge' | t }}</li>
@@ -70,9 +72,6 @@ import { TPipe } from '../../i18n/pipes';
     li p {
       white-space: pre-line;
     }
-    .knoepfe {
-      display: flex;
-    }
     .nichts {
       justify-content: center;
       padding-block: 32px;
@@ -90,13 +89,14 @@ export class Eintraege {
   readonly eintraege = input.required<Note[]>();
   /** Die Beschriftung des Knopfs unten. */
   readonly neu = input.required<string>();
+  /** Fremde Einträge löscht dann nur, wer das Recht dazu hat. */
+  readonly nurEigeneLoeschen = input(false);
   readonly anlegen = output<void>();
   readonly bearbeiten = output<Note>();
   readonly loeschen = output<Note>();
 
   private readonly sitzung = inject(AuthService).sitzung;
   protected readonly ich = computed(() => this.sitzung()?.id);
-  /** Fremde Einträge ändert und löscht nur, wer das Recht dazu hat. */
   protected readonly alle = computed(
     () => this.sitzung()?.rechte.includes('fremdes_loeschen') ?? false,
   );

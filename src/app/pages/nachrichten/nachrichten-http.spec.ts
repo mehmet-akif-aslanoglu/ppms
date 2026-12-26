@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpDienste } from '../../core/http/http-services';
 import { Unterhaltung } from '../../core/models';
-import { Sitzung } from '../../core/services';
+import { NachrichtenService, Sitzung } from '../../core/services';
 import { MeldungService } from '../../shared/meldung';
 import { NachrichtenStand } from '../../shared/nachrichten-stand';
 import { Nachrichten } from './nachrichten';
@@ -27,6 +27,7 @@ const DIREKT: Unterhaltung = {
     { id: '4', name: 'Test Muster' },
   ],
   angelegtVonId: '',
+  darfAendern: false,
   ungelesen: 0,
   letzte: {
     id: '11',
@@ -128,5 +129,27 @@ describe('Nachrichten mit Backend', () => {
     await fixture.whenStable();
     expect(seite.querySelector('li.eigene')).toBeNull();
     expect(seite.querySelector('.chat h2')?.textContent).toBe('Test Muster');
+  });
+
+  it('schickt die Anfragen für Gruppe, Verlassen und Löschen', () => {
+    server.expectOne(LISTE).flush([]);
+    const chat = TestBed.inject(NachrichtenService);
+    const gruppe = { name: 'Pension', personenIds: ['4'] };
+
+    chat.gruppeAendern('7', gruppe, gruppe, true).subscribe();
+    const aendern = server.expectOne(`${LISTE}/7`);
+    expect(aendern.request.method).toBe('PUT');
+    expect(aendern.request.body).toEqual({ vorher: gruppe, neu: gruppe, freigeben: true });
+    aendern.flush(DIREKT);
+
+    chat.verlassen('7').subscribe();
+    const verlassen = server.expectOne(`${LISTE}/7/teilnahme`);
+    expect(verlassen.request.method).toBe('DELETE');
+    verlassen.flush(null);
+
+    chat.loeschen('7', '11').subscribe();
+    const loeschen = server.expectOne(`${LISTE}/7/nachrichten/11`);
+    expect(loeschen.request.method).toBe('DELETE');
+    loeschen.flush(null);
   });
 });

@@ -4,9 +4,8 @@ import { FormControl } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideHistory } from '@lucide/angular';
 import { BehaviorSubject, switchMap } from 'rxjs';
-import { memberKey } from '../../core/models';
 import { PRO_SEITE, ProtokollService } from '../../core/services';
-import { TPipe } from '../../i18n/pipes';
+import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { Blaettern } from '../../shared/blaettern';
 import { Textfeld } from '../../shared/textfeld';
@@ -21,7 +20,7 @@ const TEXTE: Record<string, string> = {
 /** Wer wann welche Akte geöffnet, geändert oder gelöscht hat. Von hier geht es direkt zur Akte. */
 @Component({
   selector: 'app-protokoll',
-  imports: [RouterLink, Kopfleiste, Blaettern, Textfeld, TPipe],
+  imports: [RouterLink, Kopfleiste, Blaettern, Textfeld, TPipe, SatzPipe],
   template: `
     <app-kopfleiste titel="Protokoll" [icon]="icon" />
 
@@ -51,16 +50,30 @@ const TEXTE: Record<string, string> = {
                       {{ e.datum }} {{ e.zeit }}
                     </td>
                     <td [attr.data-titel]="'Mitarbeiter:in' | t">{{ e.person }}</td>
-                    <td [attr.data-titel]="'Aktion' | t">{{ text(e.aktion) | t }}</td>
-                    <td class="kartentitel">
-                      <span class="mitglied">
-                        @if (e.mitglied) {
-                          <a [routerLink]="['/mitglieder', key(e)]">{{ e.mitglied }}</a>
-                        } @else {
-                          {{ 'Gelöschtes Mitglied' | t }}
+                    <td [attr.data-titel]="'Aktion' | t">
+                      <span class="stapel">
+                        {{ text(e.aktion) | t }}
+                        @if (e.von) {
+                          <span class="klein">{{
+                            'zeitraumVonBis' | satz: { von: e.von, bis: e.bis }
+                          }}</span>
                         }
-                        <span class="klein">{{ e.year }} {{ e.num }}</span>
                       </span>
+                    </td>
+                    <!-- Exporte gehören zu keinem Mitglied. -->
+                    <td [class.kartentitel]="e.num !== null" [class.ohne]="e.num === null">
+                      @if (e.num !== null) {
+                        <span class="stapel">
+                          @if (e.mitglied) {
+                            <a [routerLink]="['/mitglieder', e.year + '-' + e.num]">{{
+                              e.mitglied
+                            }}</a>
+                          } @else {
+                            {{ 'Gelöschtes Mitglied' | t }}
+                          }
+                          <span class="klein">{{ e.year }} {{ e.num }}</span>
+                        </span>
+                      }
                     </td>
                   </tr>
                 }
@@ -79,7 +92,7 @@ const TEXTE: Record<string, string> = {
     form app-textfeld {
       max-width: 320px;
     }
-    .mitglied {
+    .stapel {
       display: grid;
       min-width: 0;
       overflow-wrap: anywhere;
@@ -97,6 +110,10 @@ const TEXTE: Record<string, string> = {
       .kartentitel {
         order: -1;
       }
+      /* Die leere Zelle wäre sonst der Titel der Karte. */
+      .als-karten .ohne {
+        display: none;
+      }
     }
   `,
 })
@@ -104,7 +121,6 @@ export class Protokoll {
   private readonly service = inject(ProtokollService);
 
   protected readonly icon = LucideHistory;
-  protected readonly key = memberKey;
   protected readonly text = (aktion: string): string => TEXTE[aktion] ?? aktion;
   protected readonly nr = new FormControl('', { nonNullable: true });
 

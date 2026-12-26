@@ -76,6 +76,7 @@ import {
 import { MAX_GRUPPENNAME, istAbgelaufen } from '../nachrichten';
 import { MemberFilter, passtZuFilter, passtZurSuche } from '../suche';
 import { istFrei, plusTage } from '../termine';
+import { teileName } from '../dateien';
 import { ART_COUNTS, COUNSELLOR_CHART, PERIODS, SOURCE_COUNTS, VORJAHR } from './beispieldaten';
 import { MockNachricht, MockUnterhaltung } from './beispielnachrichten';
 import { PERSONEN } from './beispielpersonen';
@@ -147,13 +148,6 @@ function liesSitzung(): Sitzung | null {
 const nachNummer = (a: Member, b: Member): number => b.num - a.num;
 const neuesteZuerst = (a: { datum: string }, b: { datum: string }): number =>
   sortierwert(b.datum).localeCompare(sortierwert(a.datum));
-
-const neuesDokument = (datei: File, beratungId = ''): Doc => ({
-  id: crypto.randomUUID(),
-  name: datei.name,
-  datum: heute(),
-  beratungId,
-});
 
 @Injectable()
 export class MockMemberService extends MemberService {
@@ -272,7 +266,7 @@ export class MockMemberService extends MemberService {
       member,
       detail: {
         ...detail,
-        docs: datei ? [neuesDokument(datei), ...detail.docs] : detail.docs,
+        docs: datei ? [this.neuesDokument(datei), ...detail.docs] : detail.docs,
         aufnahme: detail.aufnahme && { ...detail.aufnahme, antragUnterschrieben },
       },
     }));
@@ -312,7 +306,7 @@ export class MockMemberService extends MemberService {
       member,
       detail: {
         ...detail,
-        docs: [neuesDokument(datei, beratungId), ...detail.docs],
+        docs: [this.neuesDokument(datei, beratungId), ...detail.docs],
         beratungen: detail.beratungen.map((b) =>
           b.id === beratungId ? { ...b, attachment: true } : b,
         ),
@@ -345,12 +339,20 @@ export class MockMemberService extends MemberService {
   }
 
   removeEintrag(key: string, liste: Eintragsliste, id: string): Observable<MemberAkte> {
-    return this.aendereListe(key, liste, (eintraege) => eintraege.filter((e) => e.id !== id));
+    return this.aendereListe(key, liste, (eintraege) =>
+      eintraege.filter((e) => {
+        if (e.id !== id) return true;
+        // Notizen löschen alle, die Sperrliste nur, wer den Eintrag angelegt hat oder Fremdes darf.
+        if (liste === 'sperrliste') this.pruefeEigenes(e.autorId);
+        return false;
+      }),
+    );
   }
 
   removeDokument(key: string, id: string): Observable<MemberAkte> {
     return this.aendern(key, ({ member, detail }) => {
       const weg = detail.docs.find((d) => d.id === id);
+      if (weg) this.pruefeEigenes(weg.hochgeladenVonId);
       const docs = detail.docs.filter((d) => d.id !== id);
       // War es der letzte Anhang, hat die Beratung keinen mehr.
       const beratungen = detail.beratungen.map((b) =>
@@ -359,6 +361,29 @@ export class MockMemberService extends MemberService {
           : b,
       );
       return { member, detail: { ...detail, docs, beratungen } };
+    });
+  }
+
+  renameDokument(key: string, id: string, vorher: string, neu: string): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => {
+      const alt = detail.docs.find((d) => d.id === id);
+      if (!alt) throw new Error('Das gibt es nicht mehr.');
+      this.pruefeEigenes(alt.hochgeladenVonId);
+      const name = neu.trim();
+      if (name !== alt.name) {
+        if (alt.name !== vorher) throw new Error('Inzwischen geändert.');
+        const endung = (datei: string) => teileName(datei)[1].toLowerCase();
+        if (
+          !name ||
+          name.length > 200 ||
+          /[/\\\p{Cc}]/u.test(name) ||
+          endung(name) !== endung(vorher)
+        ) {
+          throw new Error('Ungültiger Name.');
+        }
+      }
+      const docs = detail.docs.map((d) => (d === alt ? { ...d, name } : d));
+      return { member, detail: { ...detail, docs } };
     });
   }
 
@@ -397,6 +422,23 @@ export class MockMemberService extends MemberService {
 
   remove(key: string): Observable<void> {
     return antwort(() => this.store.loeschen(key));
+  }
+
+  private neuesDokument(datei: File, beratungId = ''): Doc {
+    return {
+      id: crypto.randomUUID(),
+      name: datei.name,
+      datum: heute(),
+      beratungId,
+      hochgeladenVonId: this.auth.sitzung()?.id ?? '',
+    };
+  }
+
+  private pruefeEigenes(personId: string): void {
+    const sitzung = this.auth.sitzung();
+    if (sitzung?.id !== personId && !sitzung?.rechte.includes('fremdes_loeschen')) {
+      throw new Error('Das ist nicht erlaubt.');
+    }
   }
 
   private aendereListe(
@@ -820,7 +862,16 @@ export class MockNachrichtenService extends NachrichtenService {
   private readonly sitzung = inject(AuthService).sitzung;
 
   unterhaltungen(): Observable<Unterhaltung[]> {
-    return antwort(() => this.meine().map((u) => this.zeige(u)));
+    // Wie am Server nach der letzten Nachricht, die man sieht, sonst nach dem Anlegen.
+    const zeit = (u: MockUnterhaltung): string => {
+      const letzte = this.verlauf(u).at(-1);
+      return letzte ? sortierwert(letzte.datum) + letzte.zeit : u.angelegt;
+    };
+    return antwort(() =>
+      this.meine()
+        .sort((a, b) => zeit(b).localeCompare(zeit(a)))
+        .map((u) => this.zeige(u)),
+    );
   }
 
   nachrichten(unterhaltungId: string, anzahl: number): Observable<Verlaufsteil> {
@@ -851,10 +902,10 @@ export class MockNachrichtenService extends NachrichtenService {
   gelesen(unterhaltungId: string, nachrichtId: string): Observable<void> {
     return antwort(() => {
       const alt = this.finde(unterhaltungId);
-      const stelle = (id: string | null) => alt.nachrichten.findIndex((n) => n.id === id);
+      const stelle = (id?: string) => alt.nachrichten.findIndex((n) => n.id === id);
       // Nie zurück.
-      if (stelle(nachrichtId) > stelle(alt.gelesenBis)) {
-        this.ersetze({ ...alt, gelesenBis: nachrichtId });
+      if (stelle(nachrichtId) > stelle(alt.gelesen[this.ich()])) {
+        this.ersetze({ ...alt, gelesen: { ...alt.gelesen, [this.ich()]: nachrichtId } });
       }
     });
   }
@@ -880,7 +931,8 @@ export class MockNachrichtenService extends NachrichtenService {
         angelegtVonId: direkt ? '' : ich,
         personenIds: [ich, ...personenIds],
         nachrichten: [],
-        gelesenBis: null,
+        angelegt: sortierwert(heute()) + jetzt(),
+        gelesen: {},
         verborgen: {},
       };
       this.nachVorne(neu);
@@ -888,14 +940,16 @@ export class MockNachrichtenService extends NachrichtenService {
     });
   }
 
-  gruppeAendern(id: string, vorher: Gruppe, neu: Gruppe): Observable<Unterhaltung> {
+  gruppeAendern(
+    id: string,
+    vorher: Gruppe,
+    neu: Gruppe,
+    freigeben: boolean,
+  ): Observable<Unterhaltung> {
     return antwort(() => {
       const alt = this.finde(id);
       const ich = this.ich();
-      this.pruefe(
-        alt.art === 'gruppe' &&
-          (alt.angelegtVonId === ich || !!this.sitzung()?.rechte.includes('fremdes_loeschen')),
-      );
+      this.pruefe(this.darfAendern(alt) && (!freigeben || alt.angelegtVonId === ich));
       // Gesperrte bleiben in der Gruppe und zählen beim Vergleichen nicht.
       const gesperrte = alt.personenIds.filter((p) => !this.aktiv(p));
       const ohneGesperrte = (ids: string[]) => ids.filter((p) => !gesperrte.includes(p));
@@ -907,7 +961,7 @@ export class MockNachrichtenService extends NachrichtenService {
       const name = neu.name.trim();
       this.pruefe(
         passtAlsName(name) &&
-          andere.length > 0 &&
+          (andere.length > 0 || !dabei.length) &&
           new Set(neu.personenIds).size === neu.personenIds.length &&
           andere.every((p) => p !== ich && this.aktiv(p)) &&
           (!dabei.includes(alt.angelegtVonId) || andere.includes(alt.angelegtVonId)),
@@ -915,16 +969,30 @@ export class MockNachrichtenService extends NachrichtenService {
       if (name === alt.name && gleich(andere, dabei)) return this.zeige(alt);
       this.pruefe(vorher.name === alt.name && gleich(ohneGesperrte(vorher.personenIds), dabei));
 
+      const dazu = andere.filter((p) => !dabei.includes(p));
+      // Mit `freigeben` sehen Neue so viel wie man selbst, und nichts davon ist ungelesen.
+      const versteckt = freigeben ? (alt.verborgen[ich] ?? []) : alt.nachrichten.map((n) => n.id);
+      const letzte = alt.nachrichten.at(-1)?.id;
+      const gelesen = { ...alt.gelesen };
+      const verborgen = { ...alt.verborgen };
+      for (const p of dazu) {
+        verborgen[p] = versteckt;
+        if (letzte) gelesen[p] = letzte;
+      }
       const personenIds = [ich, ...andere, ...gesperrte];
-      const verborgen = Object.fromEntries(
-        personenIds.map((p) => [
-          p,
-          alt.personenIds.includes(p) ? (alt.verborgen[p] ?? []) : alt.nachrichten.map((n) => n.id),
-        ]),
-      );
-      const gruppe = { ...alt, name, personenIds, verborgen };
+      const gruppe = { ...alt, name, personenIds, gelesen, verborgen };
       this.ersetze(gruppe);
       return this.zeige(gruppe);
+    });
+  }
+
+  verlassen(id: string): Observable<void> {
+    return antwort(() => {
+      const alt = this.finde(id);
+      this.pruefe(alt.art === 'gruppe');
+      const personenIds = alt.personenIds.filter((p) => p !== this.ich());
+      if (personenIds.length) this.ersetze({ ...alt, personenIds });
+      else this.store.unterhaltungen.update((alle) => alle.filter((u) => u.id !== id));
     });
   }
 
@@ -932,18 +1000,31 @@ export class MockNachrichtenService extends NachrichtenService {
     return antwort(() => {
       const alt = this.finde(unterhaltungId);
       const weg = this.verlauf(alt).find((n) => n.id === nachrichtId);
-      this.pruefe(weg?.vonId === this.ich());
-      const stelle = alt.nachrichten.indexOf(weg!);
-      this.ersetze({
-        ...alt,
-        nachrichten: alt.nachrichten.filter((n) => n !== weg),
-        // Sonst gälte wieder alles als ungelesen.
-        gelesenBis:
-          alt.gelesenBis === nachrichtId
-            ? (alt.nachrichten[stelle - 1]?.id ?? null)
-            : alt.gelesenBis,
-      });
+      this.pruefe(
+        !!weg && (weg.vonId === this.ich() || (alt.art !== 'direkt' && this.darfFremdes())),
+      );
+      const davor = alt.nachrichten[alt.nachrichten.indexOf(weg!) - 1]?.id;
+      // Sonst gälte wieder alles als ungelesen.
+      const gelesen = Object.fromEntries(
+        Object.entries(alt.gelesen).map(([p, bis]) => [p, bis === nachrichtId ? davor : bis]),
+      );
+      this.ersetze({ ...alt, nachrichten: alt.nachrichten.filter((n) => n !== weg), gelesen });
     });
+  }
+
+  private darfFremdes(): boolean {
+    return !!this.sitzung()?.rechte.includes('fremdes_loeschen');
+  }
+
+  /** Wer sie angelegt hat und Admins, beide nur dabei. Ist davon niemand aktiv darin, alle. */
+  private darfAendern(u: MockUnterhaltung): boolean {
+    if (u.art !== 'gruppe') return false;
+    const zustaendig = this.store
+      .personen()
+      .some(
+        (p) => p.aktiv && u.personenIds.includes(p.id) && (p.admin || p.id === u.angelegtVonId),
+      );
+    return !zustaendig || u.angelegtVonId === this.ich() || this.darfFremdes();
   }
 
   private pruefe(erlaubt: boolean): void {
@@ -985,12 +1066,13 @@ export class MockNachrichtenService extends NachrichtenService {
     const { id, art, name, angelegtVonId } = u;
     const verlauf = this.verlauf(u);
     const letzte = verlauf.at(-1);
-    const neue = verlauf.slice(verlauf.findIndex((n) => n.id === u.gelesenBis) + 1);
+    const neue = verlauf.slice(verlauf.findIndex((n) => n.id === u.gelesen[this.ich()]) + 1);
     return {
       id,
       art,
       name,
       angelegtVonId,
+      darfAendern: this.darfAendern(u),
       personen: u.personenIds
         .filter((p) => art === 'direkt' || this.aktiv(p))
         .map((p) => ({ id: p, name: this.store.personName(p) }))

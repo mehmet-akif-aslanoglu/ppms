@@ -38,13 +38,8 @@ import { SpracheService } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { DIALOG, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
 import { MeldungService } from '../../shared/meldung';
-import {
-  NameDialog,
-  NameDialogDaten,
-  PapierkorbDialog,
-  VerschiebenDaten,
-  VerschiebenDialog,
-} from './dialoge';
+import { PapierkorbDialog, VerschiebenDaten, VerschiebenDialog } from './dialoge';
+import { NameDialog, NameDialogDaten } from '../../shared/name-dialog';
 import { DateiSymbol } from './datei-symbol';
 import { Hochladen } from './hochladen';
 

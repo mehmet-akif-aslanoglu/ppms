@@ -17,6 +17,8 @@ const EINTRAG: ProtokollEintrag = {
   year: 2019,
   num: 200716,
   mitglied: 'Test Muster',
+  von: '',
+  bis: '',
 };
 
 describe('Protokoll', () => {
@@ -44,6 +46,19 @@ describe('Protokoll', () => {
     server = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(Protokoll);
     seite = fixture.nativeElement;
+  });
+
+  it('zeigt bei einem Export den Zeitraum, aber weder Mitglied noch Link', async () => {
+    const zeitraum = { von: '01.01.2026', bis: '31.12.2026' };
+    const aktion = 'Zahlungen exportiert';
+    await antworte({ nr: '', seite: 1 }, [
+      { ...EINTRAG, aktion, year: null, num: null, mitglied: '', ...zeitraum },
+    ]);
+    const zelle = seite.querySelector('tbody td:last-child')!;
+    expect(seite.textContent).toContain('01.01.2026 bis 31.12.2026');
+    expect(zelle.textContent!.trim()).toBe('');
+    expect(zelle.classList.contains('ohne')).toBe(true);
+    expect(seite.querySelector('tbody a')).toBeNull();
   });
 
   it('führt zur Akte, außer das Mitglied gibt es nicht mehr', async () => {

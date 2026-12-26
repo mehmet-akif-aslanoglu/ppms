@@ -170,6 +170,18 @@ describe('HTTP-Dienste', () => {
       expect(neuLaden).not.toHaveBeenCalled();
     });
 
+    it('fragt niemanden neu, wenn inzwischen jemand anderer angemeldet ist', async () => {
+      const spaet = werte(members.count());
+      const anfrage = server.expectOne('/api/mitglieder/anzahl');
+      auth.login('test', 'erfunden-123').subscribe();
+      server.expectOne('/api/anmeldung').flush({ ...SITZUNG, id: 'jemand anderer' });
+      anfrage.flush(ABGELAUFEN, OHNE_SITZUNG);
+
+      expect(await spaet).toEqual([]);
+      expect(TestBed.inject(Dialog).openDialogs.length).toBe(0);
+      expect(meldung.meldung()).toBeNull();
+    });
+
     it('wiederholt eine späte Antwort von vorher gleich, ohne neues Fenster', () => {
       members.count().subscribe();
       members.zuletztGeoeffnet().subscribe();

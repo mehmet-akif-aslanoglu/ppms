@@ -17,8 +17,10 @@ export interface MockUnterhaltung extends Pick<
 > {
   personenIds: string[];
   nachrichten: MockNachricht[];
-  /** Die letzte Nachricht, die Defne gelesen hat. Anmelden kann man sich nur mit ihrem Zugang. */
-  gelesenBis: string | null;
+  /** Je Person die letzte Nachricht, die sie gelesen hat. */
+  gelesen: Readonly<Record<string, string>>;
+  /** Wann sie angelegt wurde, zum Sortieren ohne Nachrichten. "" bei den Beispielen. */
+  angelegt: string;
   /** Je Person die Nachrichten von vor ihrem Beitritt, die sieht sie nicht. */
   verborgen: Readonly<Record<string, readonly string[]>>;
 }
@@ -60,7 +62,9 @@ const unterhaltung = (
     personenIds: personen.map(personId),
     verborgen: {},
     nachrichten,
-    gelesenBis: nachrichten.at(-1 - ungelesen)?.id ?? null,
+    angelegt: '',
+    // Anmelden kann man sich in der Demo nur als Defne.
+    gelesen: { [personId(DEFNE)]: nachrichten.at(-1 - ungelesen)?.id ?? '' },
   };
 };
 

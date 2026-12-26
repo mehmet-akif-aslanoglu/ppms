@@ -110,8 +110,8 @@ const musterakte: Detail = {
     { id: "n3", datum: "22.04.2026", autorId: "p1", autor: "Defne Duru", text: "Unterlagen für 2025 vollständig, Bescheid abwarten." },
   ],
   docs: [
-    { id: "d1", name: "Mitgliedsantrag_2019.pdf", datum: "21.05.2019", beratungId: "" },
-    { id: "d2", name: "Vollmacht_Pension.pdf", datum: "03.12.2026", beratungId: "b1" },
+    { id: "d1", name: "Mitgliedsantrag_2019.pdf", datum: "21.05.2019", beratungId: "", hochgeladenVonId: "p2" },
+    { id: "d2", name: "Vollmacht_Pension.pdf", datum: "03.12.2026", beratungId: "b1", hochgeladenVonId: "p1" },
   ],
   sperrliste: [],
   survey: "Familie",
@@ -250,7 +250,15 @@ export function generateDetail(m: Member): Detail {
         text: 'Unterlagen vollständig, Rückmeldung telefonisch vereinbart.',
       },
     ],
-    docs: [{ id: `d${s}-0`, name: `Mitgliedsantrag_${m.year}.pdf`, datum: m.seit, beratungId: '' }],
+    docs: [
+      {
+        id: `d${s}-0`,
+        name: `Mitgliedsantrag_${m.year}.pdf`,
+        datum: m.seit,
+        beratungId: '',
+        hochgeladenVonId: personId(beratungen[0].berater),
+      },
+    ],
     sperrliste: [],
     survey: SOURCES[s % SOURCES.length],
     titel: '',
@@ -275,7 +283,7 @@ export function generateDetail(m: Member): Detail {
 
 // ---------- Zahlen für die Übersicht (alle Mitglieder, nicht nur die 25 Beispiele), ebenfalls erfunden ----------
 
-/** Vorjahreswerte, aus denen „+7 %“, „36 weniger“ und „+5 %“ entstehen. */
+/** Vorjahreswerte bis zum selben Tag, aus denen „+7 %“, „36 weniger“ und „+5 %“ entstehen. */
 export const VORJAHR = { beitraege: 17700, neue: 583, beratungen: 2003 };
 
 export const COUNSELLOR_CHART: { name: string; values: number[] }[] = [

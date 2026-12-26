@@ -78,7 +78,9 @@ export const fehlerInterceptor: HttpInterceptorFn = (original, weiter) => {
           if (!anfrage.context.get(LEISE)) meldung.zeige(fehlerText(fehler), 'hinweis');
           return EMPTY;
         }
-        if (!injector.get(AuthService).sitzung()) return EMPTY; // Schon abgemeldet.
+        // Schon abgemeldet oder jemand anderer angemeldet: Die Anfrage geht niemanden mehr etwas an.
+        const jetzt = injector.get(AuthService).sitzung();
+        if (!jetzt || jetzt.id !== person?.id) return EMPTY;
 
         // Vielleicht hat man sich seit dem Absenden schon neu angemeldet.
         const schonNeu = stand !== neuanmeldung.stand;

@@ -79,7 +79,15 @@ describe('Akte', () => {
       member,
       detail: {
         ...detail,
-        docs: [{ name: 'Antrag.pdf', datum: '01.12.2026', id: '7', beratungId: '' }],
+        docs: [
+          {
+            name: 'Antrag.pdf',
+            datum: '01.12.2026',
+            id: '7',
+            beratungId: '',
+            hochgeladenVonId: 'p1',
+          },
+        ],
       },
     }));
     await oeffne(KEY, 'Dokumente');
@@ -158,20 +166,62 @@ describe('Akte', () => {
       (li) => li.querySelectorAll('button').length,
     );
 
-  it('zeigt Stift und Papierkorb nur bei eigenen Einträgen, außer mit dem Recht dazu', async () => {
+  it('zeigt Stift und Papierkorb je nach Liste, Person und Recht', async () => {
     const auth = TestBed.inject(AuthService);
     await firstValueFrom(auth.login('defne.duru', 'demo1234'));
-    await oeffne(KEY, 'Notizen');
-    expect(stifte()).toEqual([2, 2, 2]); // Die Demo darf auch fremde.
+    const members = TestBed.inject(MemberService);
+    await firstValueFrom(members.addEintrag(KEY, 'sperrliste', 'Eigener'));
+    const dokumentKnoepfe = () => [...dokumente()].map((d) => d.querySelectorAll('button').length);
+    const oeffneTab = async (tab: string) => {
+      seite.querySelector<HTMLButtonElement>(`#tab-${tab}`)!.click();
+      await fixture.whenStable();
+    };
 
-    const ohne = { ...auth.sitzung()!, rechte: [] };
-    vi.spyOn(auth, 'sitzung').mockReturnValue(ohne);
-    // Die Seite neu aufbauen, damit sie die Sitzung ohne das Recht sieht.
-    await oeffne(KEY, 'Notizen');
-    expect(stifte()).toEqual([0, 0, 2]);
-    seite.querySelector<HTMLButtonElement>('#tab-Dokumente')!.click();
+    const als = async (id: string, rechte: string[]) => {
+      vi.spyOn(auth, 'sitzung').mockReturnValue({ id, name: 'X', rolle: '', rechte });
+      // Die Seite neu aufbauen, damit sie diese Sitzung sieht.
+      await oeffne(KEY, 'Notizen');
+    };
+
+    // Jemand Fremder: Notizen ganz, die Sperrliste nur ändern, Dokumente nichts.
+    await als('p9', []);
+    expect(stifte()).toEqual([2, 2, 2]);
+    expect(seite.querySelector('app-eintraege li')!.textContent).toContain('Angelegt am');
+    await oeffneTab('Sperrliste');
+    expect(stifte()).toEqual([1]);
+    await oeffneTab('Dokumente');
+    expect(dokumentKnoepfe()).toEqual([0, 0]);
+
+    // Eigenes: d2 ist von p1.
+    await als('p1', []);
+    await oeffneTab('Sperrliste');
+    expect(stifte()).toEqual([2]);
+    await oeffneTab('Dokumente');
+    expect(dokumentKnoepfe()).toEqual([0, 2]);
+
+    await als('p9', ['fremdes_loeschen']);
+    await oeffneTab('Sperrliste');
+    expect(stifte()).toEqual([2]);
+    await oeffneTab('Dokumente');
+    expect(dokumentKnoepfe()).toEqual([2, 2]);
+  });
+
+  it('benennt ein Dokument ohne die Endung um', async () => {
+    await firstValueFrom(TestBed.inject(AuthService).login('defne.duru', 'demo1234'));
+    const speichern = vi.spyOn(TestBed.inject(MemberService), 'renameDokument');
+    await oeffne(KEY, 'Dokumente');
+    seite.querySelector<HTMLButtonElement>('[aria-label^="Umbenennen"]')!.click();
     await fixture.whenStable();
-    expect(seite.querySelectorAll('.dokument button').length).toBe(0);
+    const dialog = document.querySelector('app-name-dialog')!;
+    const feld = dialog.querySelector('input')!;
+    expect(feld.value).toBe('Mitgliedsantrag_2019');
+    feld.value = 'Antrag';
+    feld.dispatchEvent(new Event('input'));
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    expect(speichern).toHaveBeenCalledWith(KEY, 'd1', 'Mitgliedsantrag_2019.pdf', 'Antrag.pdf');
+    expect(document.querySelector('app-name-dialog')).toBeNull();
+    expect(seite.textContent).toContain('Antrag.pdf');
   });
 
   it('löscht nichts, wenn man in der Rückfrage abbricht', async () => {
@@ -192,7 +242,7 @@ describe('Akte', () => {
     await abbrechen('app-eintraege [aria-label="Löschen"]');
     seite.querySelector<HTMLButtonElement>('#tab-Dokumente')!.click();
     await fixture.whenStable();
-    await abbrechen('.dokument button');
+    await abbrechen('.dokument [aria-label^="Löschen"]');
     expect(notiz).not.toHaveBeenCalled();
     expect(dokument).not.toHaveBeenCalled();
   });

@@ -105,7 +105,7 @@ describe('Mock-Nachrichten', () => {
     const [taner, kerem, selin] = ['Taner Kumsal', 'Kerem Öztepe', 'Selin Arıkol'].map(personId);
     const vorher = { name: 'Pension', personenIds: [taner, selin] };
     const aendere = (neu: Partial<Gruppe>, id = 'u4', alt = vorher) =>
-      firstValueFrom(chat.gruppeAendern(id, alt, { ...alt, ...neu }));
+      firstValueFrom(chat.gruppeAendern(id, alt, { ...alt, ...neu }, false));
 
     const neu = await aendere({ name: ' Rente ', personenIds: [kerem, taner] });
     expect(neu.name).toBe('Rente');
@@ -136,14 +136,17 @@ describe('Mock-Nachrichten mit mehreren Personen', () => {
     (await firstValueFrom(chat.nachrichten(id, 100))).nachrichten.map((n) => n.id);
   const pension = async () =>
     (await firstValueFrom(chat.unterhaltungen())).find((u) => u.id === 'u4')!;
-  const aendere = (vorher: string[], neu: string[]) =>
+  const aendere = (vorher: string[], neu: string[], freigeben = false) =>
     firstValueFrom(
       chat.gruppeAendern(
         'u4',
         { name: 'Pension', personenIds: vorher.map(personId) },
         { name: 'Pension', personenIds: neu.map(personId) },
+        freigeben,
       ),
     );
+  const vorhanden = ['Taner Kumsal', 'Selin Arıkol'];
+  const dazu = [...vorhanden, 'Kerem Öztepe'];
 
   it('zeigt neu Aufgenommenen nichts Altes, die anderen behalten den Verlauf', async () => {
     als('Defne Duru');
@@ -169,5 +172,55 @@ describe('Mock-Nachrichten mit mehreren Personen', () => {
     await expect(aendere(andere, ['Selin Arıkol'])).rejects.toThrow();
     await aendere(andere, ['Defne Duru']);
     expect((await pension()).personen.map((p) => p.name)).toEqual(['Defne Duru', 'Taner Kumsal']);
+  });
+
+  it('gibt beim Hinzufügen auf Wunsch die alten Nachrichten frei, als gelesen', async () => {
+    als('Defne Duru');
+    await aendere(vorhanden, dazu, true);
+    als('Kerem Öztepe');
+    expect(await texte('u4')).toHaveLength(3);
+    expect((await pension()).ungelesen).toBe(0);
+  });
+
+  it('lässt nur freigeben, wer die Gruppe angelegt hat', async () => {
+    als('Taner Kumsal', ['fremdes_loeschen']);
+    const andere = ['Defne Duru', 'Selin Arıkol'];
+    await expect(aendere(andere, [...andere, 'Kerem Öztepe'], true)).rejects.toThrow();
+    als('Kerem Öztepe');
+    expect(await pension()).toBeUndefined();
+  });
+
+  it('lässt eine Gruppe verlassen, mit der letzten Person ist sie weg', async () => {
+    const verlasse = () => firstValueFrom(chat.verlassen('u4'));
+    als('Defne Duru');
+    await verlasse();
+    expect(await pension()).toBeUndefined();
+    // Niemand mehr, der sie angelegt hat oder Admin ist: Nun dürfen alle.
+    als('Taner Kumsal');
+    expect((await pension()).darfAendern).toBe(true);
+    await verlasse();
+    als('Selin Arıkol');
+    await verlasse();
+    als('Defne Duru');
+    await expect(verlasse()).rejects.toThrow();
+    await expect(firstValueFrom(chat.verlassen('u2'))).rejects.toThrow();
+    await expect(firstValueFrom(chat.verlassen('u3'))).rejects.toThrow();
+  });
+
+  it('lässt Fremdes nur mit Recht und nie in Direktnachrichten löschen', async () => {
+    als('Selin Arıkol');
+    await expect(firstValueFrom(chat.loeschen('u4', 'u4-1'))).rejects.toThrow();
+    als('Defne Duru', ['fremdes_loeschen']);
+    await expect(firstValueFrom(chat.loeschen('u3', 'u3-1'))).rejects.toThrow();
+    await firstValueFrom(chat.loeschen('u4', 'u4-1'));
+    expect(await texte('u4')).toEqual(['u4-2', 'u4-3']);
+  });
+
+  it('sortiert nach dem Löschen wie der Server neu', async () => {
+    als('Defne Duru', ['fremdes_loeschen']);
+    const ids = async () => (await firstValueFrom(chat.unterhaltungen())).map((u) => u.id);
+    expect(await ids()).toEqual(['u1', 'u2', 'u3', 'u4', 'u5']);
+    await firstValueFrom(chat.loeschen('u2', 'u2-4'));
+    expect(await ids()).toEqual(['u1', 'u3', 'u2', 'u4', 'u5']);
   });
 });

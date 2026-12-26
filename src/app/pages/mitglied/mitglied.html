@@ -400,16 +400,27 @@
                       }
                     </div>
                     <span class="klein wann">{{ d.datum }}</span>
-                    @if (darfDokumenteLoeschen()) {
-                      <button
-                        type="button"
-                        class="knopf still nur-icon"
-                        [attr.aria-label]="('Löschen' | t) + ': ' + d.name"
-                        [title]="'Löschen' | t"
-                        (click)="dokumentLoeschen(d)"
-                      >
-                        <svg lucideTrash2></svg>
-                      </button>
+                    @if (darfDokument(d)) {
+                      <span class="knopfpaar">
+                        <button
+                          type="button"
+                          class="knopf still nur-icon"
+                          [attr.aria-label]="('Umbenennen' | t) + ': ' + d.name"
+                          [title]="'Umbenennen' | t"
+                          (click)="dokumentUmbenennen(d)"
+                        >
+                          <svg lucidePencil></svg>
+                        </button>
+                        <button
+                          type="button"
+                          class="knopf still nur-icon"
+                          [attr.aria-label]="('Löschen' | t) + ': ' + d.name"
+                          [title]="'Löschen' | t"
+                          (click)="dokumentLoeschen(d)"
+                        >
+                          <svg lucideTrash2></svg>
+                        </button>
+                      </span>
                     }
                   </li>
                 } @empty {
@@ -443,6 +454,7 @@
               <app-eintraege
                 neu="Eintrag anlegen"
                 [eintraege]="a.detail.sperrliste"
+                [nurEigeneLoeschen]="true"
                 (anlegen)="eintragAnlegen('sperrliste')"
                 (bearbeiten)="eintragBearbeiten('sperrliste', $event)"
                 (loeschen)="eintragLoeschen('sperrliste', $event)"
