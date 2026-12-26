@@ -73,7 +73,7 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 
 - **Dieses Repo ist öffentlich.** Keine echten Mitgliederdaten, Zugangsdaten oder internen Unterlagen ins Projekt, auch nicht in Tests, Kommentare oder Screenshots.
 - Beispieldaten immer neu erfinden und nie aus Vorlagen oder Unterlagen des Vereins übernehmen. Erfundene SVN haben absichtlich eine falsche Prüfziffer, E-Mail-Adressen enden auf `example.com`. Tests prüfen das.
-- Im `localStorage` liegen nur Demo-Sitzung, Sprache, Farbe und Schrift, alles andere nur im Speicher.
+- Im `localStorage` liegen nur Demo-Sitzung, Sprache, Farbe, Schrift und ob der Hinweis bei den Exporten ausgeblendet ist, alles andere nur im Speicher.
 - Namen und SVN kommen nie in eine Adresse. Mit Backend steht oben im Browser höchstens die Mitgliedsnummer.
 - Die Entwürfe von „Neues Mitglied“ und vom Termin-Fenster liegen nur im Speicher, nie in `localStorage` oder `sessionStorage`. Beim Abmelden sind sie weg.
 - Nichts von fremden Servern laden, auch keine Schriften (DSGVO). Die Schriften kommen aus `@fontsource/*`, siehe `src/schriften.css`.

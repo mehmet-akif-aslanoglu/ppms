@@ -33,6 +33,7 @@ export const TR_BACKEND: Record<string, string> = {
   "Mitgliederdaten exportiert": "Üye verileri dışa aktarıldı",
   "Zahlungen exportiert": "Ödemeler dışa aktarıldı",
   "Exporte werden im Protokoll festgehalten.": "Dışa aktarmalar işlem kaydında tutulur.",
+  "Nicht mehr anzeigen": "Bir daha gösterme",
   "Passwort geändert": "Şifre değiştirildi",
   "Termin angelegt": "Randevu oluşturuldu",
   "Termin geändert": "Randevu değiştirildi",

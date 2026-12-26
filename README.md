@@ -26,7 +26,7 @@ Zum Hosten den Inhalt von `dist/perspektive-frontend/browser` hochladen, und zwa
 
 ## Gut zu wissen
 
-- **In der Demo ist nach dem Neuladen der Seite alles wieder wie am Anfang.** Im Browser gespeichert (localStorage) werden nur die Demo-Sitzung, die Sprache und die gewählte Darstellung (Farbe und Schrift).
+- **In der Demo ist nach dem Neuladen der Seite alles wieder wie am Anfang.** Im Browser gespeichert (localStorage) werden nur die Demo-Sitzung, die Sprache und die gewählte Darstellung (Farbe und Schrift). Mit Backend kommt dazu, ob der Hinweis bei den Exporten ausgeblendet ist.
 - Der Demo-Login ist **keine echte Anmeldung** und schützt nichts.
 - Als „heute“ gilt in der Demo fest der 10.12.2026. Die Uhrzeit ist fest 10:30. Beides kommt nur aus `src/app/core/heute.ts`.
 - Öffnungszeiten: Dienstag bis Freitag 9 bis 13 Uhr, Samstag 10 bis 15 Uhr. Nur in dieser Zeit sollen Kund:innen später selbst buchen können. Mitarbeiter:innen können Termine auch außerhalb eintragen, an jedem Wochentag von 8 bis 17 Uhr (dieser Rahmen ist angenommen). Montag und Sonntag erscheinen in der Woche nur, wenn dort ein Termin geplant ist. Der Kalender tönt diese Zeiten leicht, der Termin-Dialog weist darauf hin. Alles dazu steht in `src/app/core/termine.ts`, auch die möglichen Dauern.

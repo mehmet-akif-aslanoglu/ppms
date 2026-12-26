@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ValidatorFn } from '@angular/forms';
 import { LucideDownload, LucideFileText } from '@lucide/angular';
@@ -16,6 +16,9 @@ import { MeldungService } from '../../shared/meldung';
 import { datumGueltig, fehler } from '../../shared/pruefungen';
 import { Textfeld } from '../../shared/textfeld';
 import { Auswertungen } from './auswertungen';
+
+/** Merkt sich in diesem Browser, dass jemand den Hinweis zum Protokoll nicht mehr sehen will. */
+const HINWEIS_AUS = 'ppms.exporthinweis-aus';
 
 const nichtVorVon: ValidatorFn = (control) => {
   const von = control.parent?.get('von')?.value ?? '';
@@ -38,8 +41,13 @@ const nichtVorVon: ValidatorFn = (control) => {
           <app-textfeld label="Zeitraum von" art="datum" [control]="form.controls.von" />
           <app-textfeld label="bis" art="datum" [control]="form.controls.bis" />
         </div>
-        @if (!demo) {
-          <p class="klein hinweis">{{ 'Exporte werden im Protokoll festgehalten.' | t }}</p>
+        @if (hinweis()) {
+          <div class="hinweis">
+            <p class="klein">{{ 'Exporte werden im Protokoll festgehalten.' | t }}</p>
+            <button type="button" class="knopf still" (click)="hinweisAus()">
+              {{ 'Nicht mehr anzeigen' | t }}
+            </button>
+          </div>
         }
         @for (bericht of berichte; track bericht.titel) {
           <div class="zeile">
@@ -62,6 +70,10 @@ const nichtVorVon: ValidatorFn = (control) => {
       max-width: 820px;
     }
     .hinweis {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0 8px;
       margin-top: 12px;
     }
     .zeile {
@@ -81,7 +93,8 @@ export class Berichte {
   private readonly sprache = inject(SpracheService);
   private readonly meldung = inject(MeldungService);
 
-  protected readonly demo = IST_DEMO;
+  /** In der Demo gibt es kein Protokoll. */
+  protected readonly hinweis = signal(!IST_DEMO && !localStorage.getItem(HINWEIS_AUS));
   protected readonly icon = LucideFileText;
   protected readonly form = inject(NonNullableFormBuilder).group({
     von: [`01.01.${jahrVon(heute())}`, datumGueltig],
@@ -95,6 +108,11 @@ export class Berichte {
   constructor() {
     const { von, bis } = this.form.controls;
     von.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => bis.updateValueAndValidity());
+  }
+
+  protected hinweisAus(): void {
+    localStorage.setItem(HINWEIS_AUS, '1');
+    this.hinweis.set(false);
   }
 
   private exportiereMitglieder(): void {
