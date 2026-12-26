@@ -4,7 +4,7 @@ import { Observable, Subject } from 'rxjs';
 import { provideMockServices } from '../../core/mock/mock-services';
 import { Payment } from '../../core/models';
 import { MeldungService } from '../../shared/meldung';
-import { BeratungDialog, ZahlungDialog } from './dialoge';
+import { BeratungDialog, EintragDialog, ZahlungDialog } from './dialoge';
 
 describe('Dialoge der Akte', () => {
   const close = vi.fn();
@@ -123,5 +123,39 @@ describe('Dialog „Zahlung“', () => {
 
     await absenden('10,00');
     expect(speichern).toHaveBeenCalledWith(expect.objectContaining({ jahr: 2026, betrag: 10 }));
+  });
+});
+
+describe('Dialog für Notiz und Sperrliste', () => {
+  it('speichert keinen leeren Text und bleibt bei einem Fehler mit der Eingabe offen', async () => {
+    const close = vi.fn();
+    let antwort = new Subject<void>();
+    const speichern = vi.fn((_text: string) => (antwort = new Subject<void>()));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DialogRef, useValue: { close } },
+        { provide: DIALOG_DATA, useValue: { titel: 'Notiz anlegen', label: 'Notiz', speichern } },
+      ],
+    });
+    const fixture = TestBed.createComponent(EintragDialog);
+    await fixture.whenStable();
+    const seite: HTMLElement = fixture.nativeElement;
+    const feld = seite.querySelector('textarea')!;
+    const absenden = async (text: string) => {
+      feld.value = text;
+      feld.dispatchEvent(new Event('input'));
+      seite.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      await fixture.whenStable();
+    };
+
+    await absenden('   ');
+    expect(speichern).not.toHaveBeenCalled();
+    expect(seite.textContent).toContain('Bitte ausfüllen');
+
+    await absenden('Ruft zurück');
+    expect(speichern).toHaveBeenCalledWith('Ruft zurück');
+    antwort.complete(); // fehlgeschlagen
+    expect(close).not.toHaveBeenCalled();
+    expect(feld.value).toBe('Ruft zurück');
   });
 });

@@ -12,9 +12,11 @@ import {
 } from '../beitraege';
 import { sortierwert } from '../datum';
 import { heute } from '../heute';
-import { NeuesMitglied, Payment, memberKey } from '../models';
-import { MemberService, ReportService, StatsService } from '../services';
+import { MemberAkte, NeuesMitglied, Payment, memberKey } from '../models';
+import { AuthService, MemberService, ReportService, StatsService } from '../services';
 import { nurZiffern, passtZumGeburtsdatum, pruefeSvn } from '../svn';
+import { PERSONEN } from './beispielpersonen';
+import { generateDetail } from './beispieldaten';
 import { MockStore } from './mock-store';
 import { provideMockServices } from './mock-services';
 
@@ -252,6 +254,63 @@ describe('Mock-Services', () => {
     expect(zahlungen.length).toBeGreaterThan(0);
     expect(zahlungen.every((z) => z.zahlung.datum.endsWith('.02.2026'))).toBe(true);
     expect(zahlungen.some((z) => z.member.num === 200716)).toBe(true);
+  });
+
+  it('legt Notizen und Einträge der Sperrliste an, ändert und löscht sie', async () => {
+    await firstValueFrom(TestBed.inject(AuthService).login('defne.duru', 'demo1234'));
+    for (const liste of ['notizen', 'sperrliste'] as const) {
+      const eintraege = ({ detail }: MemberAkte) =>
+        liste === 'notizen' ? detail.notes : detail.sperrliste;
+      const vorher = eintraege((await firstValueFrom(members.get('2019-200716')))!).length;
+
+      let akte = await firstValueFrom(members.addEintrag('2019-200716', liste, '  Eins\nZwei  '));
+      const neu = eintraege(akte)[0];
+      expect(neu).toMatchObject({ datum: heute(), autorId: 'p1', text: 'Eins\nZwei' });
+
+      akte = await firstValueFrom(
+        members.updateEintrag('2019-200716', liste, neu.id, neu.text, 'Drei'),
+      );
+      expect(eintraege(akte)[0]).toEqual({ ...neu, text: 'Drei' });
+
+      akte = await firstValueFrom(members.removeEintrag('2019-200716', liste, neu.id));
+      expect(eintraege(akte).length).toBe(vorher);
+    }
+  });
+
+  it('ändert den Status einer Beratung und verwaltet ihre Anhänge', async () => {
+    const key = '2019-200716';
+    const b2 = ({ detail }: MemberAkte) => detail.beratungen.find((b) => b.id === 'b2')!;
+    let akte = await firstValueFrom(members.setBeratungStatus(key, 'b2', 'Abgeschlossen'));
+    expect(b2(akte).status).toBe('Abgeschlossen');
+
+    for (const name of ['eins.pdf', 'zwei.pdf']) {
+      akte = await firstValueFrom(members.addAnhang(key, 'b2', new File(['x'], name)));
+    }
+    const [zwei, eins] = akte.detail.docs;
+    expect([zwei.name, zwei.beratungId, eins.beratungId]).toEqual(['zwei.pdf', 'b2', 'b2']);
+    expect(b2(akte).attachment).toBe(true);
+
+    akte = await firstValueFrom(members.removeDokument(key, zwei.id));
+    expect(b2(akte).attachment).toBe(true);
+    akte = await firstValueFrom(members.removeDokument(key, eins.id));
+    expect(b2(akte).attachment).toBe(false);
+  });
+
+  it('gibt jedem Beispiel eine eigene, feste id und eine bekannte Person', () => {
+    const { start } = TestBed.inject(MockStore);
+    const details = start.map((a) => a.detail);
+    for (const liste of [
+      details.flatMap((d) => d.notes),
+      details.flatMap((d) => d.docs),
+      details.flatMap((d) => d.beratungen),
+    ]) {
+      expect(new Set(liste.map((e) => e.id)).size).toBe(liste.length);
+    }
+    for (const notiz of details.flatMap((d) => d.notes)) {
+      expect(notiz.autorId).toBe(PERSONEN.find((p) => p.name === notiz.autor)?.id);
+    }
+    // Beim Neuladen kommen dieselben ids heraus.
+    expect(start.map((a) => generateDetail(a.member))).toEqual(details);
   });
 });
 

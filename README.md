@@ -50,6 +50,8 @@ Zum Hosten den Inhalt von `dist/perspektive-frontend/browser` hochladen, und zwa
 - Bei der Adresse steht im Länderfeld oben nur Österreich, bei Staatsangehörigkeit und Herkunft auch die Türkei. Alle anderen Länder folgen darunter.
 - Pflichtfelder haben ein „*“, das kommt von selbst durch die Prüfung `pflicht`.
 - Beim Datum setzt das Feld die Punkte beim Tippen selbst, bei der SVN das Leerzeichen. Die Länder zur Auswahl stehen in `src/app/core/laender.ts`, gespeichert wird immer der deutsche Name.
+- In der Akte legen alle Notizen und Einträge der Sperrliste an. Ändern und löschen darf sie nur, wer sie geschrieben hat, und wer das Recht `fremdes_loeschen` hat.
+- Eine Beratung lässt sich im Menü ihrer Zeile abschließen und wieder öffnen, dort lädt man auch Anhänge hoch (PDF oder Foto). Dokumente löschen darf nur, wer das Recht `fremdes_loeschen` hat, und zwar endgültig.
 - Der unterschriebene Antrag lässt sich auch später in der Akte unter „Dokumente“ hochladen. Mit Backend lassen sich die Dateien dort auch öffnen.
 - Nur mit Backend gibt es die Seiten „Zugänge“ und „Protokoll“ (mit den Rechten `zugaenge` und `protokoll`) und „Passwort ändern“ beim eigenen Namen. Läuft die Anmeldung ab, meldet man sich in einem Fenster neu an und macht dort weiter, wo man war. Meldet sich jemand anderer an, wird alles neu geladen.
 - Die Übersicht zeigt die Zahlen für alle 8.742 Mitglieder. Im Speicher liegen 25 davon als Beispiele, nur diese stehen in der Liste und im CSV-Export.

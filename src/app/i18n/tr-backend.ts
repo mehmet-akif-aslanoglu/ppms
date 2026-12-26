@@ -54,4 +54,11 @@ export const TR_BACKEND: Record<string, string> = {
   "Diese E-Mail-Adresse hat schon jemand anderer.": "Bu e-posta adresi başka birine ait.",
   "Es muss mindestens ein aktiver Admin bleiben.": "En az bir aktif yönetici kalmalıdır.",
   "Das bisherige Passwort stimmt nicht.": "Mevcut şifre yanlış.",
+  "Status der Beratung geändert": "Danışmanlığın durumu değiştirildi",
+  "Anhang hochgeladen": "Ek yüklendi",
+  "Notiz angelegt": "Not eklendi",
+  "Notiz geändert": "Not değiştirildi",
+  "Sperrlisteneintrag angelegt": "Kara liste kaydı eklendi",
+  "Sperrlisteneintrag geändert": "Kara liste kaydı değiştirildi",
+  "Sperrlisteneintrag gelöscht": "Kara liste kaydı silindi",
 };

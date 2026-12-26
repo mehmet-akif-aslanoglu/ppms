@@ -226,8 +226,8 @@ header app-avatar {
   color: var(--text-3);
 }
 
-.anhang svg {
-  display: block;
+.anhang * {
+  vertical-align: middle;
 }
 
 .mit-marke {
@@ -264,7 +264,7 @@ header app-avatar {
 
 .dokument {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
   overflow-wrap: anywhere;
@@ -347,7 +347,8 @@ dd {
     order: -1;
   }
 
-  .anhang.leer {
-    display: none !important;
+  /* Das Datum unter den Namen, sonst bliebe für ihn neben dem Papierkorb zu wenig Platz */
+  .wann {
+    grid-area: 2 / 2;
   }
 }

@@ -2,6 +2,18 @@ import { Component, ElementRef, computed, inject, input, signal } from '@angular
 import { TOPICS, Topic } from '../../core/models';
 import { TPipe, ZahlPipe } from '../../i18n/pipes';
 
+/** So viele gleich große Schritte hat die Achse. */
+const SCHRITTE = 7;
+
+/** Der kleinste runde Schritt (1, 2, 5, 10, 20, 50 …), mit dem die Achse bis zum größten Wert reicht. */
+function schrittFuer(groesste: number): number {
+  for (let zehner = 1; ; zehner *= 10) {
+    for (const schritt of [zehner, 2 * zehner, 5 * zehner]) {
+      if (schritt * SCHRITTE >= groesste) return schritt;
+    }
+  }
+}
+
 /** „Wer berät was“: gestapelte Balken pro Berater:in. Mit den Pfeiltasten kommt man von Teil zu Teil. */
 @Component({
   selector: 'app-themen-diagramm',
@@ -17,19 +29,20 @@ export class ThemenDiagramm {
 
   protected readonly themen = TOPICS;
 
-  /** Die Achse geht bis 700 und wächst mit, falls jemand einmal mehr Beratungen hat. */
-  protected readonly max = computed(() =>
-    Math.max(700, ...this.zeilen().map((z) => Math.ceil(z.summe / 100) * 100)),
-  );
-  protected readonly achse = computed(() =>
-    Array.from({ length: this.max() / 100 + 1 }, (_, i) => i * 100),
-  );
   protected readonly zeilen = computed(() =>
     this.berater().map(({ name, values }) => ({
       name,
       summe: values.reduce((s, n) => s + n, 0),
       teile: values.map((anzahl, i) => ({ thema: TOPICS[i], anzahl })).filter((t) => t.anzahl > 0),
     })),
+  );
+
+  private readonly schritt = computed(() =>
+    schrittFuer(Math.max(0, ...this.zeilen().map((z) => z.summe))),
+  );
+  protected readonly max = computed(() => this.schritt() * SCHRITTE);
+  protected readonly achse = computed(() =>
+    Array.from({ length: SCHRITTE + 1 }, (_, i) => i * this.schritt()),
   );
 
   /** Nur ein Teil ist mit Tab erreichbar, sonst wären es 35 Stationen. */

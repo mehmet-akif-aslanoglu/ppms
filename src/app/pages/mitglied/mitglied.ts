@@ -6,11 +6,13 @@ import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Router, RouterLink } from '@angular/router';
 import {
   LucideCalendarPlus,
+  LucideCheck,
   LucideEllipsis,
   LucidePaperclip,
   LucidePencil,
   LucidePlus,
   LucidePrinter,
+  LucideRotateCcw,
   LucideTrash2,
   LucideUpload,
   LucideUserCheck,
@@ -42,12 +44,15 @@ import { jahrVon, sortierwert, volleJahre } from '../../core/datum';
 import { IST_DEMO } from '../../core/demo';
 import { heute } from '../../core/heute';
 import {
+  Beratung,
   Detail,
+  Doc,
   Leistung,
   Member,
   MemberAkte,
   NeueBeratung,
   NeuerTermin,
+  Note,
   Payment,
   Stammdaten,
   Termin,
@@ -57,7 +62,13 @@ import {
   memberNr,
   topicColor,
 } from '../../core/models';
-import { AuthService, LeistungService, MemberService, TerminService } from '../../core/services';
+import {
+  AuthService,
+  Eintragsliste,
+  LeistungService,
+  MemberService,
+  TerminService,
+} from '../../core/services';
 import { endeVon } from '../../core/termine';
 import { formatBetrag } from '../../core/zahlen';
 import { BetragPipe, SatzPipe, TPipe, ZahlPipe } from '../../i18n/pipes';
@@ -74,11 +85,34 @@ import { StatusLabel } from '../../shared/status-label';
 import { leistungsName } from '../kalender/leistungsinfo';
 import { TerminAktionen } from '../kalender/termin-aktionen';
 import { landName } from '../../shared/laenderwahl';
-import { BeratungDialog, StammdatenDialog, ZahlungDialog } from './dialoge';
+import { BeratungDialog, EintragDialog, StammdatenDialog, ZahlungDialog } from './dialoge';
+import { Eintraege } from './eintraege';
 import { stammdatenFelder } from './stammdaten';
 
 /** So viele Beratungen sind zu sehen, bevor man auf „Alle anzeigen“ klickt. */
 const ZUERST = 6;
+
+/** Was in den beiden Tabs jeweils anders heißt. */
+const EINTRAGSLISTEN = {
+  notizen: {
+    anlegen: 'Notiz anlegen',
+    bearbeiten: 'Notiz bearbeiten',
+    gespeichert: 'Notiz gespeichert',
+    loeschen: 'Notiz löschen?',
+    frage: 'notizLoeschenFrage',
+    geloescht: 'Notiz gelöscht',
+    label: 'Notiz',
+  },
+  sperrliste: {
+    anlegen: 'Eintrag anlegen',
+    bearbeiten: 'Eintrag bearbeiten',
+    gespeichert: 'Eintrag gespeichert',
+    loeschen: 'Eintrag löschen?',
+    frage: 'eintragLoeschenFrage',
+    geloescht: 'Eintrag gelöscht',
+    label: 'Eintrag',
+  },
+} as const;
 
 /** Solange nichts geladen ist. */
 const KEINE_TERMINE = { termine: [] as Termin[], leistungen: [] as Leistung[] };
@@ -98,16 +132,19 @@ const KEINE_TERMINE = { termine: [] as Termin[], leistungen: [] as Leistung[] };
     ZahlPipe,
     BetragPipe,
     LucideCalendarPlus,
+    LucideCheck,
     LucideEllipsis,
     LucidePaperclip,
     LucidePencil,
     LucidePlus,
     LucidePrinter,
+    LucideRotateCcw,
     LucideTrash2,
     LucideUpload,
     LucideUserCheck,
     LucideUserX,
     Ladefehler,
+    Eintraege,
   ],
   templateUrl: './mitglied.html',
   styleUrl: './mitglied.css',
@@ -125,6 +162,10 @@ export class Mitglied {
   private readonly sitzung = inject(AuthService).sitzung;
   /** Dort stehen Name und Link zur Akte. */
   private readonly aufgaben = inject(AufgabenStand);
+
+  protected readonly darfDokumenteLoeschen = computed(
+    () => this.sitzung()?.rechte.includes('fremdes_loeschen') ?? false,
+  );
 
   protected readonly darfLoeschen = computed(
     () => this.sitzung()?.rechte.includes('mitglied_loeschen') ?? false,
@@ -423,8 +464,101 @@ export class Mitglied {
     ).subscribe();
   }
 
-  protected adresse(id: string | undefined): string | null {
-    return id ? this.members.dokumentAdresse(this.nr(), id) : null;
+  protected adresse(id: string): string | null {
+    return this.members.dokumentAdresse(this.nr(), id);
+  }
+
+  protected anhaenge(beratungId: string): Doc[] {
+    return this.akte()?.detail.docs.filter((d) => d.beratungId === beratungId) ?? [];
+  }
+
+  /** Das Datum der Beratung, zu der die Datei gehört, oder null. */
+  protected anhangVon(dokument: Doc): string | null {
+    const beratungen = this.akte()?.detail.beratungen ?? [];
+    return beratungen.find((b) => b.id === dokument.beratungId)?.datum ?? null;
+  }
+
+  protected beratungsStatusWechseln({ id, status }: Beratung): void {
+    const neu = status === 'Abgeschlossen' ? 'In Bearbeitung' : 'Abgeschlossen';
+    this.speichere(
+      this.members.setBeratungStatus(this.nr(), id, neu),
+      'Status gespeichert',
+    ).subscribe();
+  }
+
+  /** Für welche Beratung die Datei gerade ausgewählt wird. */
+  private anhangZiel?: { nr: string; beratungId: string };
+
+  protected anhangWaehlen({ id }: Beratung, eingabe: HTMLInputElement): void {
+    // Beim Klick festhalten: Die Datei darf nie beim falschen Mitglied landen.
+    this.anhangZiel = { nr: this.nr(), beratungId: id };
+    eingabe.click();
+  }
+
+  protected anhangHochladen(eingabe: HTMLInputElement): void {
+    const datei = eingabe.files?.[0];
+    eingabe.value = ''; // sonst löst dieselbe Datei beim zweiten Mal nichts aus
+    const ziel = this.anhangZiel;
+    if (!datei || !ziel || this.laedtHoch()) return;
+    const fehler = pruefeAntragDatei(datei);
+    if (fehler) {
+      // In der Tabellenzeile ist dafür kein Platz.
+      this.meldung.zeige(fehler, 'hinweis');
+      return;
+    }
+    this.laedtHoch.set(true);
+    this.speichere(this.members.addAnhang(ziel.nr, ziel.beratungId, datei), 'Anhang gespeichert')
+      .pipe(finalize(() => this.laedtHoch.set(false)))
+      .subscribe();
+  }
+
+  protected eintragAnlegen(liste: Eintragsliste): void {
+    const nr = this.nr();
+    const texte = EINTRAGSLISTEN[liste];
+    this.oeffne(EintragDialog, texte.anlegen, {
+      titel: texte.anlegen,
+      label: texte.label,
+      speichern: (text: string) =>
+        this.speichere(this.members.addEintrag(nr, liste, text), texte.gespeichert),
+    });
+  }
+
+  protected eintragBearbeiten(liste: Eintragsliste, { id, text }: Note): void {
+    const nr = this.nr();
+    const texte = EINTRAGSLISTEN[liste];
+    this.oeffne(EintragDialog, texte.bearbeiten, {
+      titel: texte.bearbeiten,
+      label: texte.label,
+      text,
+      // `text` ist der Stand, der im Dialog zu sehen war, auch wenn die Akte neu geladen wird.
+      speichern: (neu: string) =>
+        this.speichere(this.members.updateEintrag(nr, liste, id, text, neu), texte.gespeichert),
+    });
+  }
+
+  protected eintragLoeschen(liste: Eintragsliste, { id, datum }: Note): void {
+    const nr = this.nr();
+    const texte = EINTRAGSLISTEN[liste];
+    this.loeschenNachFrage(
+      { titel: texte.loeschen, text: { satz: texte.frage, werte: { datum } }, knopf: 'Löschen' },
+      () => this.speichere(this.members.removeEintrag(nr, liste, id), texte.geloescht),
+    );
+  }
+
+  protected dokumentLoeschen({ id, name }: Doc): void {
+    const nr = this.nr();
+    this.loeschenNachFrage(
+      {
+        titel: 'Dokument löschen?',
+        text: { satz: 'dokumentLoeschenFrage', werte: { name } },
+        knopf: 'Löschen',
+      },
+      () => this.speichere(this.members.removeDokument(nr, id), 'Dokument gelöscht'),
+    );
+  }
+
+  private loeschenNachFrage(frage: Rueckfrage, loesche: () => Observable<unknown>): void {
+    this.frage<boolean>(RueckfrageDialog, frage.titel, frage).pipe(switchMap(loesche)).subscribe();
   }
 
   protected antragHochladen(eingabe: HTMLInputElement): void {

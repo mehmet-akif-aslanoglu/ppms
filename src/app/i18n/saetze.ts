@@ -143,6 +143,22 @@ export const SAETZE = {
   anzahlTreffer: { de: '{n} Treffer', tr: '{n} sonuç' },
   entfernen: { de: '{text} entfernen', tr: '{text}: kaldır' },
   hoechstensZeichen: { de: 'Höchstens {n} Zeichen', tr: 'En fazla {n} karakter' },
+  notizLoeschenFrage: {
+    de: 'Die Notiz vom {datum} wird endgültig gelöscht.',
+    tr: '{datum} tarihli not kalıcı olarak silinecek.',
+  },
+  eintragLoeschenFrage: {
+    de: 'Der Eintrag vom {datum} wird endgültig gelöscht.',
+    tr: '{datum} tarihli kayıt kalıcı olarak silinecek.',
+  },
+  dokumentLoeschenFrage: {
+    de: '„{name}“ wird endgültig gelöscht.',
+    tr: '“{name}” kalıcı olarak silinecek.',
+  },
+  anhangZurBeratung: {
+    de: 'Anhang zur Beratung vom {datum}',
+    tr: '{datum} tarihli danışmanlığın eki',
+  },
   exportiert: { de: '{n} Einträge exportiert', tr: '{n} kayıt dışa aktarıldı' },
   exportiertEins: { de: '{n} Eintrag exportiert', tr: '{n} kayıt dışa aktarıldı' },
 } as const;

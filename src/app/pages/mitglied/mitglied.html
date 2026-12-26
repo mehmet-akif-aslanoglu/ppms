@@ -175,19 +175,81 @@
                         <td [attr.data-titel]="'Status' | t">
                           <app-status-label [status]="b.status" />
                         </td>
-                        <td
-                          class="anhang"
-                          [class.leer]="!b.attachment"
-                          [attr.data-titel]="'Anhang' | t"
-                        >
-                          @if (b.attachment) {
-                            <svg lucidePaperclip role="img" [attr.aria-label]="'Anhang' | t"></svg>
-                          }
+                        <td class="anhang rechts nowrap" [attr.data-titel]="'Anhang' | t">
+                          <span>
+                            @for (d of anhaenge(b.id); track d.id) {
+                              @if (adresse(d.id); as link) {
+                                <a
+                                  class="knopf still nur-icon"
+                                  [href]="link"
+                                  target="_blank"
+                                  rel="noopener"
+                                  [attr.aria-label]="d.name"
+                                  [title]="d.name"
+                                >
+                                  <svg lucidePaperclip></svg>
+                                </a>
+                              } @else {
+                                <svg lucidePaperclip role="img" [attr.aria-label]="d.name"></svg>
+                              }
+                            } @empty {
+                              @if (b.attachment) {
+                                <svg
+                                  lucidePaperclip
+                                  role="img"
+                                  [attr.aria-label]="'Anhang' | t"
+                                ></svg>
+                              }
+                            }
+                            <button
+                              type="button"
+                              class="knopf still nur-icon"
+                              [cdkMenuTriggerFor]="beratungMenue"
+                              [cdkMenuTriggerData]="{ beratung: b }"
+                              [attr.aria-label]="'Weitere Aktionen' | t"
+                              [title]="'Weitere Aktionen' | t"
+                            >
+                              <svg lucideEllipsis></svg>
+                            </button>
+                          </span>
                         </td>
                       </tr>
                     }
                   </tbody>
                 </table>
+                <input
+                  #anhangWahl
+                  type="file"
+                  hidden
+                  [accept]="antragDateien"
+                  (change)="anhangHochladen(anhangWahl)"
+                />
+                <ng-template #beratungMenue let-b="beratung">
+                  <div class="menue-liste" cdkMenu>
+                    <button
+                      type="button"
+                      cdkMenuItem
+                      (cdkMenuItemTriggered)="beratungsStatusWechseln(b)"
+                    >
+                      @if (b.status === 'Abgeschlossen') {
+                        <svg lucideRotateCcw></svg>
+                        {{ 'Wieder öffnen' | t }}
+                      } @else {
+                        <svg lucideCheck></svg>
+                        {{ 'Abschließen' | t }}
+                      }
+                    </button>
+                    <button
+                      type="button"
+                      cdkMenuItem
+                      [cdkMenuItemDisabled]="laedtHoch()"
+                      (cdkMenuItemTriggered)="anhangWaehlen(b, anhangWahl)"
+                    >
+                      <svg lucideUpload></svg>
+                      {{ 'Anhang hochladen' | t }}
+                    </button>
+                  </div>
+                </ng-template>
                 @if (a.detail.beratungen.length > beratungen().length) {
                   <p class="mehr">
                     <span class="klein">
@@ -314,28 +376,41 @@
               </table>
             }
             @case ('Notizen') {
-              <ul class="liste">
-                @for (n of a.detail.notes; track $index) {
-                  <li>
-                    <span class="klein">{{ n.datum }} · {{ n.autor }}</span>
-                    <p>{{ n.text }}</p>
-                  </li>
-                } @empty {
-                  <li class="nichts">{{ 'Keine Einträge' | t }}</li>
-                }
-              </ul>
+              <app-eintraege
+                neu="Notiz anlegen"
+                [eintraege]="a.detail.notes"
+                (anlegen)="eintragAnlegen('notizen')"
+                (bearbeiten)="eintragBearbeiten('notizen', $event)"
+                (loeschen)="eintragLoeschen('notizen', $event)"
+              />
             }
             @case ('Dokumente') {
               <ul class="liste">
-                @for (d of a.detail.docs; track $index) {
+                @for (d of a.detail.docs; track d.id) {
                   <li class="dokument">
                     <svg lucidePaperclip></svg>
-                    @if (adresse(d.id); as link) {
-                      <a [href]="link" target="_blank" rel="noopener">{{ d.name }}</a>
-                    } @else {
-                      <span>{{ d.name }}</span>
+                    <div>
+                      @if (adresse(d.id); as link) {
+                        <a [href]="link" target="_blank" rel="noopener">{{ d.name }}</a>
+                      } @else {
+                        <span>{{ d.name }}</span>
+                      }
+                      @if (anhangVon(d); as datum) {
+                        <p class="klein">{{ 'anhangZurBeratung' | satz: { datum } }}</p>
+                      }
+                    </div>
+                    <span class="klein wann">{{ d.datum }}</span>
+                    @if (darfDokumenteLoeschen()) {
+                      <button
+                        type="button"
+                        class="knopf still nur-icon"
+                        [attr.aria-label]="('Löschen' | t) + ': ' + d.name"
+                        [title]="'Löschen' | t"
+                        (click)="dokumentLoeschen(d)"
+                      >
+                        <svg lucideTrash2></svg>
+                      </button>
                     }
-                    <span class="klein">{{ d.datum }}</span>
                   </li>
                 } @empty {
                   <li class="nichts">{{ 'Keine Einträge' | t }}</li>
@@ -365,16 +440,13 @@
               </div>
             }
             @case ('Sperrliste') {
-              <ul class="liste">
-                @for (s of a.detail.sperrliste; track $index) {
-                  <li>
-                    <span class="klein">{{ s.datum }} · {{ s.autor }}</span>
-                    <p>{{ s.text }}</p>
-                  </li>
-                } @empty {
-                  <li class="nichts">{{ 'Keine Einträge' | t }}</li>
-                }
-              </ul>
+              <app-eintraege
+                neu="Eintrag anlegen"
+                [eintraege]="a.detail.sperrliste"
+                (anlegen)="eintragAnlegen('sperrliste')"
+                (bearbeiten)="eintragBearbeiten('sperrliste', $event)"
+                (loeschen)="eintragLoeschen('sperrliste', $event)"
+              />
             }
             @case ('Umfrage') {
               <ul class="liste">

@@ -18,6 +18,7 @@ import {
   SOURCES,
   Topic,
 } from '../models';
+import { personId } from './beispielpersonen';
 
 const YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
 export const TOTAL_MEMBERS = 8742;
@@ -104,13 +105,13 @@ const musterakte: Detail = {
     { jahr: 2019, datum: "21.05.2019", betrag: 20, art: "Bar" },
   ],
   notes: [
-    { datum: "03.12.2026", autor: "Taner Kumsal", text: "Fehlende Unterlagen werden beim nächsten Termin mitgebracht." },
-    { datum: "12.11.2026", autor: "Selin Arıkol", text: "Termine am liebsten am Vormittag, Gespräche auf Türkisch." },
-    { datum: "22.04.2026", autor: "Defne Duru", text: "Unterlagen für 2025 vollständig, Bescheid abwarten." },
+    { id: "n1", datum: "03.12.2026", autorId: "p2", autor: "Taner Kumsal", text: "Fehlende Unterlagen werden beim nächsten Termin mitgebracht." },
+    { id: "n2", datum: "12.11.2026", autorId: "p5", autor: "Selin Arıkol", text: "Termine am liebsten am Vormittag, Gespräche auf Türkisch." },
+    { id: "n3", datum: "22.04.2026", autorId: "p1", autor: "Defne Duru", text: "Unterlagen für 2025 vollständig, Bescheid abwarten." },
   ],
   docs: [
-    { name: "Mitgliedsantrag_2019.pdf", datum: "21.05.2019" },
-    { name: "Vollmacht_Pension.pdf", datum: "03.12.2026" },
+    { id: "d1", name: "Mitgliedsantrag_2019.pdf", datum: "21.05.2019", beratungId: "" },
+    { id: "d2", name: "Vollmacht_Pension.pdf", datum: "03.12.2026", beratungId: "b1" },
   ],
   sperrliste: [],
   survey: "Familie",
@@ -242,12 +243,14 @@ export function generateDetail(m: Member): Detail {
     payments,
     notes: [
       {
+        id: `n${s}-0`,
         datum: beratungen[0].datum,
+        autorId: personId(beratungen[0].berater),
         autor: beratungen[0].berater,
         text: 'Unterlagen vollständig, Rückmeldung telefonisch vereinbart.',
       },
     ],
-    docs: [{ name: `Mitgliedsantrag_${m.year}.pdf`, datum: m.seit }],
+    docs: [{ id: `d${s}-0`, name: `Mitgliedsantrag_${m.year}.pdf`, datum: m.seit, beratungId: '' }],
     sperrliste: [],
     survey: SOURCES[s % SOURCES.length],
     titel: '',

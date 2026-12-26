@@ -329,4 +329,35 @@ describe('HTTP-Dienste', () => {
       expect(request.body, adresse).toEqual(zeitraum);
     }
   });
+
+  it('schickt die Einträge der Akte an die Adressen aus dem Vertrag', () => {
+    starte();
+    const akte = '/api/mitglieder/2019-200716';
+    const erwarte = (method: string, adresse: string, body: unknown = null) => {
+      const { request } = server.expectOne(adresse);
+      expect(request.method, adresse).toBe(method);
+      expect(request.body, adresse).toEqual(body);
+    };
+    const key = '2019-200716';
+
+    members.setBeratungStatus(key, 'a/1', 'Abgeschlossen').subscribe();
+    erwarte('PUT', `${akte}/beratungen/a%2F1/status`, { status: 'Abgeschlossen' });
+    for (const liste of ['notizen', 'sperrliste'] as const) {
+      members.addEintrag(key, liste, 'Neu').subscribe();
+      erwarte('POST', `${akte}/${liste}`, { text: 'Neu' });
+      members.updateEintrag(key, liste, '7', 'Alt', 'Neu').subscribe();
+      erwarte('PUT', `${akte}/${liste}/7`, { vorher: 'Alt', neu: 'Neu' });
+      members.removeEintrag(key, liste, '7').subscribe();
+      erwarte('DELETE', `${akte}/${liste}/7`);
+    }
+    members.removeDokument(key, '9').subscribe();
+    erwarte('DELETE', `${akte}/dokumente/9`);
+
+    const datei = new File(['x'], 'brief.pdf', { type: 'application/pdf' });
+    members.addAnhang(key, '3', datei).subscribe();
+    const { request } = server.expectOne(`${akte}/beratungen/3/anhang`);
+    expect(request.method).toBe('POST');
+    expect((request.body as FormData).get('datei')).toBeInstanceOf(File);
+    expect((request.body as FormData).get('datei')).toHaveProperty('name', 'brief.pdf');
+  });
 });

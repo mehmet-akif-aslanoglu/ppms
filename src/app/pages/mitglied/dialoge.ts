@@ -29,6 +29,7 @@ import {
   datumBisHeute,
   hoechstensOffen,
   kontaktGueltig,
+  pflicht,
 } from '../../shared/pruefungen';
 import { speicherer } from '../../shared/speicherer';
 import { Sprachwahl } from '../../shared/sprachwahl';
@@ -314,6 +315,55 @@ export class StammdatenDialog {
     if (this.form.invalid) return;
     this.einmal(
       () => this.daten.speichern(this.form.getRawValue()),
+      () => this.ref.close(),
+    );
+  }
+}
+
+/** Was der Dialog für Notizen und Sperrliste braucht. */
+export interface EintragDaten extends Speichern<string> {
+  titel: string;
+  /** Die Beschriftung des Feldes. */
+  label: string;
+  /** Beim Bearbeiten der bisherige Text. */
+  text?: string;
+}
+
+/** Legt eine Notiz oder einen Eintrag der Sperrliste an oder ändert den Text. */
+@Component({
+  selector: 'app-eintrag-dialog',
+  imports: [ReactiveFormsModule, DialogRahmen, TPipe],
+  template: `
+    <app-dialog-rahmen [titel]="daten.titel" (speichern)="speichern()">
+      <div class="feld">
+        <label for="eintrag-text">{{ daten.label | t }}</label>
+        <textarea
+          id="eintrag-text"
+          class="eingabe"
+          maxlength="2000"
+          [formControl]="text"
+          [attr.aria-invalid]="text.touched && text.invalid"
+          [attr.aria-describedby]="text.touched && text.invalid ? 'eintrag-fehler' : null"
+        ></textarea>
+        @if (text.touched && text.invalid) {
+          <p class="feld-fehler" id="eintrag-fehler">{{ 'Bitte ausfüllen' | t }}</p>
+        }
+      </div>
+    </app-dialog-rahmen>
+  `,
+})
+export class EintragDialog {
+  private readonly ref = inject(DialogRef);
+  protected readonly daten = inject<EintragDaten>(DIALOG_DATA);
+  private readonly einmal = speicherer();
+
+  protected readonly text = inject(NonNullableFormBuilder).control(this.daten.text ?? '', pflicht);
+
+  protected speichern(): void {
+    this.text.markAsTouched();
+    if (this.text.invalid) return;
+    this.einmal(
+      () => this.daten.speichern(this.text.value),
       () => this.ref.close(),
     );
   }

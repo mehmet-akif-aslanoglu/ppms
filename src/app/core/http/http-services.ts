@@ -11,6 +11,7 @@ import { Observable, catchError, map, of, tap, throwError } from 'rxjs';
 import {
   Aufgabe,
   Berater,
+  CaseStatus,
   Datei,
   DateiAngaben,
   Dienst,
@@ -42,6 +43,7 @@ import {
   AuthService,
   DateienService,
   DienstplanService,
+  Eintragsliste,
   ErledigteAufgaben,
   LeistungService,
   MemberListe,
@@ -153,6 +155,38 @@ export class HttpMemberService extends MemberService {
     return this.http.post<MemberAkte>(`${this.adresse(key)}/beratungen`, beratung);
   }
 
+  setBeratungStatus(key: string, id: string, status: CaseStatus): Observable<MemberAkte> {
+    return this.http.put<MemberAkte>(`${this.beratung(key, id)}/status`, { status });
+  }
+
+  addAnhang(key: string, beratungId: string, datei: File): Observable<MemberAkte> {
+    const teile = new FormData();
+    teile.append('datei', datei);
+    return this.http.post<MemberAkte>(`${this.beratung(key, beratungId)}/anhang`, teile);
+  }
+
+  addEintrag(key: string, liste: Eintragsliste, text: string): Observable<MemberAkte> {
+    return this.http.post<MemberAkte>(`${this.adresse(key)}/${liste}`, { text });
+  }
+
+  updateEintrag(
+    key: string,
+    liste: Eintragsliste,
+    id: string,
+    vorher: string,
+    neu: string,
+  ): Observable<MemberAkte> {
+    return this.http.put<MemberAkte>(this.eintrag(key, liste, id), { vorher, neu });
+  }
+
+  removeEintrag(key: string, liste: Eintragsliste, id: string): Observable<MemberAkte> {
+    return this.http.delete<MemberAkte>(this.eintrag(key, liste, id));
+  }
+
+  removeDokument(key: string, id: string): Observable<MemberAkte> {
+    return this.http.delete<MemberAkte>(this.dokumentAdresse(key, id));
+  }
+
   addPayment(key: string, zahlung: Payment): Observable<MemberAkte> {
     return this.http.post<MemberAkte>(`${this.adresse(key)}/zahlungen`, zahlung);
   }
@@ -177,6 +211,14 @@ export class HttpMemberService extends MemberService {
 
   private adresse(key: string): string {
     return `${MITGLIEDER}/${encodeURIComponent(key)}`;
+  }
+
+  private beratung(key: string, id: string): string {
+    return `${this.adresse(key)}/beratungen/${encodeURIComponent(id)}`;
+  }
+
+  private eintrag(key: string, liste: Eintragsliste, id: string): string {
+    return `${this.adresse(key)}/${liste}/${encodeURIComponent(id)}`;
   }
 }
 

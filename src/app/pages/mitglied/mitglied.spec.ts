@@ -3,7 +3,8 @@ import { provideRouter } from '@angular/router';
 import { EMPTY, firstValueFrom } from 'rxjs';
 import { provideMockServices } from '../../core/mock/mock-services';
 import { MockStore } from '../../core/mock/mock-store';
-import { MemberService, TerminService } from '../../core/services';
+import { MeldungService } from '../../shared/meldung';
+import { AuthService, MemberService, TerminService } from '../../core/services';
 import { Mitglied } from './mitglied';
 
 const KEY = '2019-200716';
@@ -76,7 +77,10 @@ describe('Akte', () => {
     vi.spyOn(members, 'dokumentAdresse').mockImplementation((key, id) => `/x/${key}/${id}`);
     TestBed.inject(MockStore).aendern(KEY, ({ member, detail }) => ({
       member,
-      detail: { ...detail, docs: [{ name: 'Antrag.pdf', datum: '01.12.2026', id: '7' }] },
+      detail: {
+        ...detail,
+        docs: [{ name: 'Antrag.pdf', datum: '01.12.2026', id: '7', beratungId: '' }],
+      },
     }));
     await oeffne(KEY, 'Dokumente');
     const link = seite.querySelector('.dokument a')!;
@@ -146,5 +150,67 @@ describe('Akte', () => {
     dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
     expect(speichern.mock.calls[0][2].herkunft).toBe('Jugoslawien');
+  });
+
+  /** Die Knöpfe je Eintrag, der neueste zuerst. */
+  const stifte = () =>
+    [...seite.querySelectorAll('app-eintraege li')].map(
+      (li) => li.querySelectorAll('button').length,
+    );
+
+  it('zeigt Stift und Papierkorb nur bei eigenen Einträgen, außer mit dem Recht dazu', async () => {
+    const auth = TestBed.inject(AuthService);
+    await firstValueFrom(auth.login('defne.duru', 'demo1234'));
+    await oeffne(KEY, 'Notizen');
+    expect(stifte()).toEqual([2, 2, 2]); // Die Demo darf auch fremde.
+
+    const ohne = { ...auth.sitzung()!, rechte: [] };
+    vi.spyOn(auth, 'sitzung').mockReturnValue(ohne);
+    // Die Seite neu aufbauen, damit sie die Sitzung ohne das Recht sieht.
+    await oeffne(KEY, 'Notizen');
+    expect(stifte()).toEqual([0, 0, 2]);
+    seite.querySelector<HTMLButtonElement>('#tab-Dokumente')!.click();
+    await fixture.whenStable();
+    expect(seite.querySelectorAll('.dokument button').length).toBe(0);
+  });
+
+  it('löscht nichts, wenn man in der Rückfrage abbricht', async () => {
+    await firstValueFrom(TestBed.inject(AuthService).login('defne.duru', 'demo1234'));
+    const members = TestBed.inject(MemberService);
+    const notiz = vi.spyOn(members, 'removeEintrag');
+    const dokument = vi.spyOn(members, 'removeDokument');
+    const abbrechen = async (knopf: string) => {
+      seite.querySelector<HTMLButtonElement>(knopf)!.click();
+      await fixture.whenStable();
+      const dialog = document.querySelector('app-rueckfrage-dialog')!;
+      dialog.querySelector<HTMLButtonElement>('footer button')!.click();
+      await fixture.whenStable();
+      expect(document.querySelector('app-rueckfrage-dialog')).toBeNull();
+    };
+
+    await oeffne(KEY, 'Notizen');
+    await abbrechen('app-eintraege [aria-label="Löschen"]');
+    seite.querySelector<HTMLButtonElement>('#tab-Dokumente')!.click();
+    await fixture.whenStable();
+    await abbrechen('.dokument button');
+    expect(notiz).not.toHaveBeenCalled();
+    expect(dokument).not.toHaveBeenCalled();
+  });
+
+  it('meldet eine falsche Datei als Anhang und schickt sie nicht', async () => {
+    const addAnhang = vi.spyOn(TestBed.inject(MemberService), 'addAnhang');
+    await oeffne(KEY, 'Beratungen');
+    seite.querySelector<HTMLButtonElement>('.anhang .cdk-menu-trigger')!.click();
+    await fixture.whenStable();
+    const punkt = [...document.querySelectorAll<HTMLButtonElement>('.menue-liste button')].find(
+      (b) => b.textContent.includes('Anhang hochladen'),
+    )!;
+    punkt.click();
+    await waehle(new File(['x'], 'brief.docx', { type: 'application/msword' }));
+    expect(TestBed.inject(MeldungService).meldung()?.text).toBe('Nur PDF oder Foto möglich');
+    expect(addAnhang).not.toHaveBeenCalled();
+
+    await waehle(new File(['x'], 'brief.pdf', { type: 'application/pdf' }));
+    expect(addAnhang).toHaveBeenCalledWith(KEY, 'b1', expect.any(File));
   });
 });

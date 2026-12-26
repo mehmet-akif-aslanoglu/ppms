@@ -97,8 +97,12 @@ export interface Payment {
   art: PayMethod;
 }
 
+/** Eine Notiz oder ein Eintrag der Sperrliste. */
 export interface Note {
+  id: string;
   datum: string;
+  /** Die Person, passend zu Sitzung.id. */
+  autorId: string;
   autor: string;
   text: string;
 }
@@ -106,8 +110,9 @@ export interface Note {
 export interface Doc {
   name: string;
   datum: string;
-  /** Nur vom Server: damit lässt sich die Datei abrufen. */
-  id?: string;
+  id: string;
+  /** Die Beratung, zu der die Datei als Anhang gehört, sonst `''`. */
+  beratungId: string;
 }
 
 /** Die Felder der Karte „Stammdaten“, die sich dort auch bearbeiten lassen. */

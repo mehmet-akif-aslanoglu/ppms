@@ -63,7 +63,7 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 - Das Backend hat ein eigenes, privates Repository. Nichts davon gehört hierher.
 - Die öffentliche Seite auf GitHub Pages ist eine Demo und bleibt bei den Beispieldaten. Sie darf weder kaputtgehen noch echte Daten zeigen.
 - Ein Link zu einem Dokument zeigt bei abgelaufener Anmeldung nur die Fehlerantwort des Servers.
-- Noch nicht möglich: Notizen und Sperrliste lassen sich nur ansehen, ein Dokument nicht löschen. Der Status einer Beratung lässt sich nicht ändern. Die Nachrichten verwenden noch die feste Liste `BERATER` und erkennen Personen am Namen.
+- Die Nachrichten verwenden noch die feste Liste `BERATER` und erkennen Personen am Namen.
 - Bevor echte Daten hineinkommen, müssen Hosting, Sicherungen und die Übernahme der alten Daten fertig umgesetzt sein.
 
 ## Daten und Datenschutz

@@ -4,6 +4,7 @@ import {
   Art,
   Aufgabe,
   Berater,
+  CaseStatus,
   Datei,
   DateiAngaben,
   Dienst,
@@ -79,6 +80,9 @@ export interface MemberListe {
   gesamt: number;
 }
 
+/** Notizen und Sperrliste funktionieren gleich. Der Wert ist auch der Teil der Adresse am Server. */
+export type Eintragsliste = 'notizen' | 'sperrliste';
+
 export abstract class MemberService {
   abstract list(filter: MemberFilter, seite: number): Observable<MemberListe>;
   /** Für die Suche mit Strg+K, höchstens 8 Treffer. */
@@ -106,6 +110,21 @@ export abstract class MemberService {
   /** Wo sich die Datei zu einem Dokument abrufen lässt, oder null, wenn es sie nicht gibt. */
   abstract dokumentAdresse(key: string, id: string): string | null;
   abstract addBeratung(key: string, beratung: NeueBeratung): Observable<MemberAkte>;
+  abstract setBeratungStatus(key: string, id: string, status: CaseStatus): Observable<MemberAkte>;
+  /** PDF oder Foto, eine Beratung kann mehrere Anhänge haben. */
+  abstract addAnhang(key: string, beratungId: string, datei: File): Observable<MemberAkte>;
+  abstract addEintrag(key: string, liste: Eintragsliste, text: string): Observable<MemberAkte>;
+  /** `vorher` ist der Text, der beim Bearbeiten zu sehen war. */
+  abstract updateEintrag(
+    key: string,
+    liste: Eintragsliste,
+    id: string,
+    vorher: string,
+    neu: string,
+  ): Observable<MemberAkte>;
+  abstract removeEintrag(key: string, liste: Eintragsliste, id: string): Observable<MemberAkte>;
+  /** Die Datei ist danach weg, einen Papierkorb gibt es hier nicht. */
+  abstract removeDokument(key: string, id: string): Observable<MemberAkte>;
   abstract addPayment(key: string, zahlung: Payment): Observable<MemberAkte>;
   abstract setStatus(key: string, status: MemberStatus): Observable<MemberAkte>;
   /** `vorher` ist der Stand, der beim Bearbeiten zu sehen war. */

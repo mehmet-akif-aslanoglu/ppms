@@ -19,7 +19,7 @@
   border-radius: 50%;
 }
 
-/* Rechts bleibt Platz für die halbe Zahl „700“, unten für die Achse */
+/* Rechts bleibt Platz für die halbe letzte Zahl der Achse, unten für die Achse */
 .diagramm {
   --namen: 140px;
   position: relative;

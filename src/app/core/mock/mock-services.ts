@@ -16,9 +16,11 @@ import { heute, jetzt } from '../heute';
 import {
   Aufgabe,
   Berater,
+  CaseStatus,
   Datei,
   DateiAngaben,
   Dienst,
+  Doc,
   GeloeschteDatei,
   KontaktArt,
   Leistung,
@@ -28,6 +30,7 @@ import {
   NeueAufgabe,
   NeueBeratung,
   Nachricht,
+  Note,
   NeueLeistung,
   NeueNachricht,
   NeueSperre,
@@ -53,6 +56,7 @@ import {
   DateienService,
   ErledigteAufgaben,
   DienstplanService,
+  Eintragsliste,
   LeistungService,
   MemberListe,
   MemberService,
@@ -141,6 +145,13 @@ function liesSitzung(): Sitzung | null {
 const nachNummer = (a: Member, b: Member): number => b.num - a.num;
 const neuesteZuerst = (a: { datum: string }, b: { datum: string }): number =>
   sortierwert(b.datum).localeCompare(sortierwert(a.datum));
+
+const neuesDokument = (datei: File, beratungId = ''): Doc => ({
+  id: crypto.randomUUID(),
+  name: datei.name,
+  datum: heute(),
+  beratungId,
+});
 
 @Injectable()
 export class MockMemberService extends MemberService {
@@ -259,7 +270,7 @@ export class MockMemberService extends MemberService {
       member,
       detail: {
         ...detail,
-        docs: datei ? [{ name: datei.name, datum: heute() }, ...detail.docs] : detail.docs,
+        docs: datei ? [neuesDokument(datei), ...detail.docs] : detail.docs,
         aufnahme: detail.aufnahme && { ...detail.aufnahme, antragUnterschrieben },
       },
     }));
@@ -281,6 +292,71 @@ export class MockMemberService extends MemberService {
         attachment: false,
       };
       return { member, detail: { ...detail, beratungen: [neu, ...detail.beratungen] } };
+    });
+  }
+
+  setBeratungStatus(key: string, id: string, status: CaseStatus): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => ({
+      member,
+      detail: {
+        ...detail,
+        beratungen: detail.beratungen.map((b) => (b.id === id ? { ...b, status } : b)),
+      },
+    }));
+  }
+
+  addAnhang(key: string, beratungId: string, datei: File): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => ({
+      member,
+      detail: {
+        ...detail,
+        docs: [neuesDokument(datei, beratungId), ...detail.docs],
+        beratungen: detail.beratungen.map((b) =>
+          b.id === beratungId ? { ...b, attachment: true } : b,
+        ),
+      },
+    }));
+  }
+
+  addEintrag(key: string, liste: Eintragsliste, text: string): Observable<MemberAkte> {
+    const sitzung = this.auth.sitzung();
+    const neu: Note = {
+      id: crypto.randomUUID(),
+      datum: heute(),
+      autorId: sitzung?.id ?? '',
+      autor: sitzung?.name ?? '',
+      text: text.trim(),
+    };
+    return this.aendereListe(key, liste, (eintraege) => [neu, ...eintraege]);
+  }
+
+  updateEintrag(
+    key: string,
+    liste: Eintragsliste,
+    id: string,
+    _vorher: string,
+    neu: string,
+  ): Observable<MemberAkte> {
+    return this.aendereListe(key, liste, (eintraege) =>
+      eintraege.map((e) => (e.id === id ? { ...e, text: neu.trim() } : e)),
+    );
+  }
+
+  removeEintrag(key: string, liste: Eintragsliste, id: string): Observable<MemberAkte> {
+    return this.aendereListe(key, liste, (eintraege) => eintraege.filter((e) => e.id !== id));
+  }
+
+  removeDokument(key: string, id: string): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => {
+      const weg = detail.docs.find((d) => d.id === id);
+      const docs = detail.docs.filter((d) => d.id !== id);
+      // War es der letzte Anhang, hat die Beratung keinen mehr.
+      const beratungen = detail.beratungen.map((b) =>
+        b.id === weg?.beratungId && !docs.some((d) => d.beratungId === b.id)
+          ? { ...b, attachment: false }
+          : b,
+      );
+      return { member, detail: { ...detail, docs, beratungen } };
     });
   }
 
@@ -319,6 +395,18 @@ export class MockMemberService extends MemberService {
 
   remove(key: string): Observable<void> {
     return antwort(() => this.store.loeschen(key));
+  }
+
+  private aendereListe(
+    key: string,
+    liste: Eintragsliste,
+    aendere: (eintraege: Note[]) => Note[],
+  ): Observable<MemberAkte> {
+    const feld = liste === 'notizen' ? 'notes' : 'sperrliste';
+    return this.aendern(key, ({ member, detail }) => ({
+      member,
+      detail: { ...detail, [feld]: aendere(detail[feld]) },
+    }));
   }
 
   private benutzer(): string {
