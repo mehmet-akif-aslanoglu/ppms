@@ -43,7 +43,7 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 - Jahresbeitrag ab 2028, eine Erhöhung ist vorgesehen.
 - Chat: Es fehlt noch das Backend. Gruppen legen alle an, ändern dürfen sie nur, wer sie angelegt hat, und Admins.
 - Den Chat auf einem echten Handy und iPad ausprobieren, vor allem mit offener Bildschirmtastatur.
-- Fehlermeldungen beim Laden fehlen noch bei den Zahlen der Übersicht, den Berichten und den Nachrichten. Kommen diese ans Backend, sind sie automatisch da.
+- Fehlermeldungen beim Laden fehlen noch bei den Nachrichten. Kommen diese ans Backend, sind sie automatisch da.
 - Website für Kund:innen mit Online-Buchung, SMS an Kund:innen.
 - Später möglich: wiederkehrende Aufgaben, Aufgaben direkt aus Akte oder Chat, Dateien anheften, Berichte nach Jahr und zum Drucken.
 - Gewünscht, aber erst nach dem Backend. Sobald es fertig ist, von selbst daran erinnern:
@@ -59,7 +59,7 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 **Backend**
 
 - Das Frontend hat genug Funktionen. Neue kommen erst wieder dazu, wenn das Backend steht.
-- Anmeldung, Mitglieder, Aufgaben, Dateien, Leistungen, Dienstplan und Termine sind angeschlossen, aber nur mit der Build-Konfiguration `backend`, siehe README. Danach kommen Übersicht und Berichte, der Chat zum Schluss. Danach die Website für Kund:innen.
+- Anmeldung, Mitglieder, Aufgaben, Dateien, Leistungen, Dienstplan, Termine, Übersicht und Berichte sind angeschlossen, aber nur mit der Build-Konfiguration `backend`, siehe README. Es fehlt noch der Chat. Danach die Website für Kund:innen.
 - Das Backend hat ein eigenes, privates Repository. Nichts davon gehört hierher.
 - Die öffentliche Seite auf GitHub Pages ist eine Demo und bleibt bei den Beispieldaten. Sie darf weder kaputtgehen noch echte Daten zeigen.
 - Ein Link zu einem Dokument zeigt bei abgelaufener Anmeldung nur die Fehlerantwort des Servers.

@@ -64,6 +64,7 @@ import {
   Statistik,
   StatsService,
   TerminService,
+  MitgliedsZeile,
   ZahlungsZeile,
 } from '../services';
 import { istAbgelaufen } from '../nachrichten';
@@ -969,9 +970,23 @@ function zeitraeume(): Zeitraum[] {
 export class MockReportService extends ReportService {
   private readonly store = inject(MockStore);
 
-  members(von: string, bis: string): Observable<MemberAkte[]> {
+  members(von: string, bis: string): Observable<MitgliedsZeile[]> {
     return antwort(() =>
-      this.sortiert().filter(({ member }) => liegtZwischen(member.seit, von, bis)),
+      this.sortiert()
+        .filter(({ member }) => liegtZwischen(member.seit, von, bis))
+        .map(({ member: m, detail: d }) => ({
+          year: m.year,
+          num: m.num,
+          vorname: m.vorname,
+          nachname: m.nachname,
+          geburt: m.geburt,
+          svn: m.svn,
+          adresse: d.adresse,
+          mobil: d.mobil,
+          email: d.email,
+          seit: m.seit,
+          status: m.status,
+        })),
     );
   }
 
@@ -989,7 +1004,7 @@ export class MockReportService extends ReportService {
   }
 }
 
-/** Die Beispiel-Dienste. Im Build „backend“ ersetzt core/dienste.backend.ts zwei davon. */
+/** Die Beispiel-Dienste. Im Build „backend“ ersetzt core/dienste.backend.ts alle bis auf die Nachrichten. */
 export const provideMockServices = (): Provider[] => [
   { provide: AuthService, useClass: MockAuthService },
   { provide: AufgabenService, useClass: MockAufgabenService },

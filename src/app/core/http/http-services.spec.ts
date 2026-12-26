@@ -5,7 +5,14 @@ import { provideRouter } from '@angular/router';
 import { Observable, firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 import { MeldungService } from '../../shared/meldung';
 import { Stammdaten } from '../models';
-import { AuthService, DateienService, MemberService, Sitzung } from '../services';
+import {
+  AuthService,
+  DateienService,
+  MemberService,
+  ReportService,
+  Sitzung,
+  StatsService,
+} from '../services';
 import { NEU_LADEN } from './anmeldung-abgelaufen';
 import { provideHttpDienste } from './http-services';
 
@@ -305,5 +312,21 @@ describe('HTTP-Dienste', () => {
     expect(teile.get('ordnerId')).toBe('7');
     expect((teile.get('datei') as File).name).toBe('a.pdf');
     expect(dateien.dateiAdresse('12')).toBe('/api/dateien/12');
+  });
+
+  it('holt die Übersicht mit GET und die Berichte mit POST, der Zeitraum steht nicht in der Adresse', () => {
+    starte();
+    TestBed.inject(StatsService).overview().subscribe();
+    expect(server.expectOne('/api/uebersicht').request.method).toBe('GET');
+
+    const reports = TestBed.inject(ReportService);
+    const zeitraum = { von: '01.01.2026', bis: '31.12.2026' };
+    reports.members(zeitraum.von, zeitraum.bis).subscribe();
+    reports.payments(zeitraum.von, zeitraum.bis).subscribe();
+    for (const adresse of ['/api/berichte/mitglieder', '/api/berichte/zahlungen']) {
+      const { request } = server.expectOne(adresse);
+      expect(request.method, adresse).toBe('POST');
+      expect(request.body, adresse).toEqual(zeitraum);
+    }
   });
 });

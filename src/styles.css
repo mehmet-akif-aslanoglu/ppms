@@ -144,6 +144,9 @@
   --topic-consumer: #d77fa6;
   --topic-other: #9aafb3;
 
+  /* Quellen, wenn die Angabe fehlt */
+  --quelle-fehlt: #a3a9ac;
+
   --radius-karte: 20px;
   --radius-feld: 14px;
   /* Innen liegende Flächen: Feldradius minus 4px Abstand */

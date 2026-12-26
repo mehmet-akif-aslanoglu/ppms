@@ -246,7 +246,7 @@ describe('Mock-Services', () => {
   it('filtert Berichte nach Eintrittsdatum und Zahlungsdatum', async () => {
     const reports = TestBed.inject(ReportService);
     const akten = await firstValueFrom(reports.members('21.05.2019', '21.05.2019'));
-    expect(akten.map((a) => a.member.num)).toEqual([200716]);
+    expect(akten.map((a) => a.num)).toEqual([200716]);
 
     const zahlungen = await firstValueFrom(reports.payments('01.02.2026', '28.02.2026'));
     expect(zahlungen.length).toBeGreaterThan(0);

@@ -23,9 +23,13 @@
           <span class="icon"><svg [lucideIcon]="k.icon"></svg></span>
           <span class="titel">{{ k.titel | t }}</span>
           <strong>{{ k.wert }}</strong>
-          <span class="zusatz" [class.schlecht]="!k.gut">{{ k.zusatz | t }}</span>
+          @if (k.zusatz; as zusatz) {
+            <span class="zusatz" [class.schlecht]="!k.gut">{{ zusatz | t }}</span>
+          }
         </li>
       }
     </ul>
+  } @else if (statistik() === null) {
+    <app-ladefehler class="karte" (nochmal)="ladeKennzahlen()" />
   }
 </div>

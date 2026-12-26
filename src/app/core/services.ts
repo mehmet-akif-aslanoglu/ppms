@@ -40,8 +40,8 @@ import { MemberFilter } from './suche';
 /**
  * Die Schnittstelle zwischen Oberfläche und Daten. Komponenten kennen nur diese Klassen.
  * Welche Umsetzung dahinter steckt, entscheidet allein core/dienste.ts:
- * in der Demo die Beispieldaten im Speicher (core/mock), im Build „backend“ für Anmeldung und
- * Mitglieder HTTP-Aufrufe an FastAPI (core/http).
+ * in der Demo die Beispieldaten im Speicher (core/mock), im Build „backend“ HTTP-Aufrufe an FastAPI
+ * (core/http), nur bei den Nachrichten noch nicht.
  *
  * Jedes Observable liefert wie HttpClient genau einen Wert und ist dann fertig.
  * Nach dem Speichern kommt die aktualisierte Akte zurück.
@@ -260,15 +260,23 @@ export abstract class StatsService {
   abstract overview(): Observable<Statistik>;
 }
 
+/** Ein Mitglied im Export, nur mit den Feldern, die in der Datei stehen. */
+export type MitgliedsZeile = Pick<
+  Member,
+  'year' | 'num' | 'vorname' | 'nachname' | 'geburt' | 'svn' | 'seit' | 'status'
+> &
+  Pick<Stammdaten, 'adresse' | 'mobil' | 'email'>;
+
 export interface ZahlungsZeile {
-  member: Member;
+  /** Bei gelöschten Mitgliedern sind Vor- und Nachname leer. */
+  member: Pick<Member, 'year' | 'num' | 'vorname' | 'nachname'>;
   zahlung: Payment;
 }
 
 /** Daten für die Berichte. Beide Grenzen des Zeitraums zählen mit. */
 export abstract class ReportService {
   /** Mitglieder, die im Zeitraum eingetreten sind. */
-  abstract members(von: string, bis: string): Observable<MemberAkte[]>;
+  abstract members(von: string, bis: string): Observable<MitgliedsZeile[]>;
   /** Zahlungen, deren Zahlungsdatum im Zeitraum liegt. */
   abstract payments(von: string, bis: string): Observable<ZahlungsZeile[]>;
 }

@@ -46,11 +46,16 @@ import {
   LeistungService,
   MemberListe,
   MemberService,
+  MitgliedsZeile,
   ProtokollListe,
   ProtokollService,
+  ReportService,
   Sitzung,
+  Statistik,
+  StatsService,
   TerminService,
   VereinService,
+  ZahlungsZeile,
   ZugangService,
 } from '../services';
 import { MemberFilter } from '../suche';
@@ -404,6 +409,30 @@ export class HttpTerminService extends TerminService {
   }
 }
 
+@Injectable()
+export class HttpStatsService extends StatsService {
+  private readonly http = inject(HttpClient);
+
+  overview(): Observable<Statistik> {
+    return this.http.get<Statistik>('/api/uebersicht');
+  }
+}
+
+const BERICHTE = '/api/berichte';
+
+@Injectable()
+export class HttpReportService extends ReportService {
+  private readonly http = inject(HttpClient);
+
+  members(von: string, bis: string): Observable<MitgliedsZeile[]> {
+    return this.http.post<MitgliedsZeile[]>(`${BERICHTE}/mitglieder`, { von, bis });
+  }
+
+  payments(von: string, bis: string): Observable<ZahlungsZeile[]> {
+    return this.http.post<ZahlungsZeile[]>(`${BERICHTE}/zahlungen`, { von, bis });
+  }
+}
+
 export const provideHttpDienste = (): EnvironmentProviders =>
   makeEnvironmentProviders([
     provideHttpClient(withInterceptors([fehlerInterceptor])),
@@ -417,5 +446,7 @@ export const provideHttpDienste = (): EnvironmentProviders =>
     { provide: LeistungService, useClass: HttpLeistungService },
     { provide: DienstplanService, useClass: HttpDienstplanService },
     { provide: TerminService, useClass: HttpTerminService },
+    { provide: StatsService, useClass: HttpStatsService },
+    { provide: ReportService, useClass: HttpReportService },
     provideAppInitializer(() => (inject(AuthService) as HttpAuthService).laden()),
   ]);

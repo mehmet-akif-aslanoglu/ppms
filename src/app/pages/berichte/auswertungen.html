@@ -77,4 +77,6 @@
       </table>
     </section>
   </div>
+} @else if (statistik() === null) {
+  <app-ladefehler class="karte" (nochmal)="ladeZahlen()" />
 }

@@ -104,19 +104,20 @@ export class Berichte {
       'Mitglied seit',
       'Status',
     ];
-    this.reports.members(von, bis).subscribe((akten) =>
+    this.reports.members(von, bis).subscribe((zeilen) =>
       this.lade(
         'Mitgliederdaten',
+        `${von}-${bis}`,
         spalten,
-        akten.map(({ member: m, detail: d }) => [
+        zeilen.map((m) => [
           memberNr(m),
           m.vorname,
           m.nachname,
           m.geburt,
           m.svn,
-          d.adresse,
-          d.mobil,
-          d.email,
+          m.adresse,
+          m.mobil,
+          m.email,
           m.seit,
           this.sprache.t(m.status),
         ]),
@@ -139,6 +140,7 @@ export class Berichte {
     this.reports.payments(von, bis).subscribe((zeilen) =>
       this.lade(
         'Zahlungen',
+        `${von}-${bis}`,
         spalten,
         zeilen.map(({ member: m, zahlung: z }) => [
           memberNr(m),
@@ -158,20 +160,22 @@ export class Berichte {
     return this.form.valid;
   }
 
-  /** Baut die CSV-Datei und startet den Download. */
-  private lade(titel: string, spalten: string[], zeilen: string[][]): void {
+  /**
+   * Baut die CSV-Datei und startet den Download. Den Zeitraum gibt der Klick mit: Bis die Antwort
+   * da ist, kann im Formular schon etwas anderes stehen.
+   */
+  private lade(titel: string, zeitraum: string, spalten: string[], zeilen: string[][]): void {
     if (!zeilen.length) {
       this.meldung.zeige('Keine Einträge im gewählten Zeitraum', 'hinweis');
       return;
     }
     const kopf = spalten.map((spalte) => this.sprache.t(spalte));
-    const { von, bis } = this.form.getRawValue();
     const adresse = URL.createObjectURL(
       new Blob([csvText([kopf, ...zeilen])], { type: 'text/csv;charset=utf-8' }),
     );
     const link = document.createElement('a');
     link.href = adresse;
-    link.download = `${this.sprache.t(titel).replaceAll(' ', '-')}_${von}-${bis}.csv`;
+    link.download = `${this.sprache.t(titel).replaceAll(' ', '-')}_${zeitraum}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(adresse));
 

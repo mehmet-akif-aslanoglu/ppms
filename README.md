@@ -2,7 +2,7 @@
 
 Das Frontend der internen Mitgliederverwaltung: Mitglieder suchen, Termine im Kalender planen, den Dienstplan führen, Leistungen verwalten, sich im Team Nachrichten schreiben, Beratungen und Zahlungen erfassen, Mitglieder anlegen, Antrag drucken und Berichte exportieren. Alles auf Deutsch und Türkisch.
 
-Gebaut mit Angular, eigenem CSS und `@angular/cdk` für Dialoge und Menüs. **Ohne weitere Angaben startet die Demo:** Alle Daten sind erfunden und liegen nur im Speicher. Fast alles lässt sich schon mit einem Backend verbinden, siehe [Demo und Backend](#demo-und-backend). Es fehlen noch die Zahlen der Übersicht, die Berichte und die Nachrichten.
+Gebaut mit Angular, eigenem CSS und `@angular/cdk` für Dialoge und Menüs. **Ohne weitere Angaben startet die Demo:** Alle Daten sind erfunden und liegen nur im Speicher. Fast alles lässt sich schon mit einem Backend verbinden, siehe [Demo und Backend](#demo-und-backend). Es fehlen noch die Nachrichten.
 
 ## Starten
 
@@ -62,7 +62,7 @@ Die Seiten kennen nur die dreizehn abstrakten Klassen in **`src/app/core/service
 
 | Demo | mit Backend | Unterschied |
 |---|---|---|
-| `core/dienste.ts` | `core/dienste.backend.ts` | Alles kommt vom Server, nur die Zahlen der Übersicht, die Berichte und die Nachrichten bleiben bei den Beispieldaten |
+| `core/dienste.ts` | `core/dienste.backend.ts` | Alles kommt vom Server, nur die Nachrichten bleiben bei den Beispieldaten |
 | `zusatz.ts` | `zusatz.backend.ts` | Seiten „Zugänge“ und „Protokoll“, „Passwort ändern“, mit ihren türkischen Texten |
 | `core/heute.ts` | `core/heute.backend.ts` | echtes Datum und echte Uhrzeit |
 | `core/demo.ts` | `core/demo.backend.ts` | nichts ist vorausgefüllt, der Hinweis auf den Demo-Zugang fehlt |

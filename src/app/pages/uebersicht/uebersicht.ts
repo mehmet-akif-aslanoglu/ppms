@@ -11,6 +11,7 @@ import {
   LucideUsers,
   LucideWallet,
 } from '@lucide/angular';
+import { BehaviorSubject, catchError, defaultIfEmpty, of, switchMap } from 'rxjs';
 import { jahrVon } from '../../core/datum';
 import { heute } from '../../core/heute';
 import { AuthService, Statistik, StatsService } from '../../core/services';
@@ -18,6 +19,7 @@ import { formatGanzeEuro, formatZahl } from '../../core/zahlen';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
+import { Ladefehler } from '../../shared/ladefehler';
 import { NachrichtenStand } from '../../shared/nachrichten-stand';
 import { Arbeitstag } from './arbeitstag';
 
@@ -32,6 +34,7 @@ import { Arbeitstag } from './arbeitstag';
     LucideDynamicIcon,
     LucideChevronRight,
     LucideMessageSquare,
+    Ladefehler,
   ],
   templateUrl: './uebersicht.html',
   styleUrl: './uebersicht.css',
@@ -44,7 +47,21 @@ export class Uebersicht {
   protected readonly icon = LucideLayoutDashboard;
   protected readonly jahr = jahrVon(heute());
 
-  protected readonly statistik = toSignal(inject(StatsService).overview());
+  private readonly stats = inject(StatsService);
+  /** Meldet „Noch einmal versuchen“. */
+  private readonly ladeStand = new BehaviorSubject<void>(undefined);
+  /** undefined, solange geladen wird, und null, wenn das Laden gescheitert ist. */
+  protected readonly statistik = toSignal(
+    this.ladeStand.pipe(
+      switchMap(() =>
+        this.stats.overview().pipe(
+          // Bei einem Ausfall endet das Laden ohne Wert.
+          catchError(() => of(null)),
+          defaultIfEmpty(null),
+        ),
+      ),
+    ),
+  );
   protected readonly vorname = computed(() => this.sitzung()?.name.split(' ')[0] ?? '');
   protected readonly stand = computed((): Text => ({
     satz: 'stand',
@@ -60,14 +77,21 @@ export class Uebersicht {
     return s ? this.bildeKennzahlen(s) : [];
   });
 
+  protected ladeKennzahlen(): void {
+    this.ladeStand.next();
+  }
+
   private bildeKennzahlen(s: Statistik) {
     const jahr = this.jahr;
     const vorjahr = jahr - 1;
-    const gegenVorjahr = (wert: number, vorher: number): { zusatz: Text; gut: boolean } => ({
-      zusatz: {
-        satz: 'prozentVs',
-        werte: { prozent: this.sprache.prozent(wert / vorher - 1, true), jahr: vorjahr },
-      },
+    const gegenVorjahr = (wert: number, vorher: number): { zusatz: Text | null; gut: boolean } => ({
+      // Ohne Zahlen im Vorjahr gibt es nichts zu vergleichen.
+      zusatz: vorher
+        ? {
+            satz: 'prozentVs',
+            werte: { prozent: this.sprache.prozent(wert / vorher - 1, true), jahr: vorjahr },
+          }
+        : null,
       gut: wert >= vorher,
     });
     const mehr = s.neue - s.neueVorjahr;
