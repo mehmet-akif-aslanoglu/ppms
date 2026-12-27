@@ -6,11 +6,11 @@ import {
   runInInjectionContext,
   signal,
 } from '@angular/core';
-import { EMPTY, Observable, defaultIfEmpty, defer, map, of, switchMap } from 'rxjs';
+import { EMPTY, Observable, defer, of, switchMap } from 'rxjs';
 import { MeldungService } from '../../shared/meldung';
 import { formatAdresse, kontaktWerte } from '../antrag';
 import { markeNachZahlung, mitDezember } from '../beitraege';
-import { formatDatum, jahrVon, liegtZwischen, parseDatum, sortierwert } from '../datum';
+import { jahrVon, liegtZwischen, sortierwert } from '../datum';
 import { DEMO_LOGIN } from '../demo';
 import { heute, jetzt } from '../heute';
 import {
@@ -20,6 +20,7 @@ import {
   DateiAngaben,
   Dienst,
   GeloeschteDatei,
+  GruppenAngaben,
   KontaktArt,
   Leistung,
   Member,
@@ -28,8 +29,10 @@ import {
   NeueAufgabe,
   NeueBeratung,
   Nachricht,
+  Nachrichtenliste,
   NeueLeistung,
   NeueNachricht,
+  Personenangaben,
   NeueSperre,
   Ordner,
   OrdnerAngaben,
@@ -38,7 +41,6 @@ import {
   Payment,
   Sperre,
   Stammdaten,
-  TOPICS,
   Tagesplan,
   Termin,
   Unterhaltung,
@@ -48,6 +50,7 @@ import {
   memberName,
 } from '../models';
 import {
+  Anmeldung,
   AufgabenService,
   AuthService,
   DateienService,
@@ -56,6 +59,7 @@ import {
   LeistungService,
   MemberListe,
   MemberService,
+  MitgliedZeile,
   NachrichtenService,
   PRO_SEITE,
   ReportService,
@@ -69,13 +73,12 @@ import {
 import { istAbgelaufen } from '../nachrichten';
 import { MemberFilter, passtZuFilter, passtZurSuche } from '../suche';
 import { istFrei, plusTage } from '../termine';
-import { ART_COUNTS, COUNSELLOR_CHART, PERIODS, SOURCE_COUNTS, VORJAHR } from './beispieldaten';
 import { MockNachricht, MockUnterhaltung } from './beispielnachrichten';
 import { PERSONEN } from './beispielpersonen';
 import { MockStore } from './mock-store';
 
 /** Führt die Arbeit wie ein HTTP-Aufruf erst beim Abonnieren aus. */
-const antwort = <T>(arbeit: () => T): Observable<T> => defer(() => of(arbeit()));
+export const antwort = <T>(arbeit: () => T): Observable<T> => defer(() => of(arbeit()));
 
 // ---------- Anmeldung ----------
 
@@ -90,6 +93,9 @@ const RECHTE = [
   'termine',
   'dienstplan',
   'leistungen',
+  'nachrichten',
+  'statistik',
+  'export',
 ];
 
 const demoSitzung = (name: string, rolle: string): Sitzung => ({
@@ -105,16 +111,21 @@ export class MockAuthService extends AuthService {
   private readonly _sitzung = signal(liesSitzung());
   readonly sitzung = this._sitzung.asReadonly();
 
-  login(benutzername: string, passwort: string): Observable<boolean> {
+  /** Die Demo kommt ohne Code aus. */
+  login(benutzername: string, passwort: string): Observable<Anmeldung> {
     return antwort(() => {
       const passt =
         benutzername.trim() === DEMO_LOGIN.benutzername && passwort === DEMO_LOGIN.passwort;
-      if (!passt) return false;
+      if (!passt) return 'falsch';
       const sitzung = demoSitzung('Defne Duru', 'Beraterin');
       localStorage.setItem(SITZUNG, JSON.stringify(sitzung));
       this._sitzung.set(sitzung);
-      return true;
+      return 'angemeldet';
     });
+  }
+
+  codeEinloesen(): Observable<'falsch'> {
+    return of('falsch');
   }
 
   logout(): Observable<void> {
@@ -137,8 +148,9 @@ function liesSitzung(): Sitzung | null {
 
 // ---------- Mitglieder ----------
 
-const nachNummer = (a: Member, b: Member): number => b.num - a.num;
-const neuesteZuerst = (a: { datum: string }, b: { datum: string }): number =>
+/** Neueste zuerst. Dieselbe laufende Nummer kann in zwei Jahren vorkommen. */
+export const nachNummer = (a: Member, b: Member): number => b.year - a.year || b.num - a.num;
+export const neuesteZuerst = (a: { datum: string }, b: { datum: string }): number =>
   sortierwert(b.datum).localeCompare(sortierwert(a.datum));
 
 @Injectable()
@@ -243,6 +255,7 @@ export class MockMemberService extends MemberService {
           partner: '',
           kinder: '',
           angelegtVon: this.auth.sitzung()?.name ?? '',
+          datenPruefen: false,
           aufnahme: { antragUnterschrieben: false },
         },
       });
@@ -261,6 +274,13 @@ export class MockMemberService extends MemberService {
         docs: datei ? [{ name: datei.name, datum: heute() }, ...detail.docs] : detail.docs,
         aufnahme: detail.aufnahme && { ...detail.aufnahme, antragUnterschrieben },
       },
+    }));
+  }
+
+  dokumentAblegen(key: string, datei: File): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => ({
+      member,
+      detail: { ...detail, docs: [{ name: datei.name, datum: heute() }, ...detail.docs] },
     }));
   }
 
@@ -314,6 +334,13 @@ export class MockMemberService extends MemberService {
         detail: { ...detail, ...stammdaten },
       };
     });
+  }
+
+  datenGeprueft(key: string, angaben: Personenangaben): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => ({
+      member: { ...member, ...angaben },
+      detail: { ...detail, datenPruefen: false },
+    }));
   }
 
   remove(key: string): Observable<void> {
@@ -727,34 +754,28 @@ export class MockTerminService extends TerminService {
 export class MockNachrichtenService extends NachrichtenService {
   private readonly store = inject(MockStore);
   private readonly sitzung = inject(AuthService).sitzung;
-  private readonly termine = inject(TerminService);
-  /** Mit Backend kommen die Termine vom Server, die Beispieltermine gibt es dort nicht. */
-  private readonly nurBeispiele = !(this.termine instanceof MockTerminService);
 
   unterhaltungen(): Observable<Unterhaltung[]> {
-    return defer(() => {
-      const meine = this.meine();
-      const letzte = meine.map((u) => this.verlauf(u).at(-1)).filter((n) => n !== undefined);
-      return this.vomServer(letzte).pipe(map((server) => meine.map((u) => this.zeige(u, server))));
-    });
+    return antwort(() => this.meine().map((u) => this.zeige(u)));
   }
 
-  nachrichten(unterhaltungId: string): Observable<Nachricht[]> {
-    return defer(() => {
+  nachrichten(unterhaltungId: string, anzahl: number): Observable<Nachrichtenliste> {
+    return antwort(() => {
       const verlauf = this.verlauf(this.finde(unterhaltungId));
-      return this.vomServer(verlauf).pipe(
-        map((server) => verlauf.map((n) => this.loeseAuf(n, server))),
-      );
+      return {
+        nachrichten: verlauf.slice(-anzahl).map((n) => this.loeseAuf(n)),
+        weitere: verlauf.length > anzahl,
+      };
     });
   }
 
   senden(unterhaltungId: string, neu: NeueNachricht): Observable<Nachricht> {
-    return defer(() => {
+    return antwort(() => {
       const alt = this.finde(unterhaltungId);
       const nachricht: MockNachricht = {
         ...neu,
         id: crypto.randomUUID(),
-        von: this.ich(),
+        vonId: this.ich(),
         datum: heute(),
         zeit: jetzt(),
       };
@@ -763,21 +784,12 @@ export class MockNachrichtenService extends NachrichtenService {
         nachrichten: [...alt.nachrichten, nachricht],
         gelesenBis: nachricht.id,
       });
-      // Gesendet ist die Nachricht auch dann, wenn der Termin gerade nicht zu laden ist.
-      return this.vomServer([nachricht]).pipe(
-        defaultIfEmpty([]),
-        map((server) => this.loeseAuf(nachricht, server)),
-      );
+      return this.loeseAuf(nachricht);
     });
   }
 
   gelesen(unterhaltungId: string, nachrichtId: string): Observable<void> {
-    return antwort(() => {
-      const alt = this.finde(unterhaltungId);
-      this.store.unterhaltungen.update((alle) =>
-        alle.map((u) => (u === alt ? { ...alt, gelesenBis: nachrichtId } : u)),
-      );
-    });
+    return antwort(() => this.ersetze({ ...this.finde(unterhaltungId), gelesenBis: nachrichtId }));
   }
 
   beginnen(personen: string[], name: string): Observable<Unterhaltung> {
@@ -786,22 +798,52 @@ export class MockNachrichtenService extends NachrichtenService {
       const vorhanden = this.meine().find(
         (u) => direkt && u.art === 'direkt' && u.personen.includes(personen[0]),
       );
-      if (vorhanden) return this.zeige(vorhanden, []);
+      if (vorhanden) return this.zeige(vorhanden);
       const neu: MockUnterhaltung = {
         id: crypto.randomUUID(),
         art: direkt ? 'direkt' : 'gruppe',
         name: direkt ? '' : name,
         personen: [this.ich(), ...personen],
+        angelegtVonId: direkt ? '' : this.ich(),
         nachrichten: [],
         gelesenBis: null,
       };
       this.nachVorne(neu);
-      return this.zeige(neu, []);
+      return this.zeige(neu);
+    });
+  }
+
+  /** In der Demo gibt es nur eine Person, `vorher` braucht es hier nicht. */
+  aendern(
+    unterhaltungId: string,
+    _vorher: GruppenAngaben,
+    neu: GruppenAngaben,
+  ): Observable<Unterhaltung> {
+    return antwort(() => {
+      const gruppe = { ...this.finde(unterhaltungId), ...neu };
+      this.ersetze(gruppe);
+      return this.zeige(gruppe);
+    });
+  }
+
+  loeschen(nachrichtId: string): Observable<void> {
+    return antwort(() => {
+      for (const u of this.meine()) {
+        const i = u.nachrichten.findIndex((n) => n.id === nachrichtId && n.vonId === this.ich());
+        if (i < 0) continue;
+        this.ersetze({
+          ...u,
+          nachrichten: u.nachrichten.filter((_, j) => j !== i),
+          // Sonst gälte alles davor wieder als ungelesen.
+          gelesenBis:
+            u.gelesenBis === nachrichtId ? (u.nachrichten[i - 1]?.id ?? null) : u.gelesenBis,
+        });
+      }
     });
   }
 
   private ich(): string {
-    return this.sitzung()?.name ?? '';
+    return this.sitzung()?.id ?? '';
   }
 
   private meine(): MockUnterhaltung[] {
@@ -818,178 +860,90 @@ export class MockNachrichtenService extends NachrichtenService {
     this.store.unterhaltungen.update((alle) => [neu, ...alle.filter((u) => u.id !== neu.id)]);
   }
 
+  /** An derselben Stelle der Liste. */
+  private ersetze(neu: MockUnterhaltung): void {
+    this.store.unterhaltungen.update((alle) => alle.map((u) => (u.id === neu.id ? neu : u)));
+  }
+
   private verlauf = (u: MockUnterhaltung): MockNachricht[] =>
     u.nachrichten.filter((n) => !istAbgelaufen(n.datum));
 
-  /**
-   * Die Termine, die die Beispieldaten nicht kennen: höchstens eine Abfrage je Laden. Bei einem
-   * Ausfall endet sie ohne Wert.
-   */
-  private vomServer(nachrichten: MockNachricht[]): Observable<Termin[]> {
-    const unbekannt = nachrichten.some((n) =>
-      n.verweise.some((v) => v.art === 'termin' && !this.beispielTermin(v.id)),
-    );
-    if (!unbekannt) return of([]);
-    return this.termine.list(plusTage(heute(), -30), plusTage(heute(), 365), true, true);
-  }
-
-  private beispielTermin(id: string): Termin | undefined {
-    return this.store.termine().find((t) => t.id === id);
-  }
-
-  private zeige(u: MockUnterhaltung, server: Termin[]): Unterhaltung {
-    const { id, art, name, personen } = u;
+  private zeige(u: MockUnterhaltung): Unterhaltung {
+    const { id, art, name, angelegtVonId } = u;
     const verlauf = this.verlauf(u);
     const letzte = verlauf.at(-1);
     const neue = verlauf.slice(verlauf.findIndex((n) => n.id === u.gelesenBis) + 1);
+    // Wer nicht mehr aktiv ist, bleibt nur in Direktnachrichten stehen.
+    const personen = this.store
+      .personen()
+      .filter((p) => u.personen.includes(p.id) && (p.aktiv || art === 'direkt'))
+      .map(alsBerater)
+      .sort((a, b) => a.name.localeCompare(b.name, 'de'));
     return {
       id,
       art,
       name,
       personen,
-      ungelesen: neue.filter((n) => n.von !== this.ich()).length,
-      letzte: letzte ? this.loeseAuf(letzte, server) : null,
+      darfAendern: art === 'gruppe' && angelegtVonId === this.ich(),
+      ungelesen: neue.filter((n) => n.vonId !== this.ich()).length,
+      letzte: letzte ? this.loeseAuf(letzte) : null,
     };
   }
 
-  /** Setzt ein, wie das Mitglied und der Termin jetzt heißen. Gelöschte sind null. */
-  private loeseAuf(n: MockNachricht, server: Termin[]): Nachricht {
+  /** Setzt ein, wie die Person, das Mitglied und der Termin jetzt heißen. Gelöschte sind null. */
+  private loeseAuf(n: MockNachricht): Nachricht {
     const verweise = n.verweise.map(({ art, id }): Verweis => {
       if (art === 'termin') {
-        const beispiel = this.beispielTermin(id);
-        const termin = beispiel ?? server.find((t) => t.id === id) ?? null;
-        return beispiel && this.nurBeispiele
-          ? { art, id, termin, nurLesen: true }
-          : { art, id, termin };
+        const termin = this.store.termine().find((t) => t.id === id) ?? null;
+        return { art, id: termin ? id : '', termin };
       }
       const akte = this.store.finde(id);
-      // Das gelöschte Mitglied der Beispiele hat keine richtige Nummer. Die anderen kennt der Server.
-      const unbekannt = this.nurBeispiele && id.includes('-') ? '' : null;
-      return { art, id, name: akte ? memberName(akte.member) : unbekannt };
+      return { art, id, name: akte ? memberName(akte.member) : null };
     });
-    return { ...n, verweise };
+    return { ...n, von: this.store.personName(n.vonId), verweise };
   }
 }
 
-// ---------- Übersicht ----------
+// ---------- Übersicht und Berichte ----------
 
-/**
- * Die Zahlen gelten für alle Mitglieder. Dazu kommt, was sich seit dem Start der Demo geändert hat,
- * damit eine neue Beratung oder Zahlung auch in der Übersicht ankommt.
- */
+/** Die Zahlen und Listen (mock-zahlen.ts) werden erst geladen, wenn man sie braucht. */
+function zahlen<T>(tun: (modul: typeof import('./mock-zahlen')) => Observable<T>): Observable<T> {
+  return defer(() => import('./mock-zahlen')).pipe(switchMap(tun));
+}
+
 @Injectable()
 export class MockStatsService extends StatsService {
-  private readonly store = inject(MockStore);
+  private readonly injector = inject(Injector);
+  private geladen?: StatsService;
 
   overview(): Observable<Statistik> {
-    return antwort(() => {
-      const jahr = jahrVon(heute());
-      const imJahr = (e: { datum: string }) => jahrVon(e.datum) === jahr;
-      const spannen = zeitraeume();
-
-      const beitraege = (z: Zeitraum) =>
-        this.seitStart((a) =>
-          a.detail.payments
-            .filter((p) => liegtZwischen(p.datum, ...z))
-            .reduce((summe, p) => summe + p.betrag, 0),
-        );
-      const anmeldungen = (z: Zeitraum) =>
-        this.seitStart((a) => (liegtZwischen(a.member.seit, ...z) ? 1 : 0));
-      const beratungen = (passt: (b: { topic: string; art: string; berater: string }) => boolean) =>
-        this.seitStart((a) => a.detail.beratungen.filter((b) => imJahr(b) && passt(b)).length);
-
-      const berater = COUNSELLOR_CHART.map(({ name, values }) => ({
-        name,
-        values: values.map(
-          (n, i) => n + beratungen((b) => b.berater === name && b.topic === TOPICS[i].name),
-        ),
-      }));
-      const topicSummen = TOPICS.map((topic, i) => ({
-        name: topic.name,
-        anzahl: berater.reduce((summe, b) => summe + b.values[i], 0),
-      }));
-      const tabelle = PERIODS.map(([name, euro, anzahl], i) => ({
-        name,
-        beitraege: euro + beitraege(spannen[i]),
-        anmeldungen: anzahl + anmeldungen(spannen[i]),
-      }));
-
-      return {
-        mitglieder: this.store.gesamt(),
-        mitgliederImMonat: tabelle[2].anmeldungen,
-        beitraege: tabelle[4].beitraege,
-        beitraegeVorjahr: VORJAHR.beitraege,
-        neue: tabelle[4].anmeldungen,
-        neueVorjahr: VORJAHR.neue,
-        beratungen: topicSummen.reduce((summe, t) => summe + t.anzahl, 0),
-        beratungenVorjahr: VORJAHR.beratungen,
-        berater,
-        topicSummen,
-        arten: ART_COUNTS.map(([name, n]) => ({
-          name,
-          anzahl: n + beratungen((b) => b.art === name),
-        })),
-        quellen: SOURCE_COUNTS.map(([name, n]) => ({
-          name,
-          anzahl: n + this.seitStart((a) => (a.detail.survey === name ? 1 : 0)),
-        })),
-        zeitraeume: tabelle,
-      };
-    });
-  }
-
-  /** Zählt etwas über alle Beispiele und zieht den Stand vom Start ab. */
-  private seitStart(zaehle: (akte: MemberAkte) => number): number {
-    const summe = (akten: readonly MemberAkte[]) => akten.reduce((s, a) => s + zaehle(a), 0);
-    return summe(this.store.akten()) - summe(this.store.start);
+    return zahlen((m) =>
+      (this.geladen ??= runInInjectionContext(this.injector, () => new m.StatsDemo())).overview(),
+    );
   }
 }
-
-type Zeitraum = [von: string, bis: string];
-
-/** Heute, diese Woche (ab Montag), Monat, Vormonat, Jahr, immer: gleiche Reihenfolge wie PERIODS. */
-function zeitraeume(): Zeitraum[] {
-  const tag = parseDatum(heute())!;
-  const [j, m, t] = [tag.getFullYear(), tag.getMonth(), tag.getDate()];
-  const seitMontag = (tag.getDay() + 6) % 7;
-  const spanne = (von: Date, bis: Date): Zeitraum => [formatDatum(von), formatDatum(bis)];
-  return [
-    spanne(tag, tag),
-    spanne(new Date(j, m, t - seitMontag), new Date(j, m, t - seitMontag + 6)),
-    spanne(new Date(j, m, 1), new Date(j, m + 1, 0)),
-    spanne(new Date(j, m - 1, 1), new Date(j, m, 0)),
-    spanne(new Date(j, 0, 1), new Date(j, 11, 31)),
-    ['01.01.1900', '31.12.2999'],
-  ];
-}
-
-// ---------- Berichte ----------
 
 @Injectable()
 export class MockReportService extends ReportService {
-  private readonly store = inject(MockStore);
+  private readonly injector = inject(Injector);
+  private geladen?: ReportService;
 
-  members(von: string, bis: string): Observable<MemberAkte[]> {
-    return antwort(() =>
-      this.sortiert().filter(({ member }) => liegtZwischen(member.seit, von, bis)),
+  private mit<T>(tun: (dienst: ReportService) => Observable<T>): Observable<T> {
+    return zahlen((m) =>
+      tun((this.geladen ??= runInInjectionContext(this.injector, () => new m.ReportDemo()))),
     );
+  }
+
+  members(von: string, bis: string): Observable<MitgliedZeile[]> {
+    return this.mit((d) => d.members(von, bis));
   }
 
   payments(von: string, bis: string): Observable<ZahlungsZeile[]> {
-    return antwort(() =>
-      this.sortiert()
-        .flatMap(({ member, detail }) => detail.payments.map((zahlung) => ({ member, zahlung })))
-        .filter(({ zahlung }) => liegtZwischen(zahlung.datum, von, bis))
-        .sort((a, b) => neuesteZuerst(a.zahlung, b.zahlung)),
-    );
-  }
-
-  private sortiert(): MemberAkte[] {
-    return [...this.store.akten()].sort((a, b) => nachNummer(a.member, b.member));
+    return this.mit((d) => d.payments(von, bis));
   }
 }
 
-/** Die Beispiel-Dienste. Im Build „backend“ ersetzt core/dienste.backend.ts zwei davon. */
+/** Die Beispiel-Dienste, nur für die Demo. */
 export const provideMockServices = (): Provider[] => [
   { provide: AuthService, useClass: MockAuthService },
   { provide: AufgabenService, useClass: MockAufgabenService },

@@ -165,6 +165,15 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+.aendern {
+  margin-left: auto;
+}
+
+.kein-verlauf {
+  flex: 1;
+  align-content: center;
+}
+
 .listenknopf {
   position: relative;
   margin-left: -12px;

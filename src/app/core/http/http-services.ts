@@ -15,8 +15,13 @@ import {
   DateiAngaben,
   Dienst,
   GeloeschteDatei,
+  GruppenAngaben,
   Leistung,
   NeueLeistung,
+  Nachricht,
+  Nachrichtenliste,
+  NeueNachricht,
+  Personenangaben,
   NeueSperre,
   NeuerTermin,
   Sperre,
@@ -33,30 +38,39 @@ import {
   NeuesMitglied,
   Payment,
   Stammdaten,
+  Unterhaltung,
   Vereinsangaben,
   Zugang,
   ZugangAenderung,
 } from '../models';
 import {
+  Anmeldung,
   AufgabenService,
   AuthService,
+  CodeNoetig,
   DateienService,
   DienstplanService,
   ErledigteAufgaben,
   LeistungService,
   MemberListe,
   MemberService,
+  MitgliedZeile,
+  NachrichtenService,
   ProtokollListe,
   ProtokollService,
+  ReportService,
   Sitzung,
+  Statistik,
+  StatsService,
   TerminService,
   VereinService,
+  ZahlungsZeile,
   ZugangService,
 } from '../services';
 import { MemberFilter } from '../suche';
 import { fehlerInterceptor, fehlerText, leise, selbst } from './fehler';
 
-/** Alle Dienste, die es schon über das Backend gibt, siehe schnittstelle.md dort. */
+/** Alle Dienste über das Backend, siehe schnittstelle.md dort. */
 
 @Injectable()
 export class HttpAuthService extends AuthService {
@@ -72,14 +86,29 @@ export class HttpAuthService extends AuthService {
     );
   }
 
-  login(benutzername: string, passwort: string): Observable<boolean> {
+  login(benutzername: string, passwort: string): Observable<Anmeldung> {
     const daten = { benutzername: benutzername.trim(), passwort };
-    return this.http.post<Sitzung>('/api/anmeldung', daten, { context: selbst(401) }).pipe(
+    return this.http
+      .post<Sitzung | CodeNoetig>('/api/anmeldung', daten, { context: selbst(401) })
+      .pipe(
+        map((antwort): Anmeldung => {
+          // 202: Erst mit dem Code beginnt die Sitzung.
+          if ('vorgang' in antwort) return antwort;
+          this._sitzung.set(antwort);
+          return 'angemeldet';
+        }),
+        catchError(() => of('falsch' as const)),
+      );
+  }
+
+  codeEinloesen(vorgang: string, code: string): Observable<'angemeldet' | 'falsch'> {
+    const daten = { vorgang, code };
+    return this.http.post<Sitzung>('/api/anmeldung/code', daten, { context: selbst(401) }).pipe(
       map((sitzung) => {
         this._sitzung.set(sitzung);
-        return true;
+        return 'angemeldet' as const;
       }),
-      catchError(() => of(false)),
+      catchError(() => of('falsch' as const)),
     );
   }
 
@@ -140,6 +169,12 @@ export class HttpMemberService extends MemberService {
     return this.http.post<MemberAkte>(`${this.adresse(key)}/antrag`, teile);
   }
 
+  dokumentAblegen(key: string, datei: File): Observable<MemberAkte> {
+    const teile = new FormData();
+    teile.append('datei', datei);
+    return this.http.post<MemberAkte>(`${this.adresse(key)}/dokumente`, teile);
+  }
+
   dokumentAdresse(key: string, id: string): string {
     return `${this.adresse(key)}/dokumente/${encodeURIComponent(id)}`;
   }
@@ -164,6 +199,10 @@ export class HttpMemberService extends MemberService {
     if (!geaendert.length) return this.http.get<MemberAkte>(this.adresse(key));
     const aenderungen = Object.fromEntries(geaendert);
     return this.http.patch<MemberAkte>(`${this.adresse(key)}/stammdaten`, aenderungen);
+  }
+
+  datenGeprueft(key: string, angaben: Personenangaben): Observable<MemberAkte> {
+    return this.http.put<MemberAkte>(`${this.adresse(key)}/daten-geprueft`, angaben);
   }
 
   remove(key: string): Observable<void> {
@@ -404,6 +443,72 @@ export class HttpTerminService extends TerminService {
   }
 }
 
+const NACHRICHTEN = '/api/nachrichten';
+const UNTERHALTUNGEN = `${NACHRICHTEN}/unterhaltungen`;
+
+@Injectable()
+export class HttpNachrichtenService extends NachrichtenService {
+  private readonly http = inject(HttpClient);
+
+  unterhaltungen(ohneMeldung = false): Observable<Unterhaltung[]> {
+    const optionen = ohneMeldung ? { context: leise() } : {};
+    return this.http.get<Unterhaltung[]>(UNTERHALTUNGEN, optionen);
+  }
+
+  nachrichten(id: string, anzahl: number, ohneMeldung = false): Observable<Nachrichtenliste> {
+    const optionen = ohneMeldung ? { context: leise() } : {};
+    return this.http.post<Nachrichtenliste>(`${this.adresse(id)}/filtern`, { anzahl }, optionen);
+  }
+
+  senden(id: string, neu: NeueNachricht): Observable<Nachricht> {
+    return this.http.post<Nachricht>(this.adresse(id), neu);
+  }
+
+  /** Geschieht von selbst, deshalb ohne Meldung. */
+  gelesen(id: string, nachrichtId: string): Observable<void> {
+    const adresse = `${this.adresse(id)}/gelesen`;
+    return this.http.put<void>(adresse, { nachrichtId }, { context: leise() });
+  }
+
+  beginnen(personen: string[], name: string): Observable<Unterhaltung> {
+    return this.http.post<Unterhaltung>(UNTERHALTUNGEN, { personen, name });
+  }
+
+  aendern(id: string, vorher: GruppenAngaben, neu: GruppenAngaben): Observable<Unterhaltung> {
+    return this.http.put<Unterhaltung>(this.adresse(id), { vorher, neu });
+  }
+
+  loeschen(nachrichtId: string): Observable<void> {
+    return this.http.delete<void>(`${NACHRICHTEN}/${encodeURIComponent(nachrichtId)}`);
+  }
+
+  private adresse(id: string): string {
+    return `${UNTERHALTUNGEN}/${encodeURIComponent(id)}`;
+  }
+}
+
+@Injectable()
+export class HttpStatsService extends StatsService {
+  private readonly http = inject(HttpClient);
+
+  overview(): Observable<Statistik> {
+    return this.http.get<Statistik>('/api/statistik');
+  }
+}
+
+@Injectable()
+export class HttpReportService extends ReportService {
+  private readonly http = inject(HttpClient);
+
+  members(von: string, bis: string): Observable<MitgliedZeile[]> {
+    return this.http.post<MitgliedZeile[]>('/api/berichte/mitglieder', { von, bis });
+  }
+
+  payments(von: string, bis: string): Observable<ZahlungsZeile[]> {
+    return this.http.post<ZahlungsZeile[]>('/api/berichte/zahlungen', { von, bis });
+  }
+}
+
 export const provideHttpDienste = (): EnvironmentProviders =>
   makeEnvironmentProviders([
     provideHttpClient(withInterceptors([fehlerInterceptor])),
@@ -417,5 +522,8 @@ export const provideHttpDienste = (): EnvironmentProviders =>
     { provide: LeistungService, useClass: HttpLeistungService },
     { provide: DienstplanService, useClass: HttpDienstplanService },
     { provide: TerminService, useClass: HttpTerminService },
+    { provide: NachrichtenService, useClass: HttpNachrichtenService },
+    { provide: StatsService, useClass: HttpStatsService },
+    { provide: ReportService, useClass: HttpReportService },
     provideAppInitializer(() => (inject(AuthService) as HttpAuthService).laden()),
   ]);

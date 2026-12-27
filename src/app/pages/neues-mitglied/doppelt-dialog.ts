@@ -48,7 +48,7 @@ export class DoppeltDialog {
 
 export type Wahl = 'akte' | 'anlegen';
 
-/** Nur eine Warnung: Ein Mitglied mit gleichem Namen und Geburtsdatum gibt es schon. */
+/** Nur eine Warnung: Ein Mitglied mit gleichem Namen gibt es schon, siehe neues-mitglied.ts. */
 @Component({
   selector: 'app-namensgleich-dialog',
   imports: [DialogRahmen, StatusLabel, TPipe],
@@ -62,7 +62,7 @@ export type Wahl = 'akte' | 'anlegen';
         <strong>{{ name }}</strong>
       </p>
       <p>{{ 'Mitgliedsnr.' | t }} {{ nummer }}</p>
-      <p>{{ 'Geburtsdatum' | t }} {{ member.geburt }}</p>
+      <p>{{ 'Geburtsdatum' | t }} {{ member.geburt || '–' }}</p>
       <p><app-status-label [status]="member.status" /></p>
       <button zusatzknopf type="button" class="knopf" (click)="ref.close('anlegen')">
         {{ 'Trotzdem anlegen' | t }}

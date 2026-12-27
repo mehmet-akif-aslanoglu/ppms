@@ -5,6 +5,7 @@ import {
   Type,
   afterNextRender,
   createComponent,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -24,10 +25,29 @@ export class DruckService {
   readonly antrag = signal<Antrag | null>(null);
   /** Steht auf der Datenschutzseite des Antrags. */
   readonly verein = signal<Vereinsangaben | null>(null);
+  /** Das Blatt zum Antrag. Es wird erst geladen, wenn man es braucht, damit die Seite schneller da ist. */
+  readonly blatt = signal<Type<unknown> | null>(null);
+  private laedt?: Promise<void>;
   /** Sperrt den Knopf, solange ein Blatt vorbereitet wird. */
   private bereitetVor = false;
   /** Entfernt das zuletzt gedruckte Blatt. Manche Handy-Browser melden das Ende des Druckens nicht. */
   private blattEntfernen = (): void => {};
+
+  constructor() {
+    effect(() => {
+      if (this.antrag()) void this.ladeBlatt();
+    });
+  }
+
+  private ladeBlatt(): Promise<void> {
+    return (this.laedt ??= import('./antragsblatt').then(
+      (m) => this.blatt.set(m.Antragsblatt),
+      (fehler) => {
+        this.laedt = undefined; // Beim nächsten Mal noch einmal versuchen.
+        throw fehler;
+      },
+    ));
+  }
 
   /** Lädt die Angaben zum Verein beim ersten Mal. Gelingt das nicht, wird auch nicht gedruckt. */
   mitVerein(dann: () => void): void {
@@ -44,8 +64,11 @@ export class DruckService {
       await this.bereit(document.querySelector('.druckbereich'));
       window.print();
     };
-    this.mitVerein(() =>
-      afterNextRender({ read: () => void drucken() }, { injector: this.injector }),
+    this.mitVerein(
+      () =>
+        void this.ladeBlatt().then(() =>
+          afterNextRender({ read: () => void drucken() }, { injector: this.injector }),
+        ),
     );
   }
 

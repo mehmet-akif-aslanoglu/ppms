@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { EMPTY, firstValueFrom } from 'rxjs';
+import { EMPTY, firstValueFrom, of } from 'rxjs';
 import { provideMockServices } from '../../core/mock/mock-services';
 import { MockStore } from '../../core/mock/mock-store';
 import { MemberService, TerminService } from '../../core/services';
@@ -21,8 +21,9 @@ describe('Akte', () => {
     await fixture.whenStable();
   }
 
-  async function waehle(datei: File): Promise<void> {
-    const eingabe = seite.querySelector<HTMLInputElement>('input[type=file]')!;
+  /** Das erste Feld ist für beliebige Dokumente, das zweite für den Antrag. */
+  async function waehle(datei: File, feld = 1): Promise<void> {
+    const eingabe = seite.querySelectorAll<HTMLInputElement>('input[type=file]')[feld];
     Object.defineProperty(eingabe, 'files', { value: [datei], configurable: true });
     eingabe.dispatchEvent(new Event('change'));
     await fixture.whenStable();
@@ -56,6 +57,35 @@ describe('Akte', () => {
     expect(dokumente()[0].textContent).toContain('foto.HEIC');
     // Demo-Dokumente lassen sich nicht öffnen.
     expect(seite.querySelector('.dokument a')).toBeNull();
+  });
+
+  it('lädt auch ein Word-Dokument hoch, ohne den Antrag zu ändern', async () => {
+    const members = TestBed.inject(MemberService);
+    const ablegen = vi.spyOn(members, 'dokumentAblegen');
+    const antrag = vi.spyOn(members, 'antragAblegen');
+    await oeffne(KEY, 'Dokumente');
+    const datei = new File(['x'], 'brief.docx');
+    await waehle(datei, 0);
+    expect(ablegen).toHaveBeenCalledWith(KEY, datei);
+    expect(antrag).not.toHaveBeenCalled();
+    expect(dokumente()[0].textContent).toContain('brief.docx');
+
+    await waehle(new File(['x'], 'liste.xlsx'), 0);
+    expect(seite.textContent).toContain('Nur PDF, Foto oder Word möglich');
+    expect(ablegen).toHaveBeenCalledTimes(1);
+  });
+
+  it('lädt Word herunter, ohne neuen Tab', async () => {
+    const members = TestBed.inject(MemberService);
+    vi.spyOn(members, 'dokumentAdresse').mockImplementation(
+      (_key: string, id: string) => `/d/${id}`,
+    );
+    const akte = await firstValueFrom(members.get(KEY));
+    const docs = ['a.pdf', 'b.docx'].map((name) => ({ name, id: name, datum: '01.12.2026' }));
+    vi.spyOn(members, 'get').mockReturnValue(of({ ...akte!, detail: { ...akte!.detail, docs } }));
+    await oeffne(KEY, 'Dokumente');
+    const ziele = [...seite.querySelectorAll('.dokument a')].map((a) => a.getAttribute('target'));
+    expect(ziele).toEqual(['_blank', null]);
   });
 
   it('nimmt weder andere Dateien noch zu große', async () => {
@@ -146,5 +176,50 @@ describe('Akte', () => {
     dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
     expect(speichern.mock.calls[0][2].herkunft).toBe('Jugoslawien');
+  });
+
+  it('zeigt „Daten prüfen“ und nimmt den Hinweis erst nach dem Speichern weg', async () => {
+    const members = TestBed.inject(MemberService);
+    const geprueft = vi.spyOn(members, 'datenGeprueft');
+    await oeffne('2020-201926', 'Beratungen');
+    // Ohne Geburtsdatum steht ein Strich da und kein Alter.
+    const eckdaten = () => seite.querySelector('.eckdaten')!.textContent!;
+    expect(eckdaten()).toContain('Geboren –');
+    expect(eckdaten()).not.toContain('Jahre');
+
+    seite.querySelector<HTMLButtonElement>('app-daten-hinweis button')!.click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('app-daten-pruefen-dialog')!;
+    const felder = dialog.querySelectorAll<HTMLInputElement>('input');
+    expect([...felder].map((f) => f.value)).toEqual(['Nermin', 'Kırdal', '']);
+    const absenden = async () => {
+      dialog.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+    };
+    const tippe = (i: number, wert: string) => {
+      felder[i].value = wert;
+      felder[i].dispatchEvent(new Event('input'));
+    };
+
+    await absenden();
+    expect(geprueft).not.toHaveBeenCalled();
+    expect(dialog.textContent).toContain('Bitte ausfüllen');
+
+    // Scheitert das Speichern, bleibt der Dialog mit den Eingaben offen.
+    tippe(2, '03.11.1957');
+    geprueft.mockReturnValueOnce(EMPTY);
+    await absenden();
+    expect(document.querySelector('app-daten-pruefen-dialog')).not.toBeNull();
+    expect(seite.querySelector('app-daten-hinweis')).not.toBeNull();
+
+    await absenden();
+    expect(geprueft).toHaveBeenLastCalledWith('2020-201926', {
+      vorname: 'Nermin',
+      nachname: 'Kırdal',
+      geburt: '03.11.1957',
+    });
+    expect(document.querySelector('app-daten-pruefen-dialog')).toBeNull();
+    expect(seite.querySelector('app-daten-hinweis')).toBeNull();
+    expect(eckdaten()).toContain('03.11.1957');
   });
 });

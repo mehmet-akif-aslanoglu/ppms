@@ -1,9 +1,17 @@
 /** Das erfundene Team. Die ids sehen mit Absicht nicht wie Namen aus, damit Verwechslungen auffallen. */
-import { BERATER, Berater } from '../models';
+import { Berater } from '../models';
 
 export interface Person extends Berater {
   aktiv: boolean;
 }
+
+export const BERATER = [
+  'Defne Duru',
+  'Taner Kumsal',
+  'Nazlı Şenova',
+  'Kerem Öztepe',
+  'Selin Arıkol',
+];
 
 export const PERSONEN: Person[] = BERATER.map((name, i) => ({
   id: `p${i + 1}`,

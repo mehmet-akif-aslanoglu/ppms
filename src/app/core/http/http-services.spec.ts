@@ -4,8 +4,17 @@ import { Dialog } from '@angular/cdk/dialog';
 import { provideRouter } from '@angular/router';
 import { Observable, firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 import { MeldungService } from '../../shared/meldung';
+import { NachrichtenStand } from '../../shared/nachrichten-stand';
 import { Stammdaten } from '../models';
-import { AuthService, DateienService, MemberService, Sitzung } from '../services';
+import {
+  AuthService,
+  DateienService,
+  MemberService,
+  NachrichtenService,
+  ReportService,
+  Sitzung,
+  StatsService,
+} from '../services';
 import { NEU_LADEN } from './anmeldung-abgelaufen';
 import { provideHttpDienste } from './http-services';
 
@@ -60,7 +69,7 @@ describe('HTTP-Dienste', () => {
     starte(false);
     const falsch = firstValueFrom(auth.login('test', 'x'));
     server.expectOne('/api/anmeldung').flush({ code: 'anmeldung_falsch' }, OHNE_SITZUNG);
-    expect(await falsch).toBe(false);
+    expect(await falsch).toBe('falsch');
     expect(meldung.meldung()).toBeNull();
 
     const ausfall = werte(auth.login('test', 'x'));
@@ -203,6 +212,44 @@ describe('HTTP-Dienste', () => {
       expect(TestBed.inject(Dialog).openDialogs.length).toBe(1);
     });
 
+    it('fragt im Fenster auch nach dem Code', () => {
+      members.count().subscribe();
+      laufeAb('/api/mitglieder/anzahl');
+      TestBed.tick();
+      const klicke = (text: string) => {
+        [...fenster()[0].querySelectorAll('button')]
+          .find((b) => b.textContent.trim() === text)!
+          .click();
+        TestBed.tick();
+      };
+      const codeNoetig = () =>
+        server
+          .expectOne('/api/anmeldung')
+          .flush(
+            { vorgang: 'geheim', an: 'd…@example.com' },
+            { status: 202, statusText: 'Accepted' },
+          );
+      const [name, passwort] = fenster()[0].querySelectorAll('input');
+      name.value = 'test';
+      passwort.value = 'erfunden-123';
+      klicke('Anmelden');
+      codeNoetig();
+      TestBed.tick();
+      expect(fenster()[0].textContent).toContain('d…@example.com');
+
+      klicke('Neuen Code schicken');
+      codeNoetig();
+      TestBed.tick();
+      const feld = fenster()[0].querySelector('input')!;
+      feld.value = '123 456';
+      klicke('Anmelden');
+      const anfrage = server.expectOne('/api/anmeldung/code');
+      expect(anfrage.request.body).toEqual({ vorgang: 'geheim', code: '123456' });
+      anfrage.flush(SITZUNG);
+      server.expectOne('/api/mitglieder/anzahl').flush({ anzahl: 3 });
+      expect(TestBed.inject(Dialog).openDialogs.length).toBe(0);
+    });
+
     it('führt beim Abmelden zur Anmeldeseite, ohne die Anfrage zu wiederholen', () => {
       members.count().subscribe();
       laufeAb('/api/mitglieder/anzahl');
@@ -241,6 +288,136 @@ describe('HTTP-Dienste', () => {
     });
   });
 
+  it('meldet, dass ein Code nötig ist, und beginnt die Sitzung erst damit', async () => {
+    starte(false);
+    const erster = firstValueFrom(auth.login(' test ', 'erfunden-123'));
+    const antwort = { vorgang: 'geheim', an: 'd…@example.com' };
+    server.expectOne('/api/anmeldung').flush(antwort, { status: 202, statusText: 'Accepted' });
+    expect(await erster).toEqual(antwort);
+    expect(auth.sitzung()).toBeNull();
+
+    const falsch = firstValueFrom(auth.codeEinloesen('geheim', '000000'));
+    server.expectOne('/api/anmeldung/code').flush({ code: 'code_falsch' }, OHNE_SITZUNG);
+    expect(await falsch).toBe('falsch');
+    expect(meldung.meldung()).toBeNull();
+
+    const richtig = firstValueFrom(auth.codeEinloesen('geheim', '123456'));
+    const anfrage = server.expectOne('/api/anmeldung/code');
+    expect(anfrage.request.body).toEqual({ vorgang: 'geheim', code: '123456' });
+    anfrage.flush(SITZUNG);
+    expect(await richtig).toBe('angemeldet');
+    expect(auth.sitzung()).toEqual(SITZUNG);
+  });
+
+  it('hat einen Text, wenn sich der Code nicht verschicken lässt', async () => {
+    starte(false);
+    const ende = werte(auth.login('test', 'x'));
+    server
+      .expectOne('/api/anmeldung')
+      .flush({ code: 'mail_fehlgeschlagen' }, { status: 503, statusText: '' });
+    expect(await ende).toEqual([]);
+    expect(meldung.meldung()?.text).toContain('nicht verschicken');
+  });
+
+  it('fragt Nachrichten mit den richtigen Adressen an, Stilles ohne Meldung', async () => {
+    starte();
+    const chat = TestBed.inject(NachrichtenService);
+    const AUS = { status: 500, statusText: '' };
+
+    const liste = werte(chat.unterhaltungen(true));
+    server.expectOne('/api/nachrichten/unterhaltungen').flush('', AUS);
+    expect(await liste).toEqual([]);
+    expect(meldung.meldung()).toBeNull();
+
+    chat.nachrichten('4', 200, true).subscribe();
+    const filtern = server.expectOne('/api/nachrichten/unterhaltungen/4/filtern');
+    expect(filtern.request.body).toEqual({ anzahl: 200 });
+    filtern.flush({ nachrichten: [], weitere: false });
+
+    chat.senden('4', { text: 'hallo', verweise: [] }).subscribe();
+    server.expectOne('/api/nachrichten/unterhaltungen/4').flush({});
+
+    chat.gelesen('4', '9').subscribe();
+    const gelesen = server.expectOne('/api/nachrichten/unterhaltungen/4/gelesen');
+    expect([gelesen.request.method, gelesen.request.body]).toEqual(['PUT', { nachrichtId: '9' }]);
+    gelesen.flush('', AUS);
+    expect(meldung.meldung()).toBeNull();
+
+    chat.beginnen(['2', '5'], 'Pension').subscribe();
+    const neu = server.expectOne('/api/nachrichten/unterhaltungen');
+    expect(neu.request.body).toEqual({ personen: ['2', '5'], name: 'Pension' });
+    neu.flush({});
+
+    const vorher = { name: 'Pension', personen: ['3', '2'] };
+    const danach = { name: 'Renten', personen: ['3', '2'] };
+    chat.aendern('4', vorher, danach).subscribe();
+    const aendern = server.expectOne('/api/nachrichten/unterhaltungen/4');
+    expect([aendern.request.method, aendern.request.body]).toEqual([
+      'PUT',
+      { vorher, neu: danach },
+    ]);
+    aendern.flush({ code: 'inzwischen_geaendert' }, { status: 409, statusText: '' });
+    expect(meldung.meldung()?.text).toContain('inzwischen geändert');
+
+    chat.loeschen('9').subscribe();
+    const loeschen = server.expectOne('/api/nachrichten/9');
+    expect(loeschen.request.method).toBe('DELETE');
+    loeschen.flush(null, { status: 204, statusText: '' });
+  });
+
+  it('holt Zahlen und Listen, ohne den Zeitraum in der Adresse', () => {
+    starte();
+    TestBed.inject(StatsService).overview().subscribe();
+    expect(server.expectOne('/api/statistik').request.method).toBe('GET');
+
+    const berichte = TestBed.inject(ReportService);
+    const zeitraum = { von: '01.01.2026', bis: '31.01.2026' };
+    berichte.members(zeitraum.von, zeitraum.bis).subscribe();
+    expect(server.expectOne('/api/berichte/mitglieder').request.body).toEqual(zeitraum);
+    berichte.payments(zeitraum.von, zeitraum.bis).subscribe();
+    expect(server.expectOne('/api/berichte/zahlungen').request.body).toEqual(zeitraum);
+  });
+
+  it('behält eine Nachricht, wenn das Senden fehlschlägt', () => {
+    starte();
+    const stand = TestBed.inject(NachrichtenStand);
+    TestBed.tick();
+    server.expectOne('/api/nachrichten/unterhaltungen').flush([]);
+    const inhalt = { text: 'hallo', verweise: [] };
+    stand.senden('4', inhalt).subscribe();
+    server
+      .expectOne('/api/nachrichten/unterhaltungen/4')
+      .flush('', { status: 500, statusText: '' });
+    expect(stand.gescheitert()).toEqual([{ unterhaltung: '4', inhalt }]);
+  });
+
+  it('fragt alle 30 Sekunden still nach, aber nicht in einem verdeckten Tab', () => {
+    vi.useFakeTimers();
+    const sicht = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    starte();
+    const stand = TestBed.inject(NachrichtenStand);
+    TestBed.tick();
+    server.expectOne('/api/nachrichten/unterhaltungen').flush('', { status: 500, statusText: '' });
+    expect(stand.fehlt()).toBe(true);
+    meldung.meldung.set(null);
+
+    vi.advanceTimersByTime(30_000);
+    server.expectOne('/api/nachrichten/unterhaltungen').flush('', { status: 500, statusText: '' });
+    expect(meldung.meldung()).toBeNull();
+
+    sicht.mockReturnValue('hidden');
+    vi.advanceTimersByTime(60_000);
+    server.expectNone('/api/nachrichten/unterhaltungen');
+
+    sicht.mockReturnValue('visible');
+    vi.advanceTimersByTime(30_000);
+    server.expectOne('/api/nachrichten/unterhaltungen').flush([]);
+    expect(stand.fehlt()).toBe(false);
+    TestBed.resetTestingModule();
+    sicht.mockRestore();
+    vi.useRealTimers();
+  });
+
   it('hat Texte für die neuen Fehler', async () => {
     starte();
     for (const code of [
@@ -275,6 +452,17 @@ describe('HTTP-Dienste', () => {
     expect(auth.sitzung()).toBeNull();
   });
 
+  it('schickt ein Dokument für die Akte als Datei', () => {
+    starte();
+    const datei = new File(['x'], 'vollmacht.docx');
+    members.dokumentAblegen('2019-1', datei).subscribe();
+    const anfrage = server.expectOne('/api/mitglieder/2019-1/dokumente');
+    expect(anfrage.request.method).toBe('POST');
+    const teile = anfrage.request.body as FormData;
+    expect([...teile.keys()]).toEqual(['datei']);
+    expect((teile.get('datei') as File).name).toBe('vollmacht.docx');
+  });
+
   it('schickt den unterschriebenen Antrag als Datei', () => {
     starte();
     const datei = new File(['x'], 'antrag.pdf', { type: 'application/pdf' });
@@ -282,6 +470,15 @@ describe('HTTP-Dienste', () => {
     const teile = server.expectOne('/api/mitglieder/2026-1/antrag').request.body as FormData;
     expect(teile.get('unterschrieben')).toBe('true');
     expect((teile.get('antrag') as File).name).toBe('antrag.pdf');
+  });
+
+  it('meldet die geprüften Angaben mit Name und Geburtsdatum im Rumpf', () => {
+    const angaben = { vorname: 'Nermin', nachname: 'Kırdal', geburt: '03.11.1957' };
+    starte();
+    members.datenGeprueft('2020-201926', angaben).subscribe();
+    const anfrage = server.expectOne('/api/mitglieder/2020-201926/daten-geprueft');
+    expect(anfrage.request.method).toBe('PUT');
+    expect(anfrage.request.body).toEqual(angaben);
   });
 
   it('schickt bei den Stammdaten nur geänderte Felder mit dem vorigen Wert', () => {

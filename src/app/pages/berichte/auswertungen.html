@@ -6,7 +6,11 @@
         <p class="klein">{{ 'beratungenNachThema' | satz: { jahr } }}</p>
         <p class="gesamt">{{ s.beratungen | zahl }} {{ 'gesamt' | t }}</p>
       </div>
-      <app-themen-diagramm [berater]="s.berater" [summen]="s.topicSummen" />
+      @if (s.berater.length) {
+        <app-themen-diagramm [berater]="s.berater" [summen]="s.topicSummen" />
+      } @else {
+        <p class="leer">{{ 'keineBeratungen' | satz: { jahr } }}</p>
+      }
     </section>
 
     <section class="karte spalte">
@@ -34,22 +38,28 @@
         <h2>{{ 'Wie haben Sie von uns erfahren?' | t }}</h2>
         <p class="klein">{{ 'Angabe bei der Anmeldung' | t }}</p>
       </div>
-      <div class="geteilt" aria-hidden="true">
-        @for (q of quellen(); track q.name) {
-          <span [style.flex-grow]="q.anzahl" [style.background]="q.farbe"></span>
-        }
-      </div>
-      <ul class="quellen">
-        @for (q of quellen(); track q.name) {
-          <li>
-            <span class="punkt" [style.background]="q.farbe"></span>
-            <span>{{ q.name | t }}</span>
-            <strong>{{ q.prozent }}</strong>
-            <span class="anzahl">{{ q.anzahl | zahl }}</span>
-          </li>
-        }
-      </ul>
-      <p class="fuss klein">{{ 'bezogenAuf' | satz: { n: (s.mitglieder | zahl) } }}</p>
+      @if (mitAngabe(); as n) {
+        <div class="geteilt" aria-hidden="true">
+          @for (q of quellen(); track q.name) {
+            <span [style.flex-grow]="q.anzahl" [style.background]="q.farbe"></span>
+          }
+        </div>
+        <ul class="quellen">
+          @for (q of quellen(); track q.name) {
+            <li>
+              <span class="punkt" [style.background]="q.farbe"></span>
+              <span>{{ q.name | t }}</span>
+              <strong>{{ q.prozent }}</strong>
+              <span class="anzahl">{{ q.anzahl | zahl }}</span>
+            </li>
+          }
+        </ul>
+        <p class="fuss klein">
+          {{ (n === 1 ? 'bezogenAufEins' : 'bezogenAuf') | satz: { n: (n | zahl) } }}
+        </p>
+      } @else {
+        <p class="leer">{{ 'Noch keine Angaben' | t }}</p>
+      }
     </section>
 
     <section class="karte">
@@ -77,4 +87,6 @@
       </table>
     </section>
   </div>
+} @else if (statistik() === null) {
+  <app-ladefehler class="karte" (nochmal)="nochmal()" />
 }

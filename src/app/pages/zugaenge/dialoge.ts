@@ -31,13 +31,17 @@ export interface ZugangDaten {
         @if (neu) {
           <app-textfeld class="breit" label="Benutzername" [control]="form.controls.benutzername" />
         }
-        <app-textfeld
-          class="breit"
-          label="E-Mail"
-          art="email"
-          [hoechstens]="200"
-          [control]="form.controls.email"
-        />
+        <div class="breit">
+          <app-textfeld
+            label="E-Mail"
+            art="email"
+            [hoechstens]="200"
+            [control]="form.controls.email"
+          />
+          <p class="klein">
+            {{ 'Damit ist beim Anmelden ein Code nötig, sobald der Versand eingerichtet ist.' | t }}
+          </p>
+        </div>
         <app-textfeld
           class="breit"
           label="Telefon"

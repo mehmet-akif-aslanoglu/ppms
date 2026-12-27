@@ -16,6 +16,7 @@ import {
   NeueBeratung,
   PAY_METHODS,
   Payment,
+  Personenangaben,
   Stammdaten,
   TOPICS,
 } from '../../core/models';
@@ -29,6 +30,7 @@ import {
   datumBisHeute,
   hoechstensOffen,
   kontaktGueltig,
+  pflicht,
 } from '../../shared/pruefungen';
 import { speicherer } from '../../shared/speicherer';
 import { Sprachwahl } from '../../shared/sprachwahl';
@@ -213,6 +215,51 @@ export class ZahlungDialog {
     const zahlung = { ...werte, betrag: parseBetrag(werte.betrag)! };
     this.einmal(
       () => this.daten.speichern(zahlung),
+      () => this.ref.close(),
+    );
+  }
+}
+
+@Component({
+  selector: 'app-daten-pruefen-dialog',
+  imports: [ReactiveFormsModule, DialogRahmen, Textfeld],
+  template: `
+    <app-dialog-rahmen titel="Daten prüfen" (speichern)="speichern()">
+      <div class="feld-raster">
+        <app-textfeld label="Vorname" [hoechstens]="100" [control]="form.controls.vorname" />
+        <app-textfeld label="Nachname" [hoechstens]="100" [control]="form.controls.nachname" />
+        <app-textfeld
+          class="breit"
+          label="Geburtsdatum"
+          art="datum"
+          [control]="form.controls.geburt"
+        />
+      </div>
+    </app-dialog-rahmen>
+  `,
+})
+export class DatenPruefenDialog {
+  private readonly ref = inject(DialogRef);
+  private readonly daten = inject<Speichern<Personenangaben> & { member: Member }>(DIALOG_DATA);
+  private readonly einmal = speicherer();
+
+  protected readonly form = inject(NonNullableFormBuilder).group({
+    vorname: [this.daten.member.vorname, pflicht],
+    nachname: [this.daten.member.nachname, pflicht],
+    geburt: [this.daten.member.geburt, [datumBisHeute, pflicht]],
+  });
+
+  protected speichern(): void {
+    this.form.markAllAsTouched();
+    if (this.form.invalid) return;
+    const { vorname, nachname, geburt } = this.form.getRawValue();
+    const angaben = {
+      vorname: vorname.trim(),
+      nachname: nachname.trim(),
+      geburt: formatDatum(parseDatum(geburt)!),
+    };
+    this.einmal(
+      () => this.daten.speichern(angaben),
       () => this.ref.close(),
     );
   }

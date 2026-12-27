@@ -2,7 +2,7 @@
 
 Das Frontend der internen Mitgliederverwaltung: Mitglieder suchen, Termine im Kalender planen, den Dienstplan führen, Leistungen verwalten, sich im Team Nachrichten schreiben, Beratungen und Zahlungen erfassen, Mitglieder anlegen, Antrag drucken und Berichte exportieren. Alles auf Deutsch und Türkisch.
 
-Gebaut mit Angular, eigenem CSS und `@angular/cdk` für Dialoge und Menüs. **Ohne weitere Angaben startet die Demo:** Alle Daten sind erfunden und liegen nur im Speicher. Fast alles lässt sich schon mit einem Backend verbinden, siehe [Demo und Backend](#demo-und-backend). Es fehlen noch die Zahlen der Übersicht, die Berichte und die Nachrichten.
+Gebaut mit Angular, eigenem CSS und `@angular/cdk` für Dialoge und Menüs. **Ohne weitere Angaben startet die Demo:** Alle Daten sind erfunden und liegen nur im Speicher. Alles lässt sich mit einem Backend verbinden, siehe [Demo und Backend](#demo-und-backend).
 
 ## Starten
 
@@ -15,12 +15,12 @@ npm start
 
 Danach http://localhost:4200 öffnen. Der Demo-Zugang ist schon eingetragen: `defne.duru` / `demo1234`.
 
-| Befehl | Wofür |
-|---|---|
-| `npm start` | Entwicklungsserver, lädt bei Änderungen neu |
-| `npm run start:backend` | dasselbe, aber mit Backend statt Demo |
-| `npm test -- --watch=false` | alle Unit-Tests einmal ausführen |
-| `npm run build` | fertige Dateien in `dist/perspektive-frontend/browser` |
+| Befehl                      | Wofür                                                  |
+| --------------------------- | ------------------------------------------------------ |
+| `npm start`                 | Entwicklungsserver, lädt bei Änderungen neu            |
+| `npm run start:backend`     | dasselbe, aber mit Backend statt Demo                  |
+| `npm test -- --watch=false` | alle Unit-Tests einmal ausführen                       |
+| `npm run build`             | fertige Dateien in `dist/perspektive-frontend/browser` |
 
 Zum Hosten den Inhalt von `dist/perspektive-frontend/browser` hochladen, und zwar ins Hauptverzeichnis einer Domain oder Subdomain. Unbekannte Adressen müssen `index.html` liefern, sonst funktionieren direkte Links wie `/mitglieder/2019-200716` nicht. Für GitHub Pages erledigt das der Workflow `.github/workflows/deploy.yml`, der nach jedem Push auf `main` testet, baut und veröffentlicht. Für Netlify erledigt das `public/_redirects`, für Apache `public/.htaccess`. Suchmaschinen sind über `src/index.html` ausgeschlossen.
 
@@ -39,10 +39,13 @@ Zum Hosten den Inhalt von `dist/perspektive-frontend/browser` hochladen, und zwa
 - Termine sind normalerweise „Allgemein“, also ohne feste Berater:in. Alle können jede Leistung übernehmen, deshalb sind so viele Termine gleichzeitig möglich, wie laut Dienstplan Personen da und nicht an der Rezeption sind. Ist für einen Tag nichts eingetragen, gelten alle als anwesend.
 - „Aufgaben“ sehen und abhaken alle. Löschen darf nur, wer eine Aufgabe angelegt hat, und wer das Recht `fremdes_loeschen` hat. Auf der Übersicht und als Zahl im Menü stehen die offenen Aufgaben, die heute fällig oder überfällig und für einen selbst oder für alle sind.
 - Unter „Dateien“ liegen allgemeine Dateien wie leere Formulare und Vorlagen in Ordnern, Unterlagen von Mitgliedern gehören in die Akte. Erlaubt sind PDF, Fotos und Office-Dateien bis 10 MB (`src/app/core/dateien.ts`). Gelöschte Dateien bleiben 30 Tage im Papierkorb. Eine Datei löschen darf, wer sie hochgeladen hat oder das Recht `fremdes_loeschen` hat, Ordner nur mit diesem Recht. In der Demo bleibt Hochgeladenes bis zum Neuladen.
-- „Nachrichten“ ist ein Chat nur zwischen Mitarbeiter:innen, mit „Alle“, Gruppen und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Beides lässt sich in der Nachricht anklicken und zeigt immer den aktuellen Stand. Nachrichten verschwinden nach einem Jahr. In der Demo antwortet niemand.
-- SMS und Online-Buchung gibt es noch nicht. Beim Absagen wird niemand automatisch benachrichtigt.
+- „Nachrichten“ ist ein Chat nur zwischen Mitarbeiter:innen, mit „Alle“, Gruppen und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Beides lässt sich in der Nachricht anklicken und zeigt immer den aktuellen Stand. Man sieht zuerst die neuesten 100 Nachrichten, „Ältere anzeigen“ lädt je 100 mehr. Eigene Nachrichten lassen sich für alle löschen. Name und Personen einer Gruppe ändern nur, wer sie angelegt hat, und Admins. Nachrichten verschwinden nach einem Jahr. In der Demo antwortet niemand.
+- Die Listen unter „Berichte“ (CSV) gibt es nur mit dem Recht `export`. Beim Vergleich mit dem Vorjahr zählt das Vorjahr nur bis zum selben Tag.
+- Mit Backend kann die Anmeldung zusätzlich einen Code aus 6 Ziffern verlangen, der per E-Mail kommt. Die Demo kommt ohne aus.
+- SMS gibt es noch nicht, die Online-Buchung ist eine eigene Website (siehe unten) und noch nicht online. Beim Absagen wird niemand automatisch benachrichtigt.
+- Steht in einer Akte „Daten prüfen“, vergleicht man Vorname, Nachname und Geburtsdatum mit der Person. Erst das Speichern im Dialog „Prüfen“ lässt den Hinweis verschwinden.
 - Die Mitgliederliste zeigt 50 Mitglieder je Seite. „Zurück“ aus einer Akte führt wieder auf dieselbe Seite.
-- Der Jahresbeitrag ist ab 2026 für alle 59 €. Er steht nur in `src/app/core/beitraege.ts`, für eine Erhöhung kommt dort eine Zeile dazu (und im Backend). Bis alles gezahlt ist, gilt ein Jahr als „teilweise bezahlt“. Vor 2026 macht jede Zahlung das Jahr bezahlt.
+- Der Jahresbeitrag ist ab 2026 für alle 59 €. Er steht nur in `src/app/core/beitraege.ts`, für eine Erhöhung kommt dort eine Zeile dazu (und im Backend). Bis alles gezahlt ist, gilt ein Jahr als „teilweise bezahlt“. Vor 2026 macht jede Zahlung das Jahr bezahlt. Offen sein können nur Jahre ab 2020.
 - Jede SVN gibt es nur einmal: „Neues Mitglied“ bietet bei einer vergebenen SVN das vorhandene Mitglied an. Passt die SVN nicht zum Geburtsdatum oder stimmt die Prüfziffer nicht, gibt es nur eine Warnung. Bei gleichem Vor- und Nachnamen samt Geburtsdatum warnt ein Dialog, anlegen lässt sich trotzdem.
 - „Neues Mitglied“ merkt sich die Eingaben beim Verlassen der Seite, nur im Speicher. Nach dem Anlegen, beim Abmelden oder mit „Alles löschen“ sind sie weg.
 - Beim Anlegen kann man „Zahlt später“ wählen, dann ist das Jahr offen.
@@ -50,9 +53,9 @@ Zum Hosten den Inhalt von `dist/perspektive-frontend/browser` hochladen, und zwa
 - Bei der Adresse steht im Länderfeld oben nur Österreich, bei Staatsangehörigkeit und Herkunft auch die Türkei. Alle anderen Länder folgen darunter.
 - Pflichtfelder haben ein „*“, das kommt von selbst durch die Prüfung `pflicht`.
 - Beim Datum setzt das Feld die Punkte beim Tippen selbst, bei der SVN das Leerzeichen. Die Länder zur Auswahl stehen in `src/app/core/laender.ts`, gespeichert wird immer der deutsche Name.
-- Der unterschriebene Antrag lässt sich auch später in der Akte unter „Dokumente“ hochladen. Mit Backend lassen sich die Dateien dort auch öffnen.
+- In der Akte lassen sich unter „Dokumente“ PDF, Fotos und Word-Dateien bis 10 MB hochladen. Der unterschriebene Antrag (PDF oder Foto) hat dort auch später seinen eigenen Knopf. Mit Backend lassen sich die Dateien dort auch öffnen.
 - Nur mit Backend gibt es die Seiten „Zugänge“ und „Protokoll“ (mit den Rechten `zugaenge` und `protokoll`) und „Passwort ändern“ beim eigenen Namen. Läuft die Anmeldung ab, meldet man sich in einem Fenster neu an und macht dort weiter, wo man war. Meldet sich jemand anderer an, wird alles neu geladen.
-- Die Übersicht zeigt die Zahlen für alle 8.742 Mitglieder. Im Speicher liegen 25 davon als Beispiele, nur diese stehen in der Liste und im CSV-Export.
+- In der Demo zeigt die Übersicht die Zahlen für alle 8.742 Mitglieder. Im Speicher liegen 25 davon als Beispiele, nur diese stehen in der Liste und im CSV-Export.
 
 ## Demo und Backend
 
@@ -60,12 +63,12 @@ Die Seiten kennen nur die dreizehn abstrakten Klassen in **`src/app/core/service
 
 **Ohne weitere Angaben entsteht immer die Demo.** Daraus wird auch die öffentliche Seite gebaut. Die Build-Konfiguration `backend` tauscht nur vier kleine Dateien aus (`fileReplacements` in `angular.json`):
 
-| Demo | mit Backend | Unterschied |
-|---|---|---|
-| `core/dienste.ts` | `core/dienste.backend.ts` | Alles kommt vom Server, nur die Zahlen der Übersicht, die Berichte und die Nachrichten bleiben bei den Beispieldaten |
-| `zusatz.ts` | `zusatz.backend.ts` | Seiten „Zugänge“ und „Protokoll“, „Passwort ändern“, mit ihren türkischen Texten |
-| `core/heute.ts` | `core/heute.backend.ts` | echtes Datum und echte Uhrzeit |
-| `core/demo.ts` | `core/demo.backend.ts` | nichts ist vorausgefüllt, der Hinweis auf den Demo-Zugang fehlt |
+| Demo              | mit Backend               | Unterschied                                                                      |
+| ----------------- | ------------------------- | -------------------------------------------------------------------------------- |
+| `core/dienste.ts` | `core/dienste.backend.ts` | Alles kommt vom Server, die Beispieldaten sind nicht dabei                       |
+| `zusatz.ts`       | `zusatz.backend.ts`       | Seiten „Zugänge“ und „Protokoll“, „Passwort ändern“, mit ihren türkischen Texten |
+| `core/heute.ts`   | `core/heute.backend.ts`   | echtes Datum und echte Uhrzeit                                                   |
+| `core/demo.ts`    | `core/demo.backend.ts`    | nichts ist vorausgefüllt, der Hinweis auf den Demo-Zugang fehlt                  |
 
 Mit Backend starten:
 
@@ -75,24 +78,48 @@ npm run start:backend
 
 Das Backend muss dafür auf `http://127.0.0.1:8000` laufen. Alles unter `/api` leitet der Entwicklungsserver dorthin weiter (`proxy.conf.json`). Fertig gebaut wird mit `npm run build:backend`, das Ergebnis liegt in `dist/ppms-backend`.
 
-**Den nächsten Dienst anschließen:** eine Umsetzung in `src/app/core/http/` schreiben, nach dem Vorbild der vorhandenen, und in `core/dienste.backend.ts` eintragen. Zu beachten ist dabei:
+**Ein neuer Dienst** braucht beide Umsetzungen, in `core/mock/` und in `core/http/`. Zu beachten ist dabei:
 
 - **Fehlgeschlagene Anfragen** meldet eine einzige Stelle in `core/http/`, auf Deutsch und Türkisch. Die Anfrage endet dann ohne Wert. Was gespeichert wird, gilt also erst als gespeichert, wenn ein Wert kommt. Bis dahin bleibt ein Dialog mit den Eingaben offen.
 - **Namen und SVN stehen nie in einer Adresse**, weder in Anfragen noch oben im Browser. Gesucht und gefiltert wird deshalb per POST. Im Browser steht mit Backend höchstens die Mitgliedsnummer.
 - **Datum:** Alle Datumswerte sind Texte im Format `TT.MM.JJJJ`.
+- **Personen** zählen überall nach der id, denn zwei können gleich heißen.
 
-Darauf muss das Backend bei den nächsten Teilen achten:
+Darauf müssen Frontend und Backend gemeinsam achten:
 
 - **Zugriffsschutz:** Der Guard in `src/app/core/auth.guard.ts` und die Rechte in der Sitzung blenden nur aus. Jede Anfrage muss der Server selbst prüfen.
 - **Termine:** Ob noch jemand frei ist, prüft der Server beim Speichern selbst, nach denselben Regeln wie `istFrei()` in `src/app/core/termine.ts`. Ändert sich dort etwas, muss es auch am Server geändert werden.
-- **Öffnungszeiten:** Die spätere Online-Buchung darf nur Termine annehmen, die von Anfang bis Ende in `oeffnungszeit()` liegen (Regel: `inOeffnungszeit()` in `src/app/core/termine.ts`). Mitarbeiter:innen dürfen darüber hinausgehen. Der Server muss deshalb prüfen, wer bucht.
-- **Nachrichten:** Der Server prüft bei jeder Anfrage, ob die Person bei der Unterhaltung dabei ist, und setzt Absender:in, Datum und Uhrzeit selbst. Im Text steht für jeden Verweis das Zeichen U+FFFC, die Verweise kommen getrennt davon und enthalten nur die id. Name und Termin setzt der Server beim Laden ein und liefert `null`, wenn es sie nicht mehr gibt. Erlaubt sind 4.000 Zeichen und 40 im Namen einer Gruppe. Nachrichten, die älter als ein Jahr sind, muss er wirklich löschen. Die Seite fragt alle 30 Sekunden nach neuen.
-- **Personen:** Die Nachrichten erkennen Personen noch am Namen. Mit Backend muss das wie überall sonst über die id gehen, denn zwei Personen können gleich heißen.
+- **Öffnungszeiten:** Die Online-Buchung darf nur Termine annehmen, die von Anfang bis Ende in `oeffnungszeit()` liegen (Regel: `inOeffnungszeit()` in `src/app/core/termine.ts`). Mitarbeiter:innen dürfen darüber hinausgehen. Der Server muss deshalb prüfen, wer bucht.
+
+## Website für Kund:innen
+
+Die Online-Buchung ist ein zweites Angular-Projekt im Ordner `website/` (in `angular.json` der Eintrag `website`). Sie braucht das Backend, eine Demo gibt es nicht. **Ein Push stellt sie nicht online**, und `npm run build`, `npm test` und die öffentliche Demo bleiben ohne sie.
+
+```bash
+npm run start:website   # http://localhost:4300, /api geht an http://127.0.0.1:8000
+npm run test:website
+npm run build:website   # Ergebnis in dist/website/browser
+```
+
+Alles steht auf einer Seite: Leistung, Tag und Uhrzeit, Daten, Datenschutz. Dazu kommen die zwei Seiten hinter den Links aus den E-Mails, `/bestaetigen#token` und `/termin#token`. Von selbst passiert dort nichts. Das Token wird gleich aus der Adresszeile genommen und bleibt nur im Speicher. Gespeichert wird im Browser nur die Sprache.
+
+Aus `src/app` verwendet die Website Textfeld, Sprachumschalter, Rückfrage-Dialog, Prüfungen, Übersetzung, Datumsfunktionen und `styles.css`. Ausgetauscht werden drei Dateien (`fileReplacements`), damit nichts aus der Mitgliederverwaltung mitkommt:
+
+| Mitgliederverwaltung | Website                      | Unterschied               |
+| -------------------- | ---------------------------- | ------------------------- |
+| `core/heute.ts`      | `website/src/heute.ts`       | echtes Datum in Wien      |
+| `i18n/tr.ts`         | `website/src/i18n/tr.ts`     | nur die Texte der Website |
+| `i18n/saetze.ts`     | `website/src/i18n/saetze.ts` | nur die Sätze der Website |
+
+Namen von Leistungen kommen vom Server. Eine neue oder umbenannte Leistung braucht ihre türkische Fassung auch in `website/src/i18n/tr.ts`, sonst steht sie auf Deutsch da.
+
+Vor dem Veröffentlichen: Der Webserver muss bei `/bestaetigen` und `/termin` die `index.html` liefern und `/api` zum Backend leiten. `website/src/index.html` sperrt Suchmaschinen noch aus.
 
 ## Aufbau
 
 ```text
 public/                Logo und Favicon
+website/               die Website für Kund:innen, siehe oben
 src/schriften.css      die Schriftdateien aus den npm-Paketen
 src/styles.css         Farben und ihre Varianten als CSS-Variablen, Knöpfe, Felder, Tabellen, Druck
 src/app/

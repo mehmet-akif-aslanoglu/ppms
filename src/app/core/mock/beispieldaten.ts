@@ -7,7 +7,6 @@ import { beitragFuer } from '../beitraege';
 import { formatDatum, jahrVon, parseDatum, sortierwert } from '../datum';
 import {
   Art,
-  BERATER,
   Beratung,
   Detail,
   MarkStatus,
@@ -18,6 +17,7 @@ import {
   SOURCES,
   Topic,
 } from '../models';
+import { BERATER } from './beispielpersonen';
 
 const YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
 export const TOTAL_MEMBERS = 8742;
@@ -44,7 +44,7 @@ const ROWS: Row[] = [
   [2021, 203015, "Levent", "Kırsoy", "07.02.1977", "3289", "1020", "Wien", "BBBB", "Aktiv"],
   [2021, 202748, "Ebru", "Şenova", "12.08.1992", "6943", "1220", "Wien", "OBBB", "Aktiv"],
   [2020, 202163, "İsmail", "Arıkol", "24.05.1956", "5829", "1170", "Wien", "BOOO", "Passiv"],
-  [2020, 201926, "Nermin", "Kırdal", "03.11.1957", "1479", "1100", "Wien", "BBOO", "Passiv"],
+  [2020, 201926, "Nermin", "Kırdal", "", "", "1100", "Wien", "BBOO", "Passiv"],
   [2020, 201437, "Yasemin", "Kumsal", "18.06.1979", "8363", "1110", "Wien", "BBBB", "Aktiv"],
   [2019, 200985, "Bora", "Duru", "29.01.1965", "9656", "1150", "Wien", "BBBB", "Aktiv"],
   [2019, 200716, "Erdal", "Kırsoy", "17.06.1962", "4736", "1100", "Wien", "BBBB", "Aktiv"],
@@ -79,7 +79,8 @@ export const initialMembers: Member[] = ROWS.map(
     }
     const seit =
       num === 200716 ? '21.05.2019' : `${pad((num % 27) + 1)}.${pad((num % 11) + 1)}.${year}`;
-    const svn = svnFrom(pre, geburt);
+    // Ohne Geburtsdatum gibt es auch keine SVN.
+    const svn = geburt ? svnFrom(pre, geburt) : '';
     return { year, num, vorname, nachname, geburt, svn, plz, ort, marks, status, seit };
   },
 );
@@ -131,6 +132,7 @@ const musterakte: Detail = {
   partner: "Neşe Kırsoy",
   kinder: "2",
   angelegtVon: "Taner Kumsal",
+  datenPruefen: false,
 };
 
 type Vorlage = [Topic, Art, string];
@@ -267,6 +269,7 @@ export function generateDetail(m: Member): Detail {
     partner: '',
     kinder: String(s % 4),
     angelegtVon: BERATER[s % BERATER.length],
+    datenPruefen: !m.geburt,
   };
 }
 

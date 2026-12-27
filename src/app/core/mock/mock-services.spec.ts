@@ -246,12 +246,13 @@ describe('Mock-Services', () => {
   it('filtert Berichte nach Eintrittsdatum und Zahlungsdatum', async () => {
     const reports = TestBed.inject(ReportService);
     const akten = await firstValueFrom(reports.members('21.05.2019', '21.05.2019'));
-    expect(akten.map((a) => a.member.num)).toEqual([200716]);
+    expect(akten.map((m) => m.num)).toEqual([200716]);
+    expect(akten[0].email).toMatch(/@example\.com$/);
 
     const zahlungen = await firstValueFrom(reports.payments('01.02.2026', '28.02.2026'));
     expect(zahlungen.length).toBeGreaterThan(0);
     expect(zahlungen.every((z) => z.zahlung.datum.endsWith('.02.2026'))).toBe(true);
-    expect(zahlungen.some((z) => z.member.num === 200716)).toBe(true);
+    expect(zahlungen.some((z) => z.num === 200716)).toBe(true);
   });
 });
 

@@ -25,6 +25,7 @@ const UNBEKANNT = 'Das hat nicht geklappt. Bitte noch einmal versuchen.';
 /** Der Text zum `code` des Servers. Seine `meldung` ist nur für die Entwicklung. */
 const TEXTE: Record<string, string> = {
   zu_viele_versuche: 'Zu viele Versuche. Bitte in 15 Minuten noch einmal versuchen.',
+  mail_fehlgeschlagen: 'Der Code ließ sich nicht verschicken. Bitte später noch einmal versuchen.',
   keine_berechtigung: 'Dafür hast du keine Berechtigung.',
   nicht_gefunden: 'Das gibt es nicht mehr.',
   inzwischen_geaendert:

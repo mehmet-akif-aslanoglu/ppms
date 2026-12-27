@@ -107,6 +107,91 @@
           }
         }
       }
+    },
+    "website": {
+      "projectType": "application",
+      "root": "website",
+      "sourceRoot": "website/src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "website/src/main.ts",
+            "index": "website/src/index.html",
+            "tsConfig": "website/tsconfig.app.json",
+            "outputPath": "dist/website",
+            "assets": [
+              {
+                "glob": "{logo-perspektive.png,favicon.png,_redirects}",
+                "input": "public"
+              }
+            ],
+            "styles": ["src/styles.css", "website/src/website.css"],
+            "fileReplacements": [
+              {
+                "replace": "src/app/core/heute.ts",
+                "with": "website/src/heute.ts"
+              },
+              {
+                "replace": "src/app/i18n/tr.ts",
+                "with": "website/src/i18n/tr.ts"
+              },
+              {
+                "replace": "src/app/i18n/saetze.ts",
+                "with": "website/src/i18n/saetze.ts"
+              }
+            ]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "450kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "port": 4300,
+            "proxyConfig": "proxy.conf.json"
+          },
+          "configurations": {
+            "production": {
+              "buildTarget": "website:build:production"
+            },
+            "development": {
+              "buildTarget": "website:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "buildTarget": "website:build:development",
+            "tsConfig": "website/tsconfig.spec.json",
+            "setupFiles": ["src/test-setup.ts"]
+          }
+        }
+      }
     }
   }
 }

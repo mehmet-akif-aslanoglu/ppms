@@ -75,19 +75,29 @@ export const jahrText = (m: Beitraege, jahr: number, datum = heute()): string =>
     ? `${jahr}/${jahr + 1}`
     : String(jahr);
 
-/** Beitragsmarke für ein Jahr. Fehlt ein Eintrag, ist das Jahr offen. */
+/** Beitragsmarke für ein Jahr. Fehlt ein Eintrag, ist es offen oder liegt vor dem Eintritt. */
 export const markeFuer = (m: Beitraege, jahr: number): MarkStatus =>
-  jahr < m.year ? 'vor-eintritt' : (m.marks[jahr] ?? 'offen');
+  m.marks[jahr] ?? (jahr < m.year ? 'vor-eintritt' : 'offen');
 
 const jahreVonBis = (von: number, bis: number): number[] =>
   Array.from({ length: bis - von + 1 }, (_, i) => von + i);
 
-/** Alle Jahre seit dem Eintritt bis heuer, oder weiter, wenn schon im Voraus gezahlt wurde. */
+/** Davor gibt es keine vollständigen Angaben zu Zahlungen. */
+export const ERSTES_JAHR = 2020;
+
+/**
+ * Alle Jahre mit Zahlung, dazu alle seit dem Eintritt, frühestens ab ERSTES_JAHR, bis heuer oder
+ * weiter, wenn schon im Voraus gezahlt wurde.
+ */
 export function beitragsjahre(m: Beitraege): number[] {
   const mitZahlung = Object.keys(m.marks)
     .map(Number)
     .filter((jahr) => m.marks[jahr] === 'bezahlt' || m.marks[jahr] === 'teilweise');
-  return jahreVonBis(m.year, Math.max(jahrVon(heute()), ...mitZahlung));
+  const seitEintritt = jahreVonBis(
+    Math.max(m.year, ERSTES_JAHR),
+    Math.max(jahrVon(heute()), ...mitZahlung),
+  );
+  return [...new Set([...mitZahlung, ...seitEintritt])].sort((a, b) => a - b);
 }
 
 export const offeneJahre = (m: Beitraege): number[] =>

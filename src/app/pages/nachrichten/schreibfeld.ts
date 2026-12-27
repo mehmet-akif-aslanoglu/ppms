@@ -52,6 +52,7 @@ import { TPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
 import { NachrichtenStand } from '../../shared/nachrichten-stand';
 import { leistungsName } from '../kalender/leistungsinfo';
+import { ohneGeloeschtes } from './einfuegen';
 import { verweisText } from './verweis';
 
 const MAX_TREFFER = 8;
@@ -264,7 +265,7 @@ export class Schreibfeld {
     const { kopiert } = this.stand;
     this.fuegeEin(
       kopiert?.klartext === text
-        ? kopiert.inhalt
+        ? ohneGeloeschtes(kopiert.inhalt)
         : { text: text.replaceAll(VERWEIS, ''), verweise: [] },
     );
   }

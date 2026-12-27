@@ -1,4 +1,5 @@
-import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { AbstractControl, FormControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { tap } from 'rxjs';
 import { formatDatum, parseDatum, sortierwert } from '../core/datum';
 import { heute } from '../core/heute';
 import { pruefeKontakt } from '../core/kontakte';
@@ -27,6 +28,19 @@ export const datumBisHeute: ValidatorFn = (control) => {
 
 export const betragGueltig: ValidatorFn = ({ value }) =>
   parseBetrag(value) === null ? fehler('Bitte einen Betrag eingeben, z. B. 20,00') : null;
+
+/** Der Code aus der E-Mail. */
+export const codeGueltig: ValidatorFn = ({ value }) =>
+  /^\d{6}$/.test(value) ? null : fehler('Bitte die 6 Ziffern eingeben');
+
+/** Beim Einfügen aus der E-Mail kommen oft Leerzeichen mit. */
+export const ohneLeerzeichen = (control: FormControl<string>) =>
+  control.valueChanges.pipe(
+    tap((wert) => {
+      const sauber = wert.replace(/\s/g, '');
+      if (sauber !== wert) control.setValue(sauber);
+    }),
+  );
 
 export const svnGueltig: ValidatorFn = ({ value }) => {
   const meldung = pruefeSvn(value);

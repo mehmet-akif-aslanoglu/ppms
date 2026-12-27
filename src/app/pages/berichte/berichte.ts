@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ValidatorFn } from '@angular/forms';
 import { LucideDownload, LucideFileText } from '@lucide/angular';
@@ -6,7 +6,7 @@ import { csvText } from '../../core/csv';
 import { jahrVon, parseDatum, sortierwert } from '../../core/datum';
 import { heute } from '../../core/heute';
 import { memberNr } from '../../core/models';
-import { ReportService } from '../../core/services';
+import { AuthService, ReportService } from '../../core/services';
 import { formatZahl } from '../../core/zahlen';
 import { TPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
@@ -32,25 +32,27 @@ const nichtVorVon: ValidatorFn = (control) => {
     <div class="seite">
       <h1>{{ 'Berichte' | t }}</h1>
       <app-auswertungen />
-      <section class="karte">
-        <div class="feld-raster">
-          <app-textfeld label="Zeitraum von" art="datum" [control]="form.controls.von" />
-          <app-textfeld label="bis" art="datum" [control]="form.controls.bis" />
-        </div>
-        @for (bericht of berichte; track bericht.titel) {
-          <div class="zeile">
-            <div>
-              <h2>{{ bericht.titel | t }}</h2>
-              <p class="klein">{{ 'Exportiert für den gewählten Zeitraum' | t }}</p>
-            </div>
-            <button type="button" class="knopf" (click)="bericht.exportiere()">
-              <svg lucideDownload></svg>
-              {{ 'Als CSV exportieren' | t }}
-              <span class="nur-vorlesen">: {{ bericht.titel | t }}</span>
-            </button>
+      @if (darfExportieren()) {
+        <section class="karte">
+          <div class="feld-raster">
+            <app-textfeld label="Zeitraum von" art="datum" [control]="form.controls.von" />
+            <app-textfeld label="bis" art="datum" [control]="form.controls.bis" />
           </div>
-        }
-      </section>
+          @for (bericht of berichte; track bericht.titel) {
+            <div class="zeile">
+              <div>
+                <h2>{{ bericht.titel | t }}</h2>
+                <p class="klein">{{ 'Exportiert für den gewählten Zeitraum' | t }}</p>
+              </div>
+              <button type="button" class="knopf" (click)="bericht.exportiere()">
+                <svg lucideDownload></svg>
+                {{ 'Als CSV exportieren' | t }}
+                <span class="nur-vorlesen">: {{ bericht.titel | t }}</span>
+              </button>
+            </div>
+          }
+        </section>
+      }
     </div>
   `,
   styles: `
@@ -74,6 +76,8 @@ export class Berichte {
   private readonly sprache = inject(SpracheService);
   private readonly meldung = inject(MeldungService);
 
+  private readonly sitzung = inject(AuthService).sitzung;
+  protected readonly darfExportieren = computed(() => this.sitzung()?.rechte.includes('export'));
   protected readonly icon = LucideFileText;
   protected readonly form = inject(NonNullableFormBuilder).group({
     von: [`01.01.${jahrVon(heute())}`, datumGueltig],
@@ -104,19 +108,19 @@ export class Berichte {
       'Mitglied seit',
       'Status',
     ];
-    this.reports.members(von, bis).subscribe((akten) =>
+    this.reports.members(von, bis).subscribe((mitglieder) =>
       this.lade(
         'Mitgliederdaten',
         spalten,
-        akten.map(({ member: m, detail: d }) => [
+        mitglieder.map((m) => [
           memberNr(m),
           m.vorname,
           m.nachname,
           m.geburt,
           m.svn,
-          d.adresse,
-          d.mobil,
-          d.email,
+          m.adresse,
+          m.mobil,
+          m.email,
           m.seit,
           this.sprache.t(m.status),
         ]),
@@ -140,7 +144,7 @@ export class Berichte {
       this.lade(
         'Zahlungen',
         spalten,
-        zeilen.map(({ member: m, zahlung: z }) => [
+        zeilen.map(({ zahlung: z, ...m }) => [
           memberNr(m),
           m.vorname,
           m.nachname,

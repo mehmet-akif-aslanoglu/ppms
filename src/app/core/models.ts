@@ -45,13 +45,6 @@ export const ARTEN: Art[] = [
   'Gegenäußerung',
 ];
 export const CASE_STATUS: CaseStatus[] = ['In Bearbeitung', 'Abgeschlossen'];
-export const BERATER = [
-  'Defne Duru',
-  'Taner Kumsal',
-  'Nazlı Şenova',
-  'Kerem Öztepe',
-  'Selin Arıkol',
-];
 export const PAY_METHODS: PayMethod[] = ['Bar', 'Bankomatkarte', 'Überweisung'];
 export const SOURCES = [
   'Familie',
@@ -140,6 +133,8 @@ export interface Detail extends Stammdaten {
   survey: string;
   partnerLabel: string;
   angelegtVon: string;
+  /** Name und Geburtsdatum müssen noch mit der Person verglichen werden. */
+  datenPruefen: boolean;
   /** Nur bei Mitgliedern bekannt, die über „Neues Mitglied“ angelegt wurden. */
   aufnahme?: Aufnahmedaten;
 }
@@ -148,6 +143,9 @@ export interface Detail extends Stammdaten {
 export interface Aufnahmedaten {
   antragUnterschrieben: boolean;
 }
+
+/** Was beim Prüfen der Daten bestätigt wird. */
+export type Personenangaben = Pick<Member, 'vorname' | 'nachname' | 'geburt'>;
 
 /** Ein Mitglied mit allen Einzelheiten, so wie es die Detailseite braucht. */
 export interface MemberAkte {
@@ -263,11 +261,10 @@ export interface Termin {
 /**
  * Ein Termin oder Mitglied in einer Nachricht. Gespeichert wird nur die id, beim Mitglied der Schlüssel
  * „2019-200716“. Name und Termin kommen beim Laden dazu und sind null, wenn es sie nicht mehr gibt.
- * Ein leerer Name heißt: Das Mitglied gibt es, die Beispieldaten kennen es aber nicht.
+ * Ein gelöschter Termin hat außerdem die id "".
  */
 export type Verweis =
-  /** `nurLesen`: ein Beispieltermin, den es am Server nicht gibt. Er lässt sich nicht öffnen. */
-  | { art: 'termin'; id: string; termin: Termin | null; nurLesen?: boolean }
+  | { art: 'termin'; id: string; termin: Termin | null }
   | { art: 'mitglied'; id: string; name: string | null };
 
 /** Im Text steht für jeden Verweis das Zeichen VERWEIS, siehe core/nachrichten.ts. */
@@ -278,8 +275,11 @@ export interface NachrichtInhalt {
 
 export interface Nachricht extends NachrichtInhalt {
   id: string;
+  /** Die id und der Name der Person, die geschrieben hat. */
+  vonId: string;
   von: string;
   datum: string;
+  /** HH:MM */
   zeit: string;
 }
 
@@ -295,9 +295,23 @@ export interface Unterhaltung {
   /** Nur bei Gruppen, sonst leer. */
   name: string;
   /** Alle, die mitlesen, auch man selbst. */
-  personen: string[];
+  personen: Berater[];
+  /** Nur bei Gruppen: wer sie angelegt hat, und Admins. */
+  darfAendern: boolean;
   ungelesen: number;
   letzte: Nachricht | null;
+}
+
+/** Die neuesten Nachrichten, die älteste davon zuerst. `weitere`: Es gibt noch ältere. */
+export interface Nachrichtenliste {
+  nachrichten: Nachricht[];
+  weitere: boolean;
+}
+
+/** Was sich an einer Gruppe ändern lässt. `personen` sind alle ids, auch die eigene. */
+export interface GruppenAngaben {
+  name: string;
+  personen: string[];
 }
 
 export type NeueLeistung = Omit<Leistung, 'id'>;
@@ -353,8 +367,9 @@ export type NeueBeratung = Pick<Beratung, 'topic' | 'art' | 'note' | 'status'> &
 
 export const memberKey = (m: { year: number; num: number }): string => `${m.year}-${m.num}`;
 export const memberNr = (m: { year: number; num: number }): string => `${m.year} ${m.num}`;
+/** Der Vorname kann unbekannt sein, dann steht nur der Nachname da. */
 export const memberName = (m: { vorname: string; nachname: string }): string =>
-  `${m.vorname} ${m.nachname}`;
+  [m.vorname, m.nachname].filter(Boolean).join(' ');
 
 /** An wen man sich wegen des Datenschutzes wendet. */
 export interface Vereinsangaben {

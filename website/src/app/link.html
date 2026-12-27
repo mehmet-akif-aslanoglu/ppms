@@ -1,0 +1,70 @@
+<h1>{{ (bestaetigen ? 'Termin bestätigen' : 'Ihr Termin') | t }}</h1>
+
+@if (!token()) {
+  <p class="karte">{{ 'Bitte öffnen Sie den Link in der E-Mail noch einmal.' | t }}</p>
+} @else if (termin(); as t) {
+  <div class="karte stapel">
+    <dl>
+      <dt class="klein">{{ 'Leistung' | t }}</dt>
+      <dd>
+        <strong>{{ t.leistung | t }}</strong>
+      </dd>
+      <dt class="klein">{{ 'Tag' | t }}</dt>
+      <dd>{{ sprache.tagLang(t.datum) }}</dd>
+      <dt class="klein">{{ 'Uhrzeit' | t }}</dt>
+      <dd>{{ t.von }} · {{ 'minuten' | satz: { n: t.dauer } }}</dd>
+    </dl>
+
+    @if (vergeben()) {
+      <p role="alert">{{ 'Die Zeit ist leider inzwischen vergeben.' | t }}</p>
+      <a class="knopf primaer" routerLink="/">{{ 'Andere Zeit wählen' | t }}</a>
+    } @else if (t.status === 'Abgesagt') {
+      <p role="status">{{ 'Der Termin ist abgesagt.' | t }}</p>
+      <a class="knopf" routerLink="/">{{ 'Neuen Termin buchen' | t }}</a>
+    } @else if (bestaetigen) {
+      @if (t.status === 'Geplant') {
+        <p role="status">
+          <strong>{{ 'Ihr Termin ist bestätigt.' | t }}</strong>
+          {{ 'Zum Absagen gibt es einen Link in der E-Mail zur Bestätigung.' | t }}
+        </p>
+      } @else {
+        <button
+          type="button"
+          class="knopf primaer"
+          [attr.aria-disabled]="sendet()"
+          (click)="bestaetige()"
+        >
+          {{ 'Termin bestätigen' | t }}
+        </button>
+      }
+    } @else if (fehler() !== 'ungueltig') {
+      <button type="button" class="knopf" [attr.aria-disabled]="sendet()" (click)="frageAbsagen()">
+        {{ 'Termin absagen' | t }}
+      </button>
+    }
+
+    @if (fehler() !== null) {
+      <p class="feld-fehler" role="alert">
+        {{
+          (fehler() === 'ungueltig' && !bestaetigen
+            ? 'Dieser Termin lässt sich nicht mehr absagen. Bitte im Verein nachfragen.'
+            : fehlertext(fehler()!, bestaetigen ? 'bestaetigen' : undefined)
+          ) | t
+        }}
+      </p>
+    }
+  </div>
+} @else if (fehler() !== null) {
+  <div class="karte stapel">
+    <p role="alert">{{ fehlertext(fehler()!) | t }}</p>
+    @if (fehler() === 'link_ungueltig') {
+      <a class="knopf primaer" routerLink="/">{{ 'Neuen Termin buchen' | t }}</a>
+    } @else if (fehler() !== 'buchung_aus') {
+      <button type="button" class="knopf" (click)="lade()">
+        {{ 'Noch einmal versuchen' | t }}
+      </button>
+    }
+  </div>
+} @else {
+  <p role="status">{{ 'Wird geladen …' | t }}</p>
+}

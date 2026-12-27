@@ -67,7 +67,7 @@ const datumOderLeer: ValidatorFn = (control) => (control.value ? datumGueltig(co
             <app-textfeld label="Mitglied" platzhalter="Optional" [control]="suche" />
             @if (treffer().length) {
               <ul [attr.aria-label]="'Mitglieder' | t">
-                @for (m of treffer(); track m.num) {
+                @for (m of treffer(); track m.year + '-' + m.num) {
                   <li>
                     <button type="button" (click)="waehle(m)">
                       <strong>{{ mitgliedName(m) }}</strong>

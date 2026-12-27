@@ -16,6 +16,16 @@
   text-align: center;
 }
 
+.aeltere {
+  display: flex;
+  margin: 0 auto 12px;
+}
+
+.loeschen {
+  flex: none;
+  color: var(--text-3);
+}
+
 .leer {
   padding: 24px 0;
   text-align: center;

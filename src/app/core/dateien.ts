@@ -69,3 +69,18 @@ export function baum(ordner: Ordner[], oben = '', tiefe = 1): { ordner: Ordner; 
 /** Der Ordner selbst und alle darunter. */
 export const mitUnterordnern = (ordner: Ordner[], id: string): Set<string> =>
   new Set([id, ...baum(ordner, id).map((e) => e.ordner.id)]);
+
+/** In die Akte kommen PDF, Fotos und Word, alles andere nur unter „Dateien“. */
+const AKTE_ENDUNGEN = /\.(pdf|jpe?g|png|webp|hei[cf]|docx?)$/i;
+
+/** Für die Dateiauswahl in der Akte. */
+export const DOKUMENT_DATEIEN = 'application/pdf,image/*,.heic,.heif,.doc,.docx';
+
+/** Die Fehlermeldung zur gewählten Datei oder '', wenn sie in die Akte darf. */
+export function pruefeDokument({ name, size }: File): string {
+  if (!AKTE_ENDUNGEN.test(name)) return 'Nur PDF, Foto oder Word möglich';
+  return size > MAX_BYTES ? 'Die Datei ist größer als 10 MB' : '';
+}
+
+/** Word zeigt der Browser nicht an, es wird heruntergeladen. */
+export const istWord = (name: string): boolean => /\.docx?$/i.test(name);

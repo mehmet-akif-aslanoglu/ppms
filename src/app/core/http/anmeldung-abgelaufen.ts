@@ -9,10 +9,10 @@ import {
 } from '@angular/core';
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { Observable, filter, finalize } from 'rxjs';
-import { TPipe } from '../../i18n/pipes';
+import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
 import { DIALOG } from '../../shared/dialoge';
-import { AuthService } from '../services';
+import { AuthService, CodeNoetig } from '../services';
 
 /** Lädt die Anwendung neu. Danach ist nichts mehr von vorher im Speicher. */
 export const NEU_LADEN = new InjectionToken<(pfad: string) => void>('neuLaden', {
@@ -63,34 +63,64 @@ export class Neuanmeldung {
 
 @Component({
   selector: 'app-anmeldung-abgelaufen',
-  imports: [TPipe],
+  imports: [TPipe, SatzPipe],
   // Bewusst ohne app-textfeld: Das Fenster gehört zum Start der Anwendung und soll klein bleiben.
   template: `
-    <form class="karte" (submit)="$event.preventDefault(); anmelden(name.value, passwort.value)">
-      <h2>{{ 'Deine Anmeldung ist abgelaufen' | t }}</h2>
-      <p>{{ 'Melde dich neu an, dann geht es hier weiter.' | t }}</p>
-      <div class="feld">
-        <label for="neu-benutzername">{{ 'Benutzername' | t }}</label>
-        <input #name id="neu-benutzername" class="eingabe" autocomplete="username" />
-      </div>
-      <div class="feld">
-        <label for="neu-passwort">{{ 'Passwort' | t }}</label>
-        <input
-          #passwort
-          id="neu-passwort"
-          class="eingabe"
-          type="password"
-          autocomplete="current-password"
-        />
-      </div>
-      @if (fehler(); as text) {
-        <p class="feld-fehler" role="alert">{{ text | t }}</p>
-      }
-      <div class="knoepfe">
-        <button type="button" class="knopf still" (click)="abmelden()">{{ 'Abmelden' | t }}</button>
-        <button type="submit" class="knopf primaer">{{ 'Anmelden' | t }}</button>
-      </div>
-    </form>
+    @if (schritt(); as s) {
+      <form class="karte" (submit)="$event.preventDefault(); loeseCodeEin(code)">
+        <h2>{{ 'Deine Anmeldung ist abgelaufen' | t }}</h2>
+        <p role="status">{{ 'codeGeschickt' | satz: { an: s.an } }}</p>
+        <div class="feld">
+          <label for="neu-code">{{ 'Code' | t }}</label>
+          <input
+            #code
+            id="neu-code"
+            class="eingabe"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            (input)="code.value = ziffernAus(code.value)"
+          />
+        </div>
+        @if (fehler(); as text) {
+          <p class="feld-fehler" role="alert">{{ text | t }}</p>
+        }
+        <div class="knoepfe">
+          <button type="button" class="knopf still" (click)="zurueck()">{{ 'Zurück' | t }}</button>
+          <button type="button" class="knopf" (click)="neuerCode()">
+            {{ 'Neuen Code schicken' | t }}
+          </button>
+          <button type="submit" class="knopf primaer">{{ 'Anmelden' | t }}</button>
+        </div>
+      </form>
+    } @else {
+      <form class="karte" (submit)="$event.preventDefault(); anmelden(name.value, passwort.value)">
+        <h2>{{ 'Deine Anmeldung ist abgelaufen' | t }}</h2>
+        <p>{{ 'Melde dich neu an, dann geht es hier weiter.' | t }}</p>
+        <div class="feld">
+          <label for="neu-benutzername">{{ 'Benutzername' | t }}</label>
+          <input #name id="neu-benutzername" class="eingabe" autocomplete="username" />
+        </div>
+        <div class="feld">
+          <label for="neu-passwort">{{ 'Passwort' | t }}</label>
+          <input
+            #passwort
+            id="neu-passwort"
+            class="eingabe"
+            type="password"
+            autocomplete="current-password"
+          />
+        </div>
+        @if (fehler(); as text) {
+          <p class="feld-fehler" role="alert">{{ text | t }}</p>
+        }
+        <div class="knoepfe">
+          <button type="button" class="knopf still" (click)="abmelden()">
+            {{ 'Abmelden' | t }}
+          </button>
+          <button type="submit" class="knopf primaer">{{ 'Anmelden' | t }}</button>
+        </div>
+      </form>
+    }
   `,
   // Ohne Kapselung, weil die Regeln auch den Rest der Seite betreffen.
   encapsulation: ViewEncapsulation.None,
@@ -141,7 +171,13 @@ export class AnmeldungAbgelaufen {
   private readonly vorher = inject<string>(DIALOG_DATA);
 
   protected readonly fehler = signal('');
+  /** Der zweite Schritt mit Code. Passwort und Vorgang bleiben nur hier im Speicher. */
+  protected readonly schritt = signal<
+    (CodeNoetig & { benutzername: string; passwort: string }) | null
+  >(null);
   private laeuft = false;
+
+  protected readonly ziffernAus = (text: string): string => text.replace(/\s/g, '');
 
   protected anmelden(benutzername: string, passwort: string): void {
     this.fehler.set(benutzername.trim() && passwort ? '' : 'Bitte ausfüllen');
@@ -150,12 +186,45 @@ export class AnmeldungAbgelaufen {
     this.auth
       .login(benutzername, passwort)
       .pipe(finalize(() => (this.laeuft = false)))
-      .subscribe((ok) => {
-        if (!ok) this.fehler.set('Benutzername oder Passwort stimmt nicht');
-        else if (this.auth.sitzung()?.id === this.vorher) this.ref.close(true);
-        // Jemand anderer: Das Fenster bleibt offen, bis nichts mehr von vorher da ist.
-        else this.neuLaden('/');
+      .subscribe((ergebnis) => {
+        if (ergebnis === 'angemeldet') this.fertig();
+        else if (ergebnis === 'falsch') {
+          this.zurueck();
+          this.fehler.set('Benutzername oder Passwort stimmt nicht');
+        } else this.schritt.set({ ...ergebnis, benutzername, passwort });
       });
+  }
+
+  protected neuerCode(): void {
+    const schritt = this.schritt();
+    if (schritt) this.anmelden(schritt.benutzername, schritt.passwort);
+  }
+
+  protected loeseCodeEin(feld: HTMLInputElement): void {
+    const code = this.ziffernAus(feld.value);
+    const schritt = this.schritt();
+    this.fehler.set(/^\d{6}$/.test(code) ? '' : 'Bitte die 6 Ziffern eingeben');
+    if (!schritt || this.fehler() || this.laeuft) return;
+    this.laeuft = true;
+    this.auth
+      .codeEinloesen(schritt.vorgang, code)
+      .pipe(finalize(() => (this.laeuft = false)))
+      .subscribe((ergebnis) => {
+        if (ergebnis === 'angemeldet') this.fertig();
+        else this.fehler.set('Der Code stimmt nicht oder ist abgelaufen');
+      });
+  }
+
+  protected zurueck(): void {
+    this.schritt.set(null);
+    this.fehler.set('');
+  }
+
+  private fertig(): void {
+    this.schritt.set(null);
+    if (this.auth.sitzung()?.id === this.vorher) this.ref.close(true);
+    // Jemand anderer: Das Fenster bleibt offen, bis nichts mehr von vorher da ist.
+    else this.neuLaden('/');
   }
 
   protected abmelden(): void {

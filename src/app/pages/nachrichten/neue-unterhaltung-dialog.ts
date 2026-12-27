@@ -1,39 +1,60 @@
 import { Component, ElementRef, Injector, afterNextRender, inject, signal } from '@angular/core';
-import { DialogRef } from '@angular/cdk/dialog';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { FormControl } from '@angular/forms';
-import { BERATER } from '../../core/models';
+import {
+  Observable,
+  Subject,
+  catchError,
+  defaultIfEmpty,
+  map,
+  of,
+  startWith,
+  switchMap,
+} from 'rxjs';
+import { Unterhaltung } from '../../core/models';
 import { MAX_GRUPPENNAME } from '../../core/nachrichten';
-import { AuthService } from '../../core/services';
+import { AuthService, MemberService } from '../../core/services';
 import { TPipe } from '../../i18n/pipes';
 import { Avatar } from '../../shared/avatar';
 import { DialogRahmen } from '../../shared/dialoge';
+import { Ladefehler } from '../../shared/ladefehler';
 import { fehler, pflicht } from '../../shared/pruefungen';
+import { speicherer } from '../../shared/speicherer';
 import { Textfeld } from '../../shared/textfeld';
 
-export interface NeueUnterhaltung {
-  personen: string[];
-  /** Leer bei nur einer Person. */
-  name: string;
+export interface UnterhaltungDaten {
+  /** Fehlt bei einer neuen Unterhaltung. */
+  gruppe?: Unterhaltung;
+  /** `personen` sind die ids der anderen, `name` ist leer bei Direktnachrichten. */
+  speichern: (personen: string[], name: string) => Observable<Unterhaltung>;
 }
 
-/** Personen auswählen. Ab zwei wird es eine Gruppe, die einen Namen braucht. */
+/** Personen auswählen. Ab zwei wird es eine Gruppe, die einen Namen braucht. Auch zum Ändern. */
 @Component({
   selector: 'app-neue-unterhaltung-dialog',
-  imports: [DialogRahmen, Textfeld, Avatar, TPipe],
+  imports: [DialogRahmen, Textfeld, Avatar, Ladefehler, TPipe],
   template: `
-    <app-dialog-rahmen titel="Neue Unterhaltung" knopf="Beginnen" (speichern)="beginnen()">
+    <app-dialog-rahmen
+      [titel]="daten.gruppe ? 'Gruppe ändern' : 'Neue Unterhaltung'"
+      [knopf]="daten.gruppe ? 'Speichern' : 'Beginnen'"
+      (speichern)="speichern()"
+    >
       <fieldset class="feld" aria-describedby="fehler-personen">
         <legend>{{ 'Mit wem?' | t }}</legend>
+        @if (team() === null) {
+          <app-ladefehler (nochmal)="nochmal.next()" />
+        }
         <div class="personen">
-          @for (person of team; track person) {
+          @for (person of team(); track person.id) {
             <label>
               <input
                 type="checkbox"
-                [checked]="gewaehlt().includes(person)"
-                (change)="wechsle(person)"
+                [checked]="gewaehlt().includes(person.id)"
+                (change)="wechsle(person.id)"
               />
-              <app-avatar [name]="person" />
-              <span>{{ person }}</span>
+              <app-avatar [name]="person.name" />
+              <span>{{ person.name }}</span>
             </label>
           }
         </div>
@@ -41,7 +62,7 @@ export interface NeueUnterhaltung {
           {{ niemand() ? ('Bitte mindestens eine Person auswählen' | t) : '' }}
         </p>
       </fieldset>
-      @if (gewaehlt().length > 1) {
+      @if (daten.gruppe || gewaehlt().length > 1) {
         <app-textfeld label="Name der Gruppe" [control]="name" />
       }
     </app-dialog-rahmen>
@@ -76,16 +97,35 @@ export interface NeueUnterhaltung {
   `,
 })
 export class NeueUnterhaltungDialog {
-  private readonly ref = inject<DialogRef<NeueUnterhaltung>>(DialogRef);
+  private readonly ref = inject<DialogRef<Unterhaltung>>(DialogRef);
+  protected readonly daten = inject<UnterhaltungDaten>(DIALOG_DATA);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
-  private readonly ich = inject(AuthService).sitzung()?.name;
+  private readonly members = inject(MemberService);
+  private readonly ich = inject(AuthService).sitzung()?.id;
+  private readonly einmal = speicherer();
 
-  protected readonly team = BERATER.filter((person) => person !== this.ich);
-  protected readonly gewaehlt = signal<string[]>([]);
-  /** Ohne Auswahl auf „Beginnen“ gedrückt. */
+  protected readonly nochmal = new Subject<void>();
+  /** Alle anderen. undefined, solange geladen wird, null, wenn das nicht geht. */
+  protected readonly team = toSignal(
+    this.nochmal.pipe(
+      startWith(undefined),
+      switchMap(() =>
+        this.members.berater().pipe(
+          map((alle) => alle.filter((p) => p.id !== this.ich)),
+          defaultIfEmpty(null),
+          catchError(() => of(null)),
+        ),
+      ),
+    ),
+  );
+  /** Die ids. */
+  protected readonly gewaehlt = signal<string[]>(
+    this.daten.gruppe?.personen.map((p) => p.id).filter((id) => id !== this.ich) ?? [],
+  );
+  /** Ohne Auswahl auf den Knopf gedrückt. */
   protected readonly niemand = signal(false);
-  protected readonly name = new FormControl('', {
+  protected readonly name = new FormControl(this.daten.gruppe?.name ?? '', {
     nonNullable: true,
     validators: [
       pflicht,
@@ -96,10 +136,10 @@ export class NeueUnterhaltungDialog {
     ],
   });
 
-  protected wechsle(person: string): void {
+  protected wechsle(id: string): void {
     this.niemand.set(false);
     this.gewaehlt.update((alle) =>
-      alle.includes(person) ? alle.filter((p) => p !== person) : [...alle, person],
+      alle.includes(id) ? alle.filter((p) => p !== id) : [...alle, id],
     );
   }
 
@@ -110,13 +150,17 @@ export class NeueUnterhaltungDialog {
     afterNextRender(() => feld?.scrollIntoView({ block: 'end' }), { injector: this.injector });
   }
 
-  protected beginnen(): void {
+  protected speichern(): void {
+    if (!this.team()) return;
     const personen = this.gewaehlt();
-    const gruppe = personen.length > 1;
+    const gruppe = !!this.daten.gruppe || personen.length > 1;
     this.niemand.set(!personen.length);
     if (gruppe) this.name.markAsTouched();
     if (!personen.length) return;
     if (gruppe && this.name.invalid) return this.zeigeName();
-    this.ref.close({ personen, name: gruppe ? this.name.value.trim() : '' });
+    this.einmal(
+      () => this.daten.speichern(personen, gruppe ? this.name.value.trim() : ''),
+      (unterhaltung) => this.ref.close(unterhaltung),
+    );
   }
 }

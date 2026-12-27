@@ -31,6 +31,7 @@ import {
   tap,
 } from 'rxjs';
 import { antragAusAkte } from '../../core/antrag';
+import { DOKUMENT_DATEIEN, istWord, pruefeDokument } from '../../core/dateien';
 import {
   beitragsjahre,
   markeFuer,
@@ -49,6 +50,7 @@ import {
   NeueBeratung,
   NeuerTermin,
   Payment,
+  Personenangaben,
   Stammdaten,
   Termin,
   TerminStatus,
@@ -74,7 +76,8 @@ import { StatusLabel } from '../../shared/status-label';
 import { leistungsName } from '../kalender/leistungsinfo';
 import { TerminAktionen } from '../kalender/termin-aktionen';
 import { landName } from '../../shared/laenderwahl';
-import { BeratungDialog, StammdatenDialog, ZahlungDialog } from './dialoge';
+import { BeratungDialog, DatenPruefenDialog, StammdatenDialog, ZahlungDialog } from './dialoge';
+import { DatenHinweis } from './daten-hinweis';
 import { stammdatenFelder } from './stammdaten';
 
 /** So viele Beratungen sind zu sehen, bevor man auf „Alle anzeigen“ klickt. */
@@ -108,6 +111,7 @@ const KEINE_TERMINE = { termine: [] as Termin[], leistungen: [] as Leistung[] };
     LucideUserCheck,
     LucideUserX,
     Ladefehler,
+    DatenHinweis,
   ],
   templateUrl: './mitglied.html',
   styleUrl: './mitglied.css',
@@ -141,6 +145,8 @@ export class Mitglied {
   protected readonly dateiFehler = linkedSignal({ source: this.nr, computation: () => '' });
   protected readonly laedtHoch = signal(false);
   protected readonly antragDateien = ANTRAG_DATEIEN;
+  protected readonly dokumentDateien = DOKUMENT_DATEIEN;
+  protected readonly istWord = istWord;
   protected readonly alleZeigen = linkedSignal({ source: this.nr, computation: () => false });
 
   /** Meldet jede Änderung an einem Termin, damit die Liste neu geladen wird. */
@@ -402,6 +408,18 @@ export class Mitglied {
     });
   }
 
+  protected datenPruefen({ member }: MemberAkte): void {
+    const nr = this.nr();
+    this.oeffne(DatenPruefenDialog, 'Daten prüfen', {
+      member,
+      speichern: (angaben: Personenangaben) =>
+        this.speichere(this.members.datenGeprueft(nr, angaben), 'Daten geprüft').pipe(
+          // In den Aufgaben steht der Name des Mitglieds.
+          tap(() => this.aufgaben.neuLaden()),
+        ),
+    });
+  }
+
   protected stammdatenBearbeiten({ detail }: MemberAkte): void {
     const nr = this.nr();
     this.oeffne(StammdatenDialog, 'Stammdaten bearbeiten', {
@@ -428,14 +446,37 @@ export class Mitglied {
   }
 
   protected antragHochladen(eingabe: HTMLInputElement): void {
+    this.hochladen(
+      eingabe,
+      pruefeAntragDatei,
+      (datei) => this.members.antragAblegen(this.nr(), true, datei),
+      'Antrag gespeichert',
+    );
+  }
+
+  protected dokumentHochladen(eingabe: HTMLInputElement): void {
+    this.hochladen(
+      eingabe,
+      pruefeDokument,
+      (datei) => this.members.dokumentAblegen(this.nr(), datei),
+      'Dokument gespeichert',
+    );
+  }
+
+  private hochladen(
+    eingabe: HTMLInputElement,
+    pruefe: (datei: File) => string,
+    ablegen: (datei: File) => Observable<MemberAkte>,
+    meldung: string,
+  ): void {
     const datei = eingabe.files?.[0];
     eingabe.value = ''; // sonst löst dieselbe Datei beim zweiten Mal nichts aus
     if (!datei || this.laedtHoch()) return;
-    const fehler = pruefeAntragDatei(datei);
+    const fehler = pruefe(datei);
     this.dateiFehler.set(fehler);
     if (fehler) return;
     this.laedtHoch.set(true);
-    this.speichere(this.members.antragAblegen(this.nr(), true, datei), 'Antrag gespeichert')
+    this.speichere(ablegen(datei), meldung)
       .pipe(finalize(() => this.laedtHoch.set(false)))
       .subscribe();
   }

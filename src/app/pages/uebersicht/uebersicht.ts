@@ -1,5 +1,4 @@
 import { Component, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import {
   LucideChevronRight,
@@ -13,12 +12,14 @@ import {
 } from '@lucide/angular';
 import { jahrVon } from '../../core/datum';
 import { heute } from '../../core/heute';
-import { AuthService, Statistik, StatsService } from '../../core/services';
+import { AuthService, Statistik } from '../../core/services';
 import { formatGanzeEuro, formatZahl } from '../../core/zahlen';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
+import { Ladefehler } from '../../shared/ladefehler';
 import { NachrichtenStand } from '../../shared/nachrichten-stand';
+import { ladeStatistik } from '../../shared/statistik';
 import { Arbeitstag } from './arbeitstag';
 
 @Component({
@@ -26,6 +27,7 @@ import { Arbeitstag } from './arbeitstag';
   imports: [
     Kopfleiste,
     Arbeitstag,
+    Ladefehler,
     TPipe,
     SatzPipe,
     RouterLink,
@@ -44,7 +46,9 @@ export class Uebersicht {
   protected readonly icon = LucideLayoutDashboard;
   protected readonly jahr = jahrVon(heute());
 
-  protected readonly statistik = toSignal(inject(StatsService).overview());
+  private readonly zahlen = ladeStatistik();
+  protected readonly statistik = this.zahlen.statistik;
+  protected readonly nochmal = this.zahlen.nochmal;
   protected readonly vorname = computed(() => this.sitzung()?.name.split(' ')[0] ?? '');
   protected readonly stand = computed((): Text => ({
     satz: 'stand',
@@ -62,14 +66,20 @@ export class Uebersicht {
 
   private bildeKennzahlen(s: Statistik) {
     const jahr = this.jahr;
-    const vorjahr = jahr - 1;
-    const gegenVorjahr = (wert: number, vorher: number): { zusatz: Text; gut: boolean } => ({
-      zusatz: {
-        satz: 'prozentVs',
-        werte: { prozent: this.sprache.prozent(wert / vorher - 1, true), jahr: vorjahr },
-      },
-      gut: wert >= vorher,
-    });
+    // Das Vorjahr zählt nur bis zum selben Tag, am 29.02. bis zum 28.02.
+    const tag = heute().slice(0, 6);
+    const datum = `${tag === '29.02.' ? '28.02.' : tag}${jahr - 1}`;
+    const gegenVorjahr = (wert: number, vorher: number) =>
+      vorher
+        ? {
+            zusatz: {
+              satz: 'prozentVs',
+              werte: { prozent: this.sprache.prozent(wert / vorher - 1, true), datum },
+            } as Text,
+            gut: wert >= vorher,
+          }
+        : // Gegen null gibt es keinen Prozentwert.
+          { zusatz: { satz: 'ohneVergleich', werte: { datum } } as Text, gut: true, neutral: true };
     const mehr = s.neue - s.neueVorjahr;
 
     return [
@@ -96,7 +106,7 @@ export class Uebersicht {
         wert: formatZahl(s.neue),
         zusatz: {
           satz: mehr < 0 ? 'wenigerAls' : 'mehrAls',
-          werte: { n: formatZahl(Math.abs(mehr)), jahr: vorjahr },
+          werte: { n: formatZahl(Math.abs(mehr)), datum },
         } as Text,
         gut: mehr >= 0,
         farbe: 'var(--kpi-neue)',

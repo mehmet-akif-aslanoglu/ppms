@@ -5,11 +5,15 @@ import {
   EMPTY,
   Observable,
   catchError,
+  defaultIfEmpty,
+  filter,
   interval,
+  map,
   merge,
   of,
   switchMap,
   tap,
+  throwIfEmpty,
 } from 'rxjs';
 import { Nachricht, NachrichtInhalt, Unterhaltung } from '../core/models';
 import { AuthService, NachrichtenService } from '../core/services';
@@ -32,6 +36,9 @@ export class NachrichtenStand {
   private readonly _unterhaltungen = signal<Unterhaltung[] | undefined>(undefined);
   /** undefined, solange geladen wird. */
   readonly unterhaltungen = this._unterhaltungen.asReadonly();
+  private readonly _fehlt = signal(false);
+  /** Es ließ sich noch nie laden. */
+  readonly fehlt = computed(() => this._fehlt() && !this.unterhaltungen());
 
   readonly ungelesen = computed(() =>
     (this.unterhaltungen() ?? []).reduce((summe, u) => summe + u.ungelesen, 0),
@@ -46,19 +53,36 @@ export class NachrichtenStand {
   readonly listeAusgeblendet = signal(false);
 
   constructor() {
+    // Was sich von selbst wiederholt, meldet bei einem Ausfall nichts, und ein verdeckter Tab fragt nicht.
+    const anstoss = merge(
+      this.stand.pipe(map(() => false)),
+      interval(ALLE_30_SEKUNDEN).pipe(
+        filter(() => document.visibilityState === 'visible'),
+        map(() => true),
+      ),
+    );
     toObservable(this.sitzung)
       .pipe(
         switchMap((sitzung) =>
           sitzung
-            ? merge(this.stand, interval(ALLE_30_SEKUNDEN)).pipe(
-                // Bei einem Ausfall bleiben die alten Daten stehen, bis es wieder klappt.
-                switchMap(() => this.nachrichten.unterhaltungen().pipe(catchError(() => EMPTY))),
+            ? anstoss.pipe(
+                switchMap((leise) =>
+                  this.nachrichten.unterhaltungen(leise).pipe(
+                    // Ein fehlgeschlagener Aufruf endet ohne Wert.
+                    defaultIfEmpty(null),
+                    catchError(() => of(null)),
+                  ),
+                ),
               )
             : of(undefined),
         ),
         takeUntilDestroyed(),
       )
-      .subscribe((alle) => this._unterhaltungen.set(alle));
+      .subscribe((alle) => {
+        this._fehlt.set(alle === null);
+        // Bei einem Ausfall bleiben die alten Daten stehen, bis es wieder klappt.
+        if (alle !== null) this._unterhaltungen.set(alle);
+      });
 
     effect(() => {
       if (this.sitzung()) return;
@@ -74,6 +98,8 @@ export class NachrichtenStand {
     const sitzung = this.sitzung();
     const verweise = inhalt.verweise.map(({ art, id }) => ({ art, id }));
     return this.nachrichten.senden(unterhaltung, { text: inhalt.text, verweise }).pipe(
+      // Ein fehlgeschlagener HTTP-Aufruf endet ohne Wert. Der Text darf trotzdem nicht verloren gehen.
+      throwIfEmpty(),
       tap(() => this.neuLaden()),
       catchError(() => {
         // Nach dem Abmelden darf nichts mehr davon im Speicher landen.

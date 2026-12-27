@@ -1,6 +1,16 @@
 // prettier-ignore
 /** Texte, die es nur mit Backend gibt: Deutsch -> Türkisch. Die übrigen stehen in tr.ts. */
 export const TR_BACKEND: Record<string, string> = {
+  "Jänner": "Ocak",
+  "Februar": "Şubat",
+  "März": "Mart",
+  "April": "Nisan",
+  "Mai": "Mayıs",
+  "Juni": "Haziran",
+  "Juli": "Temmuz",
+  "August": "Ağustos",
+  "September": "Eylül",
+  "Oktober": "Ekim",
   "Zugänge": "Kullanıcılar",
   "Neuer Zugang": "Yeni kullanıcı",
   "Zugang bearbeiten": "Kullanıcıyı düzenle",
@@ -30,6 +40,7 @@ export const TR_BACKEND: Record<string, string> = {
   "Zahlung eingetragen": "Ödeme eklendi",
   "Antrag abgelegt": "Başvuru kaydedildi",
   "Dokument geöffnet": "Belge açıldı",
+  "Dokument abgelegt": "Belge eklendi",
   "Passwort geändert": "Şifre değiştirildi",
   "Termin angelegt": "Randevu oluşturuldu",
   "Termin geändert": "Randevu değiştirildi",
@@ -44,4 +55,15 @@ export const TR_BACKEND: Record<string, string> = {
   "Diese E-Mail-Adresse hat schon jemand anderer.": "Bu e-posta adresi başka birine ait.",
   "Es muss mindestens ein aktiver Admin bleiben.": "En az bir aktif yönetici kalmalıdır.",
   "Das bisherige Passwort stimmt nicht.": "Mevcut şifre yanlış.",
+  "Stammdaten exportiert": "Genel bilgiler dışa aktarıldı",
+  "Zahlungen exportiert": "Ödemeler dışa aktarıldı",
+  "Code": "Kod",
+  "Neuen Code schicken": "Yeni kod gönder",
+  "Neuer Code geschickt": "Yeni kod gönderildi",
+  "Der Code stimmt nicht oder ist abgelaufen": "Kod yanlış veya süresi dolmuş",
+  "Bitte die 6 Ziffern eingeben": "Lütfen 6 rakamı girin",
+  "Der Code ließ sich nicht verschicken. Bitte später noch einmal versuchen.":
+    "Kod gönderilemedi. Lütfen daha sonra tekrar deneyin.",
+  "Damit ist beim Anmelden ein Code nötig, sobald der Versand eingerichtet ist.":
+    "Gönderim kurulduğunda, girişte bununla bir kod gerekir.",
 };

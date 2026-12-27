@@ -1,3 +1,5 @@
+import { TR } from './tr';
+import { TR_BACKEND } from './tr-backend';
 import { SAETZE, SatzName, bildeSatz } from './saetze';
 
 const platzhalter = (satz: string): string[] =>
@@ -33,5 +35,12 @@ describe('Satz-Übersetzungen', () => {
     for (const name of Object.keys(SAETZE) as SatzName[]) {
       expect(platzhalter(SAETZE[name].tr), name).toEqual(platzhalter(SAETZE[name].de));
     }
+  });
+
+  it('kennt jeden Monatsnamen, den der Server als Zeitraum schickt, auch auf Türkisch', () => {
+    const monate =
+      'Jänner Februar März April Mai Juni Juli August September Oktober November Dezember';
+    for (const monat of monate.split(' '))
+      expect(TR[monat] ?? TR_BACKEND[monat], monat).toBeTruthy();
   });
 });

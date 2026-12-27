@@ -44,7 +44,7 @@ export const DIALOG = {
           [attr.data-fokus]="knopf() ? null : ''"
           (click)="abbrechen.emit(); ref.close()"
         >
-          {{ (knopf() ? 'Abbrechen' : 'Schließen') | t }}
+          {{ (knopf() ? abbrechenText() : 'Schließen') | t }}
         </button>
         <ng-content select="[zusatzknopf]" />
         @if (knopf()) {
@@ -123,6 +123,8 @@ export class DialogRahmen {
   readonly titel = input.required<string>();
   readonly knopf = input('Speichern');
   readonly gefahr = input(false);
+  /** Wo „Abbrechen“ missverständlich wäre, z. B. beim Absagen eines Termins. */
+  readonly abbrechenText = input('Abbrechen');
   readonly speichern = output();
   /** Nur der Knopf unten, nicht das X, Esc oder ein Klick daneben. */
   readonly abbrechen = output();
@@ -130,8 +132,10 @@ export class DialogRahmen {
 
 export interface Rueckfrage {
   titel: string;
-  text: Text;
+  text?: Text;
   knopf: string;
+  /** Statt „Abbrechen“. */
+  abbrechen?: string;
 }
 
 /** Rückfrage vor dem Löschen. Schließt mit true, wenn bestätigt wurde. */
@@ -143,9 +147,12 @@ export interface Rueckfrage {
       [titel]="frage.titel"
       [knopf]="frage.knopf"
       [gefahr]="true"
+      [abbrechenText]="frage.abbrechen ?? 'Abbrechen'"
       (speichern)="ref.close(true)"
     >
-      <p>{{ frage.text | t }}</p>
+      @if (frage.text; as text) {
+        <p>{{ text | t }}</p>
+      }
     </app-dialog-rahmen>
   `,
 })

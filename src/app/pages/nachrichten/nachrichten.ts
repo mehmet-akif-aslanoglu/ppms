@@ -17,12 +17,16 @@ import {
   LucideMessageSquare,
   LucidePanelLeftClose,
   LucidePanelLeftOpen,
+  LucidePencil,
   LucidePlus,
   LucideUsers,
 } from '@lucide/angular';
 import {
   EMPTY,
+  Observable,
+  Subject,
   catchError,
+  defaultIfEmpty,
   filter,
   fromEvent,
   map,
@@ -32,7 +36,7 @@ import {
   switchMap,
 } from 'rxjs';
 import { heute } from '../../core/heute';
-import { Unterhaltung } from '../../core/models';
+import { Nachricht, Unterhaltung } from '../../core/models';
 import { AuthService, NachrichtenService } from '../../core/services';
 import { plusTage } from '../../core/termine';
 import { TPipe } from '../../i18n/pipes';
@@ -40,15 +44,42 @@ import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { Avatar } from '../../shared/avatar';
 import { DIALOG } from '../../shared/dialoge';
+import { Ladefehler } from '../../shared/ladefehler';
 import { MeldungService } from '../../shared/meldung';
 import { NachrichtenStand } from '../../shared/nachrichten-stand';
 import { Ungelesen } from '../../shared/ungelesen';
-import { NeueUnterhaltung, NeueUnterhaltungDialog } from './neue-unterhaltung-dialog';
+import { NeueUnterhaltungDialog, UnterhaltungDaten } from './neue-unterhaltung-dialog';
 import { Schreibfeld } from './schreibfeld';
 import { Verlauf } from './verlauf';
 import { auszug } from './verweis';
 
 const vorname = (name: string): string => name.split(' ')[0];
+
+/** So viele Nachrichten stehen am Anfang da, und so viele kommen mit „Ältere anzeigen“ dazu. */
+const SCHRITT = 100;
+/** Mehr liefert der Server nicht. */
+const HOECHSTENS = 10_000;
+
+interface Geladen {
+  id: string;
+  /** undefined, wenn es sich nicht laden ließ. */
+  nachrichten: Nachricht[] | undefined;
+  weitere: boolean;
+}
+
+/**
+ * So viele Nachrichten sind seit dem letzten Laden dazugekommen. Ebenso viele ältere würden sonst
+ * oben wegfallen, auch wenn gerade jemand dort liest.
+ */
+function dazugekommen(
+  bisher: Nachricht[] | undefined,
+  neu: Geladen | { nachrichten: Nachricht[]; weitere: boolean },
+): number {
+  const letzte = bisher?.at(-1);
+  const stelle =
+    letzte && neu.nachrichten ? neu.nachrichten.findIndex((n) => n.id === letzte.id) : -1;
+  return neu.weitere && stelle >= 0 ? neu.nachrichten!.length - 1 - stelle : 0;
+}
 
 /**
  * Chat zwischen den Mitarbeiter:innen. Am Computer stehen Liste und Unterhaltung nebeneinander,
@@ -60,11 +91,13 @@ const vorname = (name: string): string => name.split(' ')[0];
     Kopfleiste,
     Avatar,
     Ungelesen,
+    Ladefehler,
     Verlauf,
     Schreibfeld,
     TPipe,
     LucidePanelLeftClose,
     LucidePanelLeftOpen,
+    LucidePencil,
     LucidePlus,
     LucideUsers,
   ],
@@ -85,7 +118,7 @@ export class Nachrichten {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly sprache = inject(SpracheService);
-  private readonly ich = inject(AuthService).sitzung()?.name;
+  private readonly ich = inject(AuthService).sitzung()?.id;
   protected readonly stand = inject(NachrichtenStand);
 
   /** Die id der offenen Unterhaltung, aus der Adresse. */
@@ -124,14 +157,20 @@ export class Nachrichten {
     ];
   });
 
+  /** Wie viele Nachrichten der offenen Unterhaltung zu sehen sein sollen. */
+  private wunsch = { id: '', anzahl: SCHRITT };
+  private geladen?: Geladen;
+  /** Noch einmal laden. false: Jemand hat es ausgelöst, dann mit Meldung bei einem Ausfall. */
+  protected readonly anstoss = new Subject<boolean>();
+
   /** Lädt auch neu, wenn sich etwas an den Unterhaltungen ändert. */
   protected readonly verlauf = toSignal(
     toObservable(this.offene).pipe(
       switchMap((u) =>
         u
-          ? this.nachrichten.nachrichten(u.id).pipe(
-              map((nachrichten) => ({ id: u.id, nachrichten })),
-              catchError(() => EMPTY),
+          ? this.anstoss.pipe(
+              startWith(true),
+              switchMap((leise) => this.lade(u.id, leise)),
             )
           : of(undefined),
       ),
@@ -155,17 +194,24 @@ export class Nachrichten {
     let gemeldet: string | undefined;
     effect(() => {
       const verlauf = this.verlauf();
-      const letzte = verlauf?.nachrichten.at(-1);
+      const letzte = verlauf?.nachrichten?.at(-1);
       const offene = this.offene();
       if (!letzte || !offene?.ungelesen || !this.tabSichtbar()) return;
       // Erst wenn die neueste Nachricht wirklich dasteht, und für jede nur einmal.
       if (letzte.id !== offene.letzte?.id || letzte.id === gemeldet) return;
       gemeldet = letzte.id;
-      this.nachrichten.gelesen(offene.id, letzte.id).subscribe({
-        next: () => this.stand.neuLaden(),
-        // Dann bleibt sie ungelesen, bis es beim nächsten Laden klappt.
-        error: () => (gemeldet = undefined),
-      });
+      this.nachrichten
+        .gelesen(offene.id, letzte.id)
+        .pipe(
+          map(() => true),
+          defaultIfEmpty(false),
+          catchError(() => of(false)),
+        )
+        .subscribe((gelungen) => {
+          // Sonst bleibt sie ungelesen, bis es beim nächsten Laden klappt.
+          if (gelungen) this.stand.neuLaden();
+          else gemeldet = undefined;
+        });
     });
 
     // Am Handy zurück in der Liste: Der Fokus kommt wieder auf die Unterhaltung, die offen war.
@@ -179,19 +225,19 @@ export class Nachrichten {
 
   protected name(u: Unterhaltung): string {
     if (u.art === 'alle') return this.sprache.t('Alle');
-    return u.art === 'gruppe' ? u.name : (this.andere(u)[0] ?? '');
+    return u.art === 'gruppe' ? u.name : (this.andere(u)[0]?.name ?? '');
   }
 
   /** Wer dabei ist, nur bei Teams. */
   protected mitglieder(u: Unterhaltung): Text {
     if (u.art === 'alle') return { satz: 'mitarbeiter', werte: { n: u.personen.length } };
-    return [this.sprache.t('Du'), ...this.andere(u).map(vorname)].join(', ');
+    return [this.sprache.t('Du'), ...this.andere(u).map((p) => vorname(p.name))].join(', ');
   }
 
   protected auszug(u: Unterhaltung): string {
     if (!u.letzte) return this.sprache.t('Noch keine Nachrichten');
-    const { von } = u.letzte;
-    const wer = von === this.ich ? this.sprache.t('Du') : u.art === 'direkt' ? '' : vorname(von);
+    const { vonId, von } = u.letzte;
+    const wer = vonId === this.ich ? this.sprache.t('Du') : u.art === 'direkt' ? '' : vorname(von);
     return (wer && `${wer}: `) + auszug(u.letzte, (text) => this.sprache.t(text));
   }
 
@@ -214,29 +260,78 @@ export class Nachrichten {
   }
 
   protected neueUnterhaltung(): void {
-    this.dialog
-      .open<NeueUnterhaltung>(NeueUnterhaltungDialog, {
-        ...DIALOG,
-        autoFocus: 'input',
-        ariaLabel: this.sprache.t('Neue Unterhaltung'),
-      })
-      .closed.pipe(
-        filter((neu) => neu !== undefined),
-        switchMap(({ personen, name }) => this.nachrichten.beginnen(personen, name)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (neu) => {
-          this.stand.nimmAuf(neu);
-          this.oeffne(neu.id);
-        },
-        error: () =>
-          this.meldung.zeige('Speichern fehlgeschlagen. Bitte noch einmal versuchen.', 'hinweis'),
-      });
+    this.dialogFuer({
+      speichern: (personen, name) => this.mitMeldung(this.nachrichten.beginnen(personen, name)),
+    }).subscribe((neu) => {
+      if (!neu) return;
+      this.stand.nimmAuf(neu);
+      this.oeffne(neu.id);
+    });
   }
 
-  private andere(u: Unterhaltung): string[] {
-    return u.personen.filter((p) => p !== this.ich);
+  protected gruppeAendern(gruppe: Unterhaltung): void {
+    const vorher = { name: gruppe.name, personen: gruppe.personen.map((p) => p.id) };
+    this.dialogFuer({
+      gruppe,
+      speichern: (andere, name) => {
+        const neu = { name, personen: [this.ich!, ...andere] };
+        return this.mitMeldung(this.nachrichten.aendern(gruppe.id, vorher, neu));
+      },
+      // Auch nach „Abbrechen“: Hat jemand anderer etwas geändert, steht danach der neue Stand da.
+    }).subscribe(() => this.stand.neuLaden());
+  }
+
+  protected aeltere(): void {
+    const da = this.verlauf()?.nachrichten?.length ?? 0;
+    // Fehlt noch etwas vom letzten Mal, wird nur noch einmal geladen.
+    if (da >= this.wunsch.anzahl) {
+      this.wunsch.anzahl = Math.min(this.wunsch.anzahl + SCHRITT, HOECHSTENS);
+    }
+    this.anstoss.next(false);
+  }
+
+  private lade(id: string, leise: boolean): Observable<Geladen> {
+    if (this.wunsch.id !== id) this.wunsch = { id, anzahl: SCHRITT };
+    const bisher = this.geladen?.id === id ? this.geladen : undefined;
+    const hole = () => this.nachrichten.nachrichten(id, this.wunsch.anzahl, leise);
+    return hole().pipe(
+      switchMap((liste) => {
+        const neue = dazugekommen(bisher?.nachrichten, liste);
+        if (!neue) return of(liste);
+        this.wunsch.anzahl = Math.min(this.wunsch.anzahl + neue, HOECHSTENS);
+        return hole().pipe(defaultIfEmpty(liste));
+      }),
+      map((liste) => (this.geladen = { id, ...liste })),
+      // Ein fehlgeschlagener Aufruf endet ohne Wert.
+      defaultIfEmpty(null),
+      catchError(() => of(null)),
+      // Bei einem Ausfall bleibt stehen, was schon da war.
+      map((neu) => neu ?? bisher ?? { id, nachrichten: undefined, weitere: false }),
+    );
+  }
+
+  private dialogFuer(data: UnterhaltungDaten): Observable<Unterhaltung | undefined> {
+    return this.dialog
+      .open<Unterhaltung>(NeueUnterhaltungDialog, {
+        ...DIALOG,
+        autoFocus: 'input',
+        ariaLabel: this.sprache.t(data.gruppe ? 'Gruppe ändern' : 'Neue Unterhaltung'),
+        data,
+      })
+      .closed.pipe(takeUntilDestroyed(this.destroyRef));
+  }
+
+  private mitMeldung<T>(anfrage: Observable<T>): Observable<T> {
+    return anfrage.pipe(
+      catchError(() => {
+        this.meldung.zeige('Speichern fehlgeschlagen. Bitte noch einmal versuchen.', 'hinweis');
+        return EMPTY;
+      }),
+    );
+  }
+
+  private andere(u: Unterhaltung) {
+    return u.personen.filter((p) => p.id !== this.ich);
   }
 
   private fokussiere(wer: string): void {

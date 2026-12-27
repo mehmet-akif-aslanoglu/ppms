@@ -1,0 +1,40 @@
+/* Zusätzlich zu src/styles.css: eine schmale Spalte, zuerst für das Handy. */
+.spalte {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kopf img {
+  width: 172px;
+  max-width: 100%;
+  height: auto;
+}
+
+main,
+.stapel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Auch in zwei Zeilen lesbar, wenn die Beschriftung am Handy nicht in eine passt. */
+main .knopf {
+  white-space: normal;
+}
+
+/* Lange E-Mail-Adressen dürfen die Seite nicht breiter machen. */
+main p,
+main dd {
+  overflow-wrap: anywhere;
+}

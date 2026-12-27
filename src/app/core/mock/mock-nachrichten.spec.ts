@@ -4,6 +4,7 @@ import { Termin } from '../models';
 import { VERWEIS } from '../nachrichten';
 import { AuthService, MemberService, NachrichtenService, TerminService } from '../services';
 import { BEISPIELNACHRICHTEN } from './beispielnachrichten';
+import { MockStore } from './mock-store';
 import { provideMockServices } from './mock-services';
 
 describe('Mock-Nachrichten', () => {
@@ -17,12 +18,13 @@ describe('Mock-Nachrichten', () => {
   });
 
   const liste = () => firstValueFrom(chat.unterhaltungen());
-  const verlauf = (id: string) => firstValueFrom(chat.nachrichten(id));
+  const verlauf = async (id: string) =>
+    (await firstValueFrom(chat.nachrichten(id, 100))).nachrichten;
 
   it('Beispielnachrichten sind stimmig', () => {
     for (const u of BEISPIELNACHRICHTEN) {
       for (const n of u.nachrichten) {
-        expect(u.personen, n.id).toContain(n.von);
+        expect(u.personen, n.id).toContain(n.vonId);
         expect(n.text.split(VERWEIS).length - 1, n.id).toBe(n.verweise.length);
       }
     }
@@ -56,20 +58,53 @@ describe('Mock-Nachrichten', () => {
     await firstValueFrom(TestBed.inject(TerminService).absagen({ id: 't29' } as Termin));
     expect(await termin()).toMatchObject({ termin: { status: 'Abgesagt' } });
     await firstValueFrom(TestBed.inject(MemberService).remove('2019-200716'));
-    expect(await termin()).toMatchObject({ id: 't29', termin: null });
+    expect(await termin()).toMatchObject({ id: '', termin: null });
     expect((await verlauf('u3'))[0].verweise[0]).toMatchObject({ name: null });
   });
 
   it('beginnt mit einer Person keine zweite Unterhaltung, Gruppen sind immer neu', async () => {
     const beginne = (personen: string[], name = '') =>
       firstValueFrom(chat.beginnen(personen, name));
-    expect((await beginne(['Nazlı Şenova'])).id).toBe('u1');
-    const kerem = await beginne(['Kerem Öztepe']);
-    expect(kerem).toMatchObject({ art: 'direkt', name: '', letzte: null });
-    expect((await beginne(['Kerem Öztepe'])).id).toBe(kerem.id);
-    const gruppe = await beginne(['Taner Kumsal', 'Selin Arıkol'], 'Pension');
-    expect(gruppe).toMatchObject({ art: 'gruppe', name: 'Pension' });
+    expect((await beginne(['p3'])).id).toBe('u1');
+    const kerem = await beginne(['p4']);
+    expect(kerem).toMatchObject({ art: 'direkt', name: '', letzte: null, darfAendern: false });
+    expect((await beginne(['p4'])).id).toBe(kerem.id);
+    const gruppe = await beginne(['p2', 'p5'], 'Pension');
+    expect(gruppe).toMatchObject({ art: 'gruppe', name: 'Pension', darfAendern: true });
     expect(gruppe.id).not.toBe('u4');
     expect(await liste()).toHaveLength(7);
+  });
+
+  it('liefert die neuesten und sagt, ob es noch ältere gibt', async () => {
+    const zwei = await firstValueFrom(chat.nachrichten('u3', 2));
+    expect(zwei.nachrichten.map((n) => n.id)).toEqual(['u3-3', 'u3-4']);
+    expect(zwei.weitere).toBe(true);
+    expect((await firstValueFrom(chat.nachrichten('u3', 4))).weitere).toBe(false);
+  });
+
+  it('löscht nur eigene, und Gelesenes bleibt gelesen', async () => {
+    await firstValueFrom(chat.loeschen('u3-3')); // von Taner
+    expect(await verlauf('u3')).toHaveLength(4);
+    await firstValueFrom(chat.loeschen('u3-4')); // die eigene, bis dorthin war gelesen
+    expect(await verlauf('u3')).toHaveLength(3);
+    expect((await liste()).find((u) => u.id === 'u3')!.ungelesen).toBe(0);
+  });
+
+  it('ändert Name und Personen einer Gruppe', async () => {
+    const vorher = { name: 'Pension', personen: ['p1', 'p2', 'p5'] };
+    const neu = { name: 'Renten', personen: ['p1', 'p3'] };
+    const gruppe = await firstValueFrom(chat.aendern('u4', vorher, neu));
+    expect(gruppe.name).toBe('Renten');
+    expect(gruppe.personen.map((p) => p.name)).toEqual(['Defne Duru', 'Nazlı Şenova']);
+  });
+
+  it('hält zwei Personen mit gleichem Namen auseinander', async () => {
+    TestBed.inject(MockStore).personen.update((alle) =>
+      alle.map((p) => (p.id === 'p2' ? { ...p, name: 'Defne Duru' } : p)),
+    );
+    const u3 = (await liste()).find((u) => u.id === 'u3')!;
+    expect(u3.personen.map((p) => p.id)).toEqual(['p1', 'p2']);
+    expect((await verlauf('u3')).map((n) => n.vonId)).toEqual(['p2', 'p1', 'p2', 'p1']);
+    expect((await liste()).find((u) => u.id === 'u1')!.ungelesen).toBe(1);
   });
 });

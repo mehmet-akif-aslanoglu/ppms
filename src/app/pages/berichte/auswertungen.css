@@ -35,6 +35,12 @@
   margin-top: auto;
 }
 
+.leer {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-2);
+}
+
 /* ---------- Beratungen nach Art ---------- */
 .arten {
   display: grid;

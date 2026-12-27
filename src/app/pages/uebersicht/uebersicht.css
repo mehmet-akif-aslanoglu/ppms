@@ -86,6 +86,10 @@ header p {
   color: var(--positive);
 }
 
+.zusatz.neutral {
+  color: var(--text-2);
+}
+
 .zusatz.schlecht {
   color: var(--negative);
 }

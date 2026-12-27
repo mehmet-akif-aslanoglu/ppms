@@ -20,7 +20,7 @@
   <h2 class="klein">{{ 'Zuletzt geöffnet' | t }}</h2>
 }
 <ul id="treffer-liste" role="listbox" [attr.aria-label]="liste()?.titel ?? 'Mitglieder' | t">
-  @for (m of treffer(); track m.num; let i = $index) {
+  @for (m of treffer(); track m.year + '-' + m.num; let i = $index) {
     <li
       role="option"
       [id]="'treffer-' + i"
@@ -32,7 +32,7 @@
       <app-avatar [name]="name(m)" />
       <strong>{{ name(m) }}</strong>
       <span class="klein nowrap">{{ nr(m) }}</span>
-      <span class="klein nowrap">{{ 'SVN' | t }} {{ m.svn }}</span>
+      <span class="klein nowrap">{{ 'SVN' | t }} {{ m.svn || '–' }}</span>
     </li>
   }
 </ul>

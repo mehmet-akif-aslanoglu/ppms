@@ -74,5 +74,31 @@ describe('Antragsblatt', () => {
     druck.verein.set({ datenschutzPerson: 'Erfunden', datenschutzEmail: 'a@example.com' });
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('.druckbereich')).not.toBeNull();
+    // Das Blatt selbst wird erst jetzt nachgeladen.
+    await vi.waitFor(() =>
+      expect(fixture.nativeElement.querySelector('.druckbereich').textContent).toContain(
+        'Erfunden',
+      ),
+    );
+  });
+
+  it('druckt erst, wenn das nachgeladene Blatt im Dokument steht', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideMockServices()] });
+    let gedruckt = '';
+    vi.stubGlobal('print', () => {
+      gedruckt = document.querySelector('.druckbereich app-antragsblatt')?.textContent ?? '';
+    });
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { load: () => Promise.resolve() },
+    });
+    TestBed.createComponent(App);
+    // Beides gibt es in jsdom nicht.
+    HTMLImageElement.prototype.decode = () => Promise.resolve();
+    TestBed.inject(DruckService).druckeEinmal(ANTRAG);
+    await vi.waitFor(() => expect(gedruckt).toContain('Mitgliedsbeitrag'));
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, 'fonts');
+    Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
   });
 });

@@ -348,7 +348,10 @@ export class NeuesMitgliedSeite implements OnDestroy {
     ].join('|');
   }
 
-  /** Ein Mitglied mit gleichem Namen und Geburtsdatum, wenn davor noch nicht gewarnt wurde. */
+  /**
+   * Ein Mitglied mit gleichem Namen und Geburtsdatum, wenn davor noch nicht gewarnt wurde. Ist sein
+   * Geburtsdatum unbekannt, genügt der gleiche Name.
+   */
   private sucheGleiche(): Observable<Member | undefined> {
     const angaben = this.angaben();
     if (angaben === this.nichtDoppelt) return of(undefined);
@@ -356,7 +359,7 @@ export class NeuesMitgliedSeite implements OnDestroy {
     const suche = { vorname: vorname.trim(), nachname: nachname.trim(), svn: '', nr: '' };
     const geburt = angaben.split('|')[2];
     const istGleich = (m: Member) =>
-      m.geburt === geburt &&
+      (!m.geburt || m.geburt === geburt) &&
       einfach(m.vorname) === einfach(suche.vorname) &&
       einfach(m.nachname) === einfach(suche.nachname);
     // Die Liste kommt seitenweise. Fällt eine Seite aus, kommt nichts und es bleibt bei Schritt 1.

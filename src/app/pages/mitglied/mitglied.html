@@ -77,16 +77,22 @@
           {{ 'SVN' | t }} <strong>{{ a.member.svn || '–' }}</strong>
         </li>
         <li>
-          {{ 'Geboren' | t }} <strong>{{ a.member.geburt }}</strong>
+          {{ 'Geboren' | t }} <strong>{{ a.member.geburt || '–' }}</strong>
         </li>
-        <li>
-          <strong>{{ alter(a.member) | t }}</strong>
-        </li>
+        @if (a.member.geburt) {
+          <li>
+            <strong>{{ alter(a.member) | t }}</strong>
+          </li>
+        }
         <li>
           {{ 'Mitglied seit' | t }} <strong>{{ a.member.seit }}</strong>
         </li>
       </ul>
     </header>
+
+    @if (a.detail.datenPruefen) {
+      <app-daten-hinweis (pruefen)="datenPruefen(a)" />
+    }
 
     <section class="karte beitraege">
       <div class="beitragszeile">
@@ -331,7 +337,12 @@
                   <li class="dokument">
                     <svg lucidePaperclip></svg>
                     @if (adresse(d.id); as link) {
-                      <a [href]="link" target="_blank" rel="noopener">{{ d.name }}</a>
+                      <a
+                        [href]="link"
+                        [attr.target]="istWord(d.name) ? null : '_blank'"
+                        rel="noopener"
+                        >{{ d.name }}</a
+                      >
                     } @else {
                       <span>{{ d.name }}</span>
                     }
@@ -342,7 +353,22 @@
                 }
               </ul>
               <div class="mehr hochladen">
-                <span class="klein">{{ 'PDF oder Foto, bis 10 MB' | t }}</span>
+                <button
+                  type="button"
+                  class="knopf umbruch"
+                  [disabled]="laedtHoch()"
+                  (click)="dokument.click()"
+                >
+                  <svg lucideUpload></svg>
+                  {{ 'Dokument hochladen' | t }}
+                </button>
+                <input
+                  #dokument
+                  type="file"
+                  hidden
+                  [accept]="dokumentDateien"
+                  (change)="dokumentHochladen(dokument)"
+                />
                 <button
                   type="button"
                   class="knopf umbruch"
@@ -359,6 +385,8 @@
                   [accept]="antragDateien"
                   (change)="antragHochladen(auswahl)"
                 />
+                <!-- In eigener Zeile, unter beiden Knöpfen. -->
+                <p class="klein" style="width: 100%">{{ 'PDF, Foto oder Word, bis 10 MB' | t }}</p>
                 @if (dateiFehler(); as text) {
                   <p class="feld-fehler" role="alert">{{ text | t }}</p>
                 }

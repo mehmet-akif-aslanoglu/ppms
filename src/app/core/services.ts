@@ -8,6 +8,7 @@ import {
   DateiAngaben,
   Dienst,
   GeloeschteDatei,
+  GruppenAngaben,
   Ordner,
   OrdnerAngaben,
   Leistung,
@@ -17,8 +18,10 @@ import {
   NeueAufgabe,
   NeueBeratung,
   Nachricht,
+  Nachrichtenliste,
   NeueLeistung,
   NeueNachricht,
+  Personenangaben,
   NeueSperre,
   NeuerZugang,
   NeuerTermin,
@@ -40,8 +43,8 @@ import { MemberFilter } from './suche';
 /**
  * Die Schnittstelle zwischen Oberfläche und Daten. Komponenten kennen nur diese Klassen.
  * Welche Umsetzung dahinter steckt, entscheidet allein core/dienste.ts:
- * in der Demo die Beispieldaten im Speicher (core/mock), im Build „backend“ für Anmeldung und
- * Mitglieder HTTP-Aufrufe an FastAPI (core/http).
+ * in der Demo die Beispieldaten im Speicher (core/mock), im Build „backend“ HTTP-Aufrufe an
+ * FastAPI (core/http).
  *
  * Jedes Observable liefert wie HttpClient genau einen Wert und ist dann fertig.
  * Nach dem Speichern kommt die aktualisierte Akte zurück.
@@ -57,11 +60,23 @@ export interface Sitzung {
   rechte: string[];
 }
 
+/** Der Server will zuerst den Code, den er per E-Mail geschickt hat. */
+export interface CodeNoetig {
+  /** Geheim, nur im Speicher behalten. */
+  vorgang: string;
+  /** Wohin der Code ging, verkürzt: „d…@example.com“. */
+  an: string;
+}
+
+export type Anmeldung = 'angemeldet' | 'falsch' | CodeNoetig;
+
 export abstract class AuthService {
   /** Wer gerade angemeldet ist, oder null. */
   abstract readonly sitzung: Signal<Sitzung | null>;
-  /** Liefert false, wenn Benutzername oder Passwort nicht stimmen. */
-  abstract login(benutzername: string, passwort: string): Observable<boolean>;
+  /** „falsch“: Benutzername oder Passwort stimmen nicht. */
+  abstract login(benutzername: string, passwort: string): Observable<Anmeldung>;
+  /** Der zweite Schritt. „falsch“: Der Code stimmt nicht, ist abgelaufen oder schon verwendet. */
+  abstract codeEinloesen(vorgang: string, code: string): Observable<'angemeldet' | 'falsch'>;
   abstract logout(): Observable<void>;
 }
 
@@ -103,6 +118,8 @@ export abstract class MemberService {
     unterschrieben: boolean,
     datei: File | null,
   ): Observable<MemberAkte>;
+  /** Legt eine Datei zu den Dokumenten, am Antrag ändert das nichts. */
+  abstract dokumentAblegen(key: string, datei: File): Observable<MemberAkte>;
   /** Wo sich die Datei zu einem Dokument abrufen lässt, oder null, wenn es sie nicht gibt. */
   abstract dokumentAdresse(key: string, id: string): string | null;
   abstract addBeratung(key: string, beratung: NeueBeratung): Observable<MemberAkte>;
@@ -114,6 +131,8 @@ export abstract class MemberService {
     vorher: Stammdaten,
     neu: Stammdaten,
   ): Observable<MemberAkte>;
+  /** Speichert die verglichenen Angaben, danach ist der Hinweis „Daten prüfen“ weg. */
+  abstract datenGeprueft(key: string, angaben: Personenangaben): Observable<MemberAkte>;
   abstract remove(key: string): Observable<void>;
 }
 
@@ -180,18 +199,30 @@ export abstract class TerminService {
 
 /** Der Chat zwischen den Mitarbeiter:innen. Man sieht nur Unterhaltungen, bei denen man dabei ist. */
 export abstract class NachrichtenService {
-  /** Die mit der neuesten Nachricht zuerst. */
-  abstract unterhaltungen(): Observable<Unterhaltung[]>;
-  /** Die älteste zuerst. Nach einem Jahr sind Nachrichten gelöscht. */
-  abstract nachrichten(unterhaltungId: string): Observable<Nachricht[]>;
+  /** Die mit der neuesten Nachricht zuerst. `leise`: ohne Fehlermeldung. */
+  abstract unterhaltungen(leise?: boolean): Observable<Unterhaltung[]>;
+  /** Die neuesten `anzahl`, die älteste davon zuerst. Nach einem Jahr sind Nachrichten gelöscht. */
+  abstract nachrichten(
+    unterhaltungId: string,
+    anzahl: number,
+    leise?: boolean,
+  ): Observable<Nachrichtenliste>;
   abstract senden(unterhaltungId: string, neu: NeueNachricht): Observable<Nachricht>;
   /** Merkt, dass alles bis zu dieser Nachricht gelesen ist. */
   abstract gelesen(unterhaltungId: string, nachrichtId: string): Observable<void>;
   /**
-   * Mit einer Person: die Direktnachrichten mit ihr, auch wenn es sie schon gibt.
+   * Die ids der anderen. Mit einer Person: die Direktnachrichten mit ihr, auch wenn es sie schon gibt.
    * Mit mehreren: eine neue Gruppe, dann braucht sie einen Namen.
    */
   abstract beginnen(personen: string[], name: string): Observable<Unterhaltung>;
+  /** Name und Personen einer Gruppe. `vorher` ist, was zu sehen war. */
+  abstract aendern(
+    unterhaltungId: string,
+    vorher: GruppenAngaben,
+    neu: GruppenAngaben,
+  ): Observable<Unterhaltung>;
+  /** Nur eigene. Die Nachricht verschwindet für alle. */
+  abstract loeschen(nachrichtId: string): Observable<void>;
 }
 
 export interface ErledigteAufgaben {
@@ -260,15 +291,33 @@ export abstract class StatsService {
   abstract overview(): Observable<Statistik>;
 }
 
+export interface MitgliedZeile {
+  year: number;
+  num: number;
+  vorname: string;
+  nachname: string;
+  geburt: string;
+  svn: string;
+  adresse: string;
+  mobil: string;
+  email: string;
+  seit: string;
+  status: MemberStatus;
+}
+
 export interface ZahlungsZeile {
-  member: Member;
+  year: number;
+  num: number;
+  /** Beide "" bei gelöschten Mitgliedern. */
+  vorname: string;
+  nachname: string;
   zahlung: Payment;
 }
 
 /** Daten für die Berichte. Beide Grenzen des Zeitraums zählen mit. */
 export abstract class ReportService {
   /** Mitglieder, die im Zeitraum eingetreten sind. */
-  abstract members(von: string, bis: string): Observable<MemberAkte[]>;
+  abstract members(von: string, bis: string): Observable<MitgliedZeile[]>;
   /** Zahlungen, deren Zahlungsdatum im Zeitraum liegt. */
   abstract payments(von: string, bis: string): Observable<ZahlungsZeile[]>;
 }

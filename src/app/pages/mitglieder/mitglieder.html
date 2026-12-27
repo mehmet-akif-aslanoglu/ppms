@@ -38,7 +38,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (m of l.treffer; track m.num) {
+            @for (m of l.treffer; track m.year + '-' + m.num) {
               <tr>
                 <td class="nowrap" [attr.data-titel]="'Mitgliedsnr.' | t">
                   <span>
@@ -49,13 +49,17 @@
                   <span class="name">
                     <app-avatar [name]="name(m)" />
                     <a [routerLink]="['/mitglieder', key(m)]">
-                      <app-treffer [text]="m.vorname" [suche]="l.filter.vorname" />&ngsp;
+                      @if (m.vorname) {
+                        <app-treffer [text]="m.vorname" [suche]="l.filter.vorname" />&ngsp;
+                      }
                       <app-treffer [text]="m.nachname" [suche]="l.filter.nachname" />
                     </a>
                   </span>
                 </td>
-                <td class="nowrap geburt" [attr.data-titel]="'Geburtsdatum' | t">{{ m.geburt }}</td>
-                <td class="nowrap" [attr.data-titel]="'SVN' | t">{{ m.svn }}</td>
+                <td class="nowrap geburt" [attr.data-titel]="'Geburtsdatum' | t">
+                  {{ m.geburt || '–' }}
+                </td>
+                <td class="nowrap" [attr.data-titel]="'SVN' | t">{{ m.svn || '–' }}</td>
                 <td class="ort" [attr.data-titel]="'Wohnort' | t">{{ m.plz }} {{ m.ort }}</td>
                 <td [attr.data-titel]="'beitraegeSpanne' | satz: jahre">
                   <app-marken [member]="m" />

@@ -14,7 +14,7 @@
       <span [style.left.%]="(wert / max()) * 100">{{ wert | zahl }}</span>
     }
   </div>
-  @for (zeile of zeilen(); track zeile.name; let z = $index) {
+  @for (zeile of zeilen(); track $index; let z = $index) {
     <div class="zeile" role="group" [attr.aria-label]="zeile.name + ': ' + zeile.summe">
       <span class="name">{{ zeile.name }}</span>
       <div class="bahn">

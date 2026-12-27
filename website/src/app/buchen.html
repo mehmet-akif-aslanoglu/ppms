@@ -1,0 +1,199 @@
+<h1>{{ 'Termin buchen' | t }}</h1>
+
+@if (gesendet()) {
+  <p class="karte" tabindex="-1" role="status" #erfolg>
+    {{ 'emailOeffnen' | satz: { an: gesendet() } }}
+  </p>
+} @else if (ladeFehler() !== null) {
+  <div class="karte stapel">
+    <p role="alert">{{ fehlertext(ladeFehler()!) | t }}</p>
+    @if (ladeFehler() !== 'buchung_aus') {
+      <button type="button" class="knopf" (click)="ladeLeistungen()">
+        {{ 'Noch einmal versuchen' | t }}
+      </button>
+    }
+  </div>
+} @else if (!leistungen()) {
+  <p role="status">{{ 'Wird geladen …' | t }}</p>
+} @else {
+  <form class="stapel" [formGroup]="form" (ngSubmit)="senden()" novalidate>
+    <section class="karte stapel" aria-labelledby="titel-leistung">
+      <h2 id="titel-leistung">{{ 'Worum geht es?' | t }}</h2>
+      <div class="feld" data-feld="leistungId">
+        <label for="leistung">{{ 'Leistung' | t }} <span aria-hidden="true">*</span></label>
+        <select
+          class="eingabe"
+          id="leistung"
+          formControlName="leistungId"
+          aria-required="true"
+          [attr.aria-invalid]="versucht() && form.controls.leistungId.invalid ? true : null"
+          [attr.aria-describedby]="
+            versucht() && form.controls.leistungId.invalid ? 'leistung-fehler' : null
+          "
+        >
+          <option value="" disabled>{{ 'Bitte wählen' | t }}</option>
+          @for (gruppe of gruppen(); track gruppe.name) {
+            <optgroup [label]="gruppe.name | t">
+              @for (l of gruppe.leistungen; track l.id) {
+                <option [value]="l.id">
+                  {{ l.name | t }} · {{ 'minuten' | satz: { n: l.dauer } }}
+                </option>
+              }
+            </optgroup>
+          }
+        </select>
+        @if (versucht() && form.controls.leistungId.invalid) {
+          <p class="feld-fehler" id="leistung-fehler">{{ 'Bitte ausfüllen' | t }}</p>
+        }
+      </div>
+    </section>
+
+    <section class="karte stapel" aria-labelledby="titel-zeit" data-feld="zeit">
+      <h2 id="titel-zeit">{{ 'Tag und Uhrzeit' | t }}</h2>
+      @if (!form.controls.leistungId.value) {
+        <p class="klein">{{ 'Bitte zuerst oben wählen, worum es geht.' | t }}</p>
+      } @else {
+        @if (sichtbar().length) {
+          <div class="auswahl tage" role="group" [attr.aria-label]="'Freie Tage' | t">
+            @for (tag of sichtbar(); track tag.datum) {
+              <button
+                type="button"
+                class="knopf"
+                [attr.aria-pressed]="tag.datum === datum()"
+                (click)="waehleTag(tag.datum)"
+              >
+                {{ sprache.tagKurz(tag.datum) }}
+              </button>
+            }
+          </div>
+        }
+        @if (laedtZeiten()) {
+          <p role="status">{{ 'Wird geladen …' | t }}</p>
+        } @else if (zeitenFehler() !== null) {
+          <p role="alert">{{ fehlertext(zeitenFehler()!) | t }}</p>
+          <button
+            type="button"
+            class="knopf"
+            (click)="ladeZeiten(sichtbar().length ? 'weitere' : 'anfang')"
+          >
+            {{ 'Noch einmal versuchen' | t }}
+          </button>
+        } @else if (!tage().length) {
+          <p role="status">
+            {{ 'Derzeit gibt es keine freien Zeiten. Bitte im Verein nachfragen.' | t }}
+          </p>
+        } @else if (gibtMehr()) {
+          <button type="button" class="knopf still" (click)="weitereTage()">
+            {{ 'Weitere Tage' | t }}
+          </button>
+        }
+        @if (zeiten().length) {
+          <h3>{{ sprache.tagLang(datum()) }}</h3>
+          <div class="auswahl uhrzeiten" role="group" [attr.aria-label]="'Freie Uhrzeiten' | t">
+            @for (zeit of zeiten(); track zeit) {
+              <button
+                type="button"
+                class="knopf"
+                [attr.aria-pressed]="zeit === von()"
+                (click)="von.set(zeit)"
+              >
+                {{ zeit }}
+              </button>
+            }
+          </div>
+        }
+      }
+      @if (versucht() && !von()) {
+        <p class="feld-fehler" role="alert">{{ 'Bitte Tag und Uhrzeit wählen' | t }}</p>
+      }
+    </section>
+
+    <section class="karte stapel" aria-labelledby="titel-daten">
+      <h2 id="titel-daten">{{ 'Ihre Daten' | t }}</h2>
+      <app-textfeld
+        data-feld="name"
+        label="Name"
+        autocomplete="name"
+        [hoechstens]="100"
+        [control]="form.controls.name"
+      />
+      <app-textfeld
+        data-feld="telefon"
+        label="Telefon"
+        art="tel"
+        autocomplete="tel"
+        [hoechstens]="50"
+        [control]="form.controls.telefon"
+      />
+      <app-textfeld
+        data-feld="email"
+        label="E-Mail"
+        art="email"
+        autocomplete="email"
+        [hoechstens]="200"
+        [control]="form.controls.email"
+      />
+      <div class="feld">
+        <label for="nachricht">{{ 'Nachricht' | t }} ({{ 'freiwillig' | t }})</label>
+        <textarea
+          class="eingabe"
+          id="nachricht"
+          formControlName="nachricht"
+          maxlength="500"
+          aria-describedby="nachricht-hinweis"
+        ></textarea>
+        <p class="klein" id="nachricht-hinweis">
+          {{
+            'Bitte keine Sozialversicherungsnummer und keine Gesundheitsangaben hineinschreiben.'
+              | t
+          }}
+        </p>
+      </div>
+    </section>
+
+    <section class="karte stapel">
+      <details>
+        <summary>{{ 'Datenschutz: Was wird gespeichert?' | t }}</summary>
+        <p>
+          {{
+            'Für die Buchung werden Name, Telefonnummer, E-Mail-Adresse, der Termin und Ihre Nachricht gespeichert.'
+              | t
+          }}
+          {{ 'Damit wird der Termin geplant und Sie können dazu erreicht werden.' | t }}
+          {{ '1 Jahr nach dem Termin wird alles gelöscht.' | t }}
+          {{ 'Fragen dazu bitte im Verein nachfragen.' | t }}
+        </p>
+      </details>
+      <div data-feld="datenschutz">
+        <label class="haken">
+          <input
+            type="checkbox"
+            formControlName="datenschutz"
+            aria-required="true"
+            [attr.aria-invalid]="versucht() && form.controls.datenschutz.invalid ? true : null"
+          />
+          <span>{{
+            'Ich habe den Hinweis zum Datenschutz gelesen und bin einverstanden.' | t
+          }}</span>
+        </label>
+        @if (versucht() && form.controls.datenschutz.invalid) {
+          <p class="feld-fehler" role="alert">{{ 'Bitte bestätigen' | t }}</p>
+        }
+      </div>
+    </section>
+
+    @if (meldung() !== null) {
+      <p class="feld-fehler" role="alert">
+        {{
+          (meldung() === 'vergeben'
+            ? 'Diese Zeit ist leider gerade vergeben worden. Bitte eine andere wählen.'
+            : fehlertext(meldung()!, 'buchen')
+          ) | t
+        }}
+      </p>
+    }
+    <button type="submit" class="knopf primaer" [attr.aria-disabled]="sendet()">
+      {{ 'Termin buchen' | t }}
+    </button>
+  </form>
+}

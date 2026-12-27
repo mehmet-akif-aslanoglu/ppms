@@ -8,7 +8,7 @@ const nummer = (key: string): string => key.replace('-', ' ');
 export function verweisText(v: Verweis): string {
   if (v.art === 'mitglied') {
     if (v.name === null) return 'Gelöschtes Mitglied';
-    return v.name ? `${v.name} · ${nummer(v.id)}` : nummer(v.id);
+    return `${v.name} · ${nummer(v.id)}`;
   }
   return v.termin ? `${v.termin.datum}, ${v.termin.von} · ${v.termin.name}` : 'Gelöschter Termin';
 }

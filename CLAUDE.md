@@ -35,16 +35,20 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 - Wer wieder eintritt, bekommt kein neues Mitglied, das alte wird wieder aktiv.
 - Mitarbeiter:innen tragen Termine zwischen 8 und 17 Uhr ein.
 - Farbe und Schrift wählt jede Person selbst, weil die Mitarbeiter:innen Verschiedenes wollten. Standard sind Türkis und Inter.
-- Der Chat „Nachrichten“ ist nur für Mitarbeiter:innen, mit Team-Chats und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Nachrichten werden nach 1 Jahr gelöscht.
+- Der Chat „Nachrichten“ ist nur für Mitarbeiter:innen, mit Team-Chats und Direktnachrichten. `/` fügt einen Termin ein, `\` ein Mitglied. Nachrichten werden nach 1 Jahr gelöscht. Gruppen legen alle an, ändern dürfen sie nur, wer sie angelegt hat, und Admins. Wer neu dazukommt, sieht keine alten Nachrichten.
+- Website für Kund:innen: alles auf einer Seite, ohne Konto. Ein Termin gilt erst nach dem Bestätigen über den Link in der E-Mail. Online ist sie noch nicht.
+- Kennzahlen vergleichen mit dem Vorjahr nur bis zum selben Tag. Listen aus den Berichten exportieren nur Admins.
 - Im Chat haben die Nachrichten möglichst viel Platz: am Computer lässt sich die Liste ausblenden, am Handy fehlt im offenen Chat die Tab-Leiste. Die randlose Variante wurde verworfen, sie wirkte überladen.
+- Fehlen bei einem Mitglied Vorname oder Geburtsdatum oder sind sie unsicher, steht in der Akte der Hinweis „Daten prüfen“. Weg geht er nur über „Prüfen“, wenn alle drei Angaben eingetragen sind. „Stammdaten ändern“ lässt ihn stehen. Beim Anlegen bleiben Vorname und Geburtsdatum Pflicht.
+- Eindeutig ist eine Mitgliedsnummer nur mit dem Jahr. Listen verwenden als `track` immer beides.
+- Offene Beiträge zählen frühestens ab 2020 (`ERSTES_JAHR` in `beitraege.ts`, im Backend gleich).
+- In die Akte kommen PDF, Fotos und Word. Word wird heruntergeladen, nicht angezeigt. Der Antrag bleibt PDF oder Foto.
 
 **Offen**
 
 - Jahresbeitrag ab 2028, eine Erhöhung ist vorgesehen.
-- Chat: Es fehlt noch das Backend. Gruppen legen alle an, ändern dürfen sie nur, wer sie angelegt hat, und Admins.
 - Den Chat auf einem echten Handy und iPad ausprobieren, vor allem mit offener Bildschirmtastatur.
-- Fehlermeldungen beim Laden fehlen noch bei den Zahlen der Übersicht, den Berichten und den Nachrichten. Kommen diese ans Backend, sind sie automatisch da.
-- Website für Kund:innen mit Online-Buchung, SMS an Kund:innen.
+- SMS an Kund:innen und für den Code beim Anmelden.
 - Später möglich: wiederkehrende Aufgaben, Aufgaben direkt aus Akte oder Chat, Dateien anheften, Berichte nach Jahr und zum Drucken.
 - Weitere Ideen für die Übersicht: wer heute im Dienst ist, Auslastung der Woche, nächste Schließtage.
 - Den Zoom im Kalender auf einem echten iPad ausprobieren. In Safari am Mac geht er vermutlich nur über die Knöpfe.
@@ -52,11 +56,11 @@ Aktuell halten: Neue Entscheidungen eintragen, Erledigtes und Überholtes lösch
 **Backend**
 
 - Das Frontend hat genug Funktionen. Neue kommen erst wieder dazu, wenn das Backend steht.
-- Anmeldung, Mitglieder, Aufgaben, Dateien, Leistungen, Dienstplan und Termine sind angeschlossen, aber nur mit der Build-Konfiguration `backend`, siehe README. Danach kommen Übersicht und Berichte, der Chat zum Schluss. Danach die Website für Kund:innen.
+- Alles ist angeschlossen, aber nur mit der Build-Konfiguration `backend`, siehe README. Dort gibt es keine Beispieldaten.
 - Das Backend hat ein eigenes, privates Repository. Nichts davon gehört hierher.
 - Die öffentliche Seite auf GitHub Pages ist eine Demo und bleibt bei den Beispieldaten. Sie darf weder kaputtgehen noch echte Daten zeigen.
 - Ein Link zu einem Dokument zeigt bei abgelaufener Anmeldung nur die Fehlerantwort des Servers.
-- Noch nicht möglich: Notizen und Sperrliste lassen sich nur ansehen, ein Dokument nicht löschen. Der Status einer Beratung lässt sich nicht ändern. Die Nachrichten verwenden noch die feste Liste `BERATER` und erkennen Personen am Namen.
+- Noch nicht möglich: Notizen und Sperrliste lassen sich nur ansehen, ein Dokument nicht löschen. Der Status einer Beratung lässt sich nicht ändern.
 - Bevor echte Daten hineinkommen, müssen Hosting, Sicherungen und die Übernahme der alten Daten fertig umgesetzt sein.
 
 ## Daten und Datenschutz

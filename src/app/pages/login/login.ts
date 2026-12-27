@@ -1,44 +1,61 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs';
 import { DEMO_LOGIN, IST_DEMO } from '../../core/demo';
-import { AuthService } from '../../core/services';
-import { TPipe } from '../../i18n/pipes';
-import { pflicht } from '../../shared/pruefungen';
+import { AuthService, CodeNoetig } from '../../core/services';
+import { SatzPipe, TPipe } from '../../i18n/pipes';
+import { MeldungService } from '../../shared/meldung';
+import { codeGueltig, ohneLeerzeichen, pflicht, fehler } from '../../shared/pruefungen';
 import { Sprachumschalter } from '../../shared/sprachumschalter';
 import { Textfeld } from '../../shared/textfeld';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, Textfeld, Sprachumschalter, TPipe],
+  imports: [ReactiveFormsModule, Textfeld, Sprachumschalter, TPipe, SatzPipe],
   template: `
     <main>
-      <form class="karte" [formGroup]="form" (ngSubmit)="anmelden()">
+      <form class="karte" [formGroup]="form" (ngSubmit)="schritt() ? loeseCodeEin() : anmelden()">
         <img src="logo-perspektive.png" width="1024" height="191" alt="Perspektive" />
         <div class="kopf">
           <h1>{{ 'Willkommen' | t }}</h1>
           <app-sprachumschalter />
         </div>
-        <app-textfeld
-          label="Benutzername"
-          autocomplete="username"
-          [control]="form.controls.benutzername"
-        />
-        <app-textfeld
-          label="Passwort"
-          art="passwort"
-          autocomplete="current-password"
-          [control]="form.controls.passwort"
-        />
-        @if (falsch()) {
-          <p class="feld-fehler" role="alert">
-            {{ 'Benutzername oder Passwort stimmt nicht' | t }}
-          </p>
-        }
-        <button type="submit" class="knopf primaer">{{ 'Anmelden' | t }}</button>
-        @if (istDemo) {
-          <p class="klein">{{ 'Prototyp · Demo-Zugang ist schon eingetragen' | t }}</p>
+        @if (schritt(); as s) {
+          <p class="an" role="status">{{ 'codeGeschickt' | satz: { an: s.an } }}</p>
+          <app-textfeld
+            label="Code"
+            autocomplete="one-time-code"
+            [ziffern]="true"
+            [control]="code"
+          />
+          <button type="submit" class="knopf primaer">{{ 'Anmelden' | t }}</button>
+          <button type="button" class="knopf" (click)="neuerCode()">
+            {{ 'Neuen Code schicken' | t }}
+          </button>
+          <button type="button" class="knopf still" (click)="zurueck()">{{ 'Zurück' | t }}</button>
+        } @else {
+          <app-textfeld
+            label="Benutzername"
+            autocomplete="username"
+            [control]="form.controls.benutzername"
+          />
+          <app-textfeld
+            label="Passwort"
+            art="passwort"
+            autocomplete="current-password"
+            [control]="form.controls.passwort"
+          />
+          @if (falsch()) {
+            <p class="feld-fehler" role="alert">
+              {{ 'Benutzername oder Passwort stimmt nicht' | t }}
+            </p>
+          }
+          <button type="submit" class="knopf primaer">{{ 'Anmelden' | t }}</button>
+          @if (istDemo) {
+            <p class="klein">{{ 'Prototyp · Demo-Zugang ist schon eingetragen' | t }}</p>
+          }
         }
       </form>
     </main>
@@ -77,6 +94,9 @@ import { Textfeld } from '../../shared/textfeld';
     p.klein {
       text-align: center;
     }
+    .an {
+      overflow-wrap: anywhere;
+    }
     @media (max-width: 767px) {
       .karte {
         padding: 24px 20px;
@@ -108,6 +128,9 @@ import { Textfeld } from '../../shared/textfeld';
 export class Login {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly meldung = inject(MeldungService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly istDemo = IST_DEMO;
 
@@ -116,22 +139,80 @@ export class Login {
     benutzername: [DEMO_LOGIN.benutzername, pflicht],
     passwort: [DEMO_LOGIN.passwort, pflicht],
   });
+  protected readonly code = inject(NonNullableFormBuilder).control('', codeGueltig);
   protected readonly falsch = signal(false);
+  /** Der zweite Schritt mit Code, sonst null. Nur im Speicher. */
+  protected readonly schritt = signal<CodeNoetig | null>(null);
   /** Sonst wäre ein Doppelklick am Server ein zweiter Fehlversuch. */
   private laeuft = false;
+
+  constructor() {
+    ohneLeerzeichen(this.code).pipe(takeUntilDestroyed()).subscribe();
+  }
 
   protected anmelden(): void {
     this.falsch.set(false);
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.laeuft) return;
+    if (this.form.invalid) return;
+    this.schicke();
+  }
+
+  protected neuerCode(): void {
+    this.schicke(true);
+  }
+
+  protected loeseCodeEin(): void {
+    this.code.markAsTouched();
+    const schritt = this.schritt();
+    if (!schritt || this.code.invalid || this.laeuft) return;
+    this.laeuft = true;
+    this.auth
+      .codeEinloesen(schritt.vorgang, this.code.value)
+      .pipe(finalize(() => (this.laeuft = false)))
+      .subscribe((ergebnis) => {
+        if (ergebnis === 'angemeldet') this.fertig();
+        else this.code.setErrors(fehler('Der Code stimmt nicht oder ist abgelaufen'));
+      });
+  }
+
+  protected zurueck(): void {
+    this.schritt.set(null);
+    this.code.reset();
+    this.form.controls.passwort.reset('');
+  }
+
+  /** Benutzername und Passwort schicken, auch für einen neuen Code. */
+  private schicke(nochmal = false): void {
+    if (this.laeuft) return;
     this.laeuft = true;
     const { benutzername, passwort } = this.form.getRawValue();
     this.auth
       .login(benutzername, passwort)
       .pipe(finalize(() => (this.laeuft = false)))
-      .subscribe((ok) => {
-        if (ok) this.router.navigateByUrl('/');
-        else this.falsch.set(true);
+      .subscribe((ergebnis) => {
+        if (ergebnis === 'angemeldet') this.fertig();
+        else if (ergebnis === 'falsch') {
+          // Beim neuen Code: Das Passwort gilt nicht mehr, also zurück.
+          if (this.schritt()) this.zurueck();
+          this.falsch.set(true);
+        } else {
+          this.schritt.set(ergebnis);
+          this.code.reset();
+          if (nochmal) this.meldung.zeige('Neuer Code geschickt');
+          this.fokussiereCode();
+        }
       });
+  }
+
+  private fertig(): void {
+    this.zurueck();
+    this.router.navigateByUrl('/');
+  }
+
+  private fokussiereCode(): void {
+    afterNextRender(
+      () => this.host.querySelector<HTMLElement>('input[autocomplete=one-time-code]')?.focus(),
+      { injector: this.injector },
+    );
   }
 }
