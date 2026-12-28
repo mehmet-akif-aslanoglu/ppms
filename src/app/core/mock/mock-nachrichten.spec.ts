@@ -98,6 +98,20 @@ describe('Mock-Nachrichten', () => {
     expect(gruppe.personen.map((p) => p.name)).toEqual(['Defne Duru', 'Nazlı Şenova']);
   });
 
+  it('lässt in einer fremden Gruppe nur hinzufügen, nicht umbenennen oder entfernen', async () => {
+    TestBed.inject(MockStore).unterhaltungen.update((alle) =>
+      alle.map((u) => (u.id === 'u4' ? { ...u, angelegtVonId: 'p2' } : u)),
+    );
+    const vorher = { name: 'Pension', personen: ['p1', 'p2', 'p5'] };
+    const aendere = (name: string, personen: string[]) =>
+      firstValueFrom(chat.aendern('u4', vorher, { name, personen }));
+    await expect(aendere('Renten', vorher.personen)).rejects.toThrow();
+    await expect(aendere('Pension', ['p1', 'p2', 'p3'])).rejects.toThrow();
+    const gruppe = await aendere('Pension', [...vorher.personen, 'p3']);
+    expect(gruppe.personen).toHaveLength(4);
+    expect(gruppe.darfAendern).toBe(false);
+  });
+
   it('hält zwei Personen mit gleichem Namen auseinander', async () => {
     TestBed.inject(MockStore).personen.update((alle) =>
       alle.map((p) => (p.id === 'p2' ? { ...p, name: 'Defne Duru' } : p)),

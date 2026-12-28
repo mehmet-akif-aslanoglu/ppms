@@ -5,30 +5,50 @@
 /* ---------- Filter: ab 1200px alle vier in einer Reihe ---------- */
 .filter {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
-  gap: 16px;
+  gap: 12px;
+}
+
+/* Ganz schmal passt „0000 TTMMJJ“ nicht in die halbe Breite. */
+@media (max-width: 379px) {
+  .filter app-textfeld:nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (min-width: 768px) {
   .filter {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .filter .knopf {
-    justify-self: start;
+    gap: 16px;
   }
 }
 
 @media (min-width: 1200px) {
   .filter {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 .ueberschrift {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-bottom: -8px;
   font-weight: 600;
   color: var(--text-2);
+}
+
+.ueberschrift p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Er ragt in den Abstand darüber und darunter. So rückt die Liste nicht, wenn er erscheint. */
+.ueberschrift .knopf {
+  flex: none;
+  margin-block: -12px;
+  padding: 0 12px;
+  color: var(--accent);
 }
 
 /* ---------- Tabelle ---------- */
@@ -36,13 +56,87 @@
   container-type: inline-size;
 }
 
+/* Die Titel bleiben unter der oberen Leiste stehen, mit „hidden“ ginge das nicht. */
+@media (min-width: 768px) {
+  .tabellen-karte {
+    overflow: clip;
+  }
+
+  .tabelle th {
+    position: sticky;
+    top: 72px;
+    z-index: 1;
+  }
+}
+
 .tabelle td {
   font-size: 16px;
 }
 
 /* Namen bekommen Platz vom Wohnort, damit die Zeilen gleich hoch bleiben */
-.tabelle th:nth-child(2) {
-  width: 184px;
+.tabelle .nachname {
+  width: 200px;
+}
+
+/* Damit lange Namen möglichst nur am Bindestrich umbrechen */
+.tabelle .vorname {
+  min-width: 116px;
+}
+
+.tabelle .vorname,
+.name a {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Sortieren: am Computer über die Überschriften, am Handy über die Auswahl ---------- */
+.tabelle .sortierbar {
+  padding: 0;
+}
+
+.sortierbar button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+  text-align: left;
+}
+
+.sortierbar:first-child button {
+  padding-left: 20px;
+}
+
+.sortierbar:last-child button {
+  padding-right: 20px;
+}
+
+/* Die Karte schneidet ab, was über den Rand steht. */
+.sortierbar button:focus-visible {
+  outline-offset: -3px;
+}
+
+.sortierbar[aria-sort] button {
+  color: var(--text);
+}
+
+.moeglich {
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .sortierbar button:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+}
+
+.sortieren,
+.nur-karte {
+  display: none;
 }
 
 .eintritt {
@@ -78,7 +172,7 @@ tbody tr {
 }
 
 .name a:focus-visible::after {
-  outline: 3px solid var(--accent-bright);
+  outline: 3px solid var(--fokus);
   outline-offset: -3px;
   border-radius: 8px;
 }
@@ -87,16 +181,30 @@ tbody tr:hover {
   background: var(--page);
 }
 
-/* Wird es enger, verschwindet zuerst der Wohnort, dann das Geburtsdatum, nie Beiträge oder Status. */
+/*
+ * Wird es enger, verschwindet zuerst der Wohnort, dann das Geburtsdatum, nie Beiträge oder Status.
+ * Ganz eng fehlen auch die Kreise mit den Initialen und die Zeichen der übrigen Überschriften.
+ */
 @media (min-width: 768px) {
-  @container (max-width: 859px) {
+  @container (max-width: 1019px) {
     .ort {
       display: none;
     }
   }
 
-  @container (max-width: 739px) {
+  @container (max-width: 899px) {
     .geburt {
+      display: none;
+    }
+  }
+
+  @container (max-width: 779px) {
+    .tabelle .nachname {
+      width: 148px;
+    }
+
+    app-avatar,
+    .moeglich {
       display: none;
     }
   }
@@ -112,14 +220,88 @@ tbody tr:hover {
 }
 
 .leer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   padding: 48px 24px;
   text-align: center;
   color: var(--text-2);
 }
 
-/* In der Karten-Ansicht steht der Name oben, danach Nummer und Rest */
+.leer p {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.leer .knopf {
+  color: var(--text);
+}
+
+/*
+ * Am Handy kurze Karten, damit mehr Personen auf den Bildschirm passen: Name und Status, darunter
+ * Nummer und Geburtsdatum, darunter die Beiträge. SVN und Wohnort stehen in der Akte.
+ */
 @media (max-width: 767px) {
+  .tabelle.als-karten tbody tr {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0 8px;
+    padding: 12px 16px;
+  }
+
   .kartentitel {
-    order: -1;
+    grid-area: 1 / 1 / 2 / 3;
+  }
+
+  .status {
+    grid-area: 1 / 3;
+  }
+
+  .nummer {
+    grid-area: 2 / 1;
+  }
+
+  .tabelle.als-karten .geburt {
+    grid-area: 2 / 2 / 3 / 4;
+    gap: 8px;
+    justify-content: flex-start;
+  }
+
+  .geburt::before {
+    content: '·';
+  }
+
+  .tabelle.als-karten .beitraege {
+    grid-area: 3 / 1 / 4 / 4;
+    justify-content: flex-start;
+  }
+
+  .tabelle .svn,
+  .tabelle .ort,
+  .name app-avatar {
+    display: none;
+  }
+
+  .nur-karte {
+    display: inline;
+  }
+
+  /* Die Überschriften sind hier unsichtbar, ihre Knöpfe sollen auch keinen Fokus bekommen. */
+  .tabelle thead,
+  .tabelle .vorname {
+    display: none;
+  }
+
+  .sortieren {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sortieren .knopf {
+    padding: 0 16px;
   }
 }

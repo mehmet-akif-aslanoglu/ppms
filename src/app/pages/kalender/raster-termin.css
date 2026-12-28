@@ -30,6 +30,7 @@
   font-size: 15px;
   line-height: 20px;
   overflow-wrap: anywhere;
+  hyphens: auto;
   color: var(--text-2);
   pointer-events: none;
 }
@@ -78,6 +79,15 @@
   text-overflow: ellipsis;
 }
 
+/* Ein Wort, das nicht in die Zeile passt, endet mit „…“, statt mitten darin umzubrechen. */
+.wort {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+
 .zusatz {
   display: contents;
 }
@@ -101,7 +111,6 @@
 @container (min-height: 80px) and (min-width: 95px) {
   .termin strong {
     max-height: none;
-    overflow-wrap: anywhere;
   }
 
   .zusatz span:only-child {
@@ -129,6 +138,33 @@
   .zusatz span,
   .zusatz span:only-child {
     -webkit-line-clamp: none;
+  }
+}
+
+/* Die Uhrzeit zeigt schon die Lage im Raster. In schmalen Terminen zählt der Name, vorgelesen wird beides. */
+@container (width < 120px) {
+  .uhr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* So schmal bliebe mit „…“ oft nur ein Buchstabe. Ohne ist mehr vom Namen zu lesen. */
+@container (width < 60px) {
+  .wort {
+    text-overflow: clip;
+  }
+}
+
+/* In der Woche nimmt der Name so viele ganze Zeilen, wie in die Höhe passen. */
+@container (height >= 40px) {
+  .raster:not(.tag) .termin strong {
+    max-height: round(down, 100cqh, 20px);
+    text-overflow: clip;
   }
 }
 
@@ -177,6 +213,10 @@
     max-height: none;
     line-height: 100cqh;
     white-space: nowrap;
+  }
+
+  .wort {
+    display: inline;
   }
 
   .zusatz {

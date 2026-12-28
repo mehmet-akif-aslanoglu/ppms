@@ -2,6 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon, LucideMenu } from '@lucide/angular';
 import { TPipe } from '../i18n/pipes';
+import { AufgabenStand } from '../shared/aufgaben-stand';
 import { NachrichtenStand } from '../shared/nachrichten-stand';
 import { Ungelesen } from '../shared/ungelesen';
 import { MenueZustand } from './menue-zustand';
@@ -35,8 +36,16 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
         [attr.aria-expanded]="menue.offen()"
         (click)="menue.oeffne(knopf)"
       >
-        <span class="symbol"><svg lucideMenu></svg></span>
+        <span class="symbol">
+          <svg lucideMenu></svg>
+          @if (aufgaben.faellig().length) {
+            <span class="punkt"></span>
+          }
+        </span>
         <span>{{ 'Menü' | t }}</span>
+        @if (aufgaben.faellig().length; as n) {
+          <span class="nur-vorlesen">{{ 'Aufgaben' | t }}: {{ n }} {{ 'für heute' | t }}</span>
+        }
       </button>
     </nav>
   `,
@@ -96,6 +105,17 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
       height: 28px;
       border-radius: 14px;
     }
+    /* Es gibt fällige Aufgaben, die Seite dazu steht im Menü. */
+    .punkt {
+      position: absolute;
+      top: 0;
+      left: 28px;
+      width: 10px;
+      height: 10px;
+      border-radius: 5px;
+      background: var(--accent);
+      box-shadow: 0 0 0 2px var(--card);
+    }
     .aktiv {
       color: var(--accent);
     }
@@ -115,6 +135,7 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
 export class TabLeiste {
   protected readonly menue = inject(MenueZustand);
   protected readonly stand = inject(NachrichtenStand);
+  protected readonly aufgaben = inject(AufgabenStand);
   protected readonly punkte = MENUE.filter((p) => p.inTabLeiste);
   protected readonly aktiv = aktiverMenuepunkt();
   /** Die offene Seite steht nicht in der Leiste, sondern unter „Menü“. */

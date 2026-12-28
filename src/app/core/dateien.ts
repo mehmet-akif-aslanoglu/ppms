@@ -44,7 +44,9 @@ export const dateityp = (name: string): string | undefined =>
 /** Die Fehlermeldung zur gewählten Datei oder '', wenn sie passt. */
 export function pruefeDatei({ name, size }: File): string {
   // Den Typ kennt der Browser nicht immer, da zählt die Endung.
-  if (!dateityp(name)) return 'Diese Art Datei ist nicht erlaubt';
+  if (!dateityp(name)) {
+    return 'Erlaubt sind PDF, Fotos, Word, Excel, PowerPoint und OpenDocument';
+  }
   return size > MAX_BYTES ? 'Die Datei ist größer als 10 MB' : '';
 }
 

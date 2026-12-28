@@ -1,7 +1,8 @@
 import { Component, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { Observable } from 'rxjs';
+import { Observable, startWith } from 'rxjs';
 import { LEISTUNGSGRUPPEN, Leistung, NeueLeistung, TOPICS } from '../../core/models';
 import { DAUERN } from '../../core/termine';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
@@ -23,6 +24,7 @@ export interface LeistungDialogDaten {
   template: `
     <app-dialog-rahmen
       [titel]="leistung ? 'Leistung bearbeiten' : 'Leistung anlegen'"
+      [speichert]="einmal.laeuft()"
       (speichern)="speichern()"
     >
       <div class="feld-raster" [formGroup]="form">
@@ -57,19 +59,6 @@ export interface LeistungDialogDaten {
           </select>
         </div>
         <fieldset class="feld breit">
-          <legend>{{ 'Online-Buchung' | t }}</legend>
-          <div class="segment">
-            <label>
-              <input type="radio" name="online" formControlName="online" [value]="true" />
-              <span>{{ 'Online buchbar' | t }}</span>
-            </label>
-            <label>
-              <input type="radio" name="online" formControlName="online" [value]="false" />
-              <span>{{ 'Nur intern' | t }}</span>
-            </label>
-          </div>
-        </fieldset>
-        <fieldset class="feld breit">
           <legend>{{ 'Für neue Termine' | t }}</legend>
           <div class="segment">
             <label>
@@ -82,15 +71,36 @@ export interface LeistungDialogDaten {
             </label>
           </div>
         </fieldset>
+        <fieldset class="feld breit" [class.gesperrt]="form.controls.online.disabled">
+          <legend>{{ 'Online-Buchung' | t }}</legend>
+          <div class="segment">
+            <label>
+              <input type="radio" name="online" formControlName="online" [value]="true" />
+              <span>{{ 'Online buchbar' | t }}</span>
+            </label>
+            <label>
+              <input type="radio" name="online" formControlName="online" [value]="false" />
+              <span>{{ 'Nur intern' | t }}</span>
+            </label>
+          </div>
+        </fieldset>
       </div>
     </app-dialog-rahmen>
+  `,
+  styles: `
+    .gesperrt {
+      opacity: 0.6;
+    }
+    .gesperrt input {
+      cursor: default;
+    }
   `,
 })
 export class LeistungDialog {
   private readonly ref = inject(DialogRef);
   private readonly daten = inject<LeistungDialogDaten>(DIALOG_DATA);
   protected readonly leistung = this.daten.leistung;
-  private readonly einmal = speicherer();
+  protected readonly einmal = speicherer();
 
   protected readonly gruppen = LEISTUNGSGRUPPEN;
   protected readonly themen = TOPICS;
@@ -105,9 +115,18 @@ export class LeistungDialog {
     aktiv: this.leistung?.aktiv ?? true,
   });
 
+  constructor() {
+    const { aktiv, online } = this.form.controls;
+    // Ausgeblendetes ist auch online nicht buchbar. Der Wert bleibt für später stehen.
+    aktiv.valueChanges
+      .pipe(startWith(aktiv.value), takeUntilDestroyed())
+      .subscribe((ja) => (ja ? online.enable() : online.disable()));
+  }
+
   protected speichern(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
+    // Mit dem gesperrten Feld, in `value` fehlt es.
     const werte = this.form.getRawValue();
     this.einmal(
       () => this.daten.speichern({ ...werte, name: werte.name.trim() }),

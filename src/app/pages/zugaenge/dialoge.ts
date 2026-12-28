@@ -16,21 +16,25 @@ export interface ZugangDaten {
   speichern: (werte: NeuerZugang) => Observable<unknown>;
 }
 
-/** Legt einen Zugang an oder ändert Name, Rolle und Kontakt. */
+/** Legt einen Zugang an oder ändert Name, Benutzername, Rolle und Kontakt. */
 @Component({
   selector: 'app-zugang-dialog',
   imports: [ReactiveFormsModule, DialogRahmen, Textfeld, TPipe],
   template: `
     <app-dialog-rahmen
       [titel]="neu ? 'Neuer Zugang' : 'Zugang bearbeiten'"
+      [speichert]="einmal.laeuft()"
       (speichern)="speichern()"
     >
       <div class="feld-raster" [formGroup]="form">
         <app-textfeld label="Vorname" [hoechstens]="100" [control]="form.controls.vorname" />
         <app-textfeld label="Nachname" [hoechstens]="100" [control]="form.controls.nachname" />
-        @if (neu) {
-          <app-textfeld class="breit" label="Benutzername" [control]="form.controls.benutzername" />
-        }
+        <app-textfeld
+          class="breit"
+          label="Benutzername"
+          [hoechstens]="50"
+          [control]="form.controls.benutzername"
+        />
         <div class="breit">
           <app-textfeld
             label="E-Mail"
@@ -57,12 +61,25 @@ export interface ZugangDaten {
             }
           </select>
         </div>
+        <div class="feld breit">
+          <label class="haken">
+            <input type="checkbox" formControlName="imDienstplan" />
+            {{ 'Im Dienstplan' | t }}
+          </label>
+          <p class="klein">
+            {{
+              'Ohne Häkchen: keine Dienste, Termine und Beratungen. Aufgaben und Nachrichten schon.'
+                | t
+            }}
+          </p>
+        </div>
         @if (neu) {
           <app-textfeld
             class="breit"
             label="Passwort"
             art="passwort"
             autocomplete="new-password"
+            hinweis="Mindestens 8 Zeichen"
             [hoechstens]="200"
             [control]="form.controls.passwort"
           />
@@ -70,11 +87,26 @@ export interface ZugangDaten {
       </div>
     </app-dialog-rahmen>
   `,
+  styles: `
+    .haken {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    .haken input {
+      width: 24px;
+      height: 24px;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+  `,
 })
 export class ZugangDialog {
   private readonly ref = inject(DialogRef);
   private readonly daten = inject<ZugangDaten>(DIALOG_DATA);
-  private readonly einmal = speicherer();
+  protected readonly einmal = speicherer();
   protected readonly neu = !this.daten.zugang;
   protected readonly rollen = ROLLEN;
 
@@ -85,6 +117,7 @@ export class ZugangDialog {
     rolle: this.daten.zugang?.rolle ?? ROLLEN[0],
     email: [this.daten.zugang?.email ?? '', einKontakt('E-Mail')],
     telefon: [this.daten.zugang?.telefon ?? '', einKontakt('Mobil')],
+    imDienstplan: this.daten.zugang?.imDienstplan ?? true,
     // Ein bestehendes Passwort ändert man mit „Neues Passwort setzen“.
     passwort: ['', this.daten.zugang ? [] : passwortLang],
   });
@@ -93,9 +126,15 @@ export class ZugangDialog {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const werte = this.form.getRawValue();
-    const { email, telefon } = werte;
+    const fertig = {
+      ...werte,
+      // Der Server schreibt ihn klein, hier zählt das beim Vergleich mit dem bisherigen.
+      benutzername: werte.benutzername.trim().toLowerCase(),
+      email: werte.email.trim(),
+      telefon: werte.telefon.trim(),
+    };
     this.einmal(
-      () => this.daten.speichern({ ...werte, email: email.trim(), telefon: telefon.trim() }),
+      () => this.daten.speichern(fertig),
       () => this.ref.close(),
     );
   }
@@ -110,7 +149,11 @@ export interface PasswortDaten {
   selector: 'app-neues-passwort-dialog',
   imports: [DialogRahmen, Textfeld],
   template: `
-    <app-dialog-rahmen titel="Neues Passwort setzen" (speichern)="speichern()">
+    <app-dialog-rahmen
+      titel="Neues Passwort setzen"
+      [speichert]="einmal.laeuft()"
+      (speichern)="speichern()"
+    >
       <p>
         <strong>{{ name }}</strong>
       </p>
@@ -118,6 +161,7 @@ export interface PasswortDaten {
         label="Neues Passwort"
         art="passwort"
         autocomplete="new-password"
+        hinweis="Mindestens 8 Zeichen"
         [hoechstens]="200"
         [control]="passwort"
       />
@@ -127,7 +171,7 @@ export interface PasswortDaten {
 export class NeuesPasswortDialog {
   private readonly ref = inject(DialogRef);
   private readonly daten = inject<PasswortDaten>(DIALOG_DATA);
-  private readonly einmal = speicherer();
+  protected readonly einmal = speicherer();
   protected readonly name = this.daten.name;
   protected readonly passwort = inject(NonNullableFormBuilder).control('', passwortLang);
 

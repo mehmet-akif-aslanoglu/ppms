@@ -25,6 +25,9 @@ export class TerminListe {
   readonly plaene = input.required<Tagesplan[]>();
   readonly leistungen = input.required<readonly Leistung[]>();
 
+  /** Steht da, wenn es gar nichts zu zeigen gibt. */
+  readonly leer = input('Keine Termine');
+
   readonly bearbeiten = output<Termin>();
   /** Wechselt zur Tagesansicht dieses Tages. */
   readonly oeffneTag = output<string>();
@@ -45,23 +48,21 @@ export class TerminListe {
     for (const datum of sperren.keys()) {
       if (!proTag.has(datum)) proTag.set(datum, []);
     }
-    // „Dez, Mi“ oder „Ara, Çar“, ohne die Punkte der deutschen Abkürzungen
+    // „Do., 10. Dez.“ oder „10 Ara Per“
     const kurz = new Intl.DateTimeFormat(this.sprache.sprache() === 'tr' ? 'tr-TR' : 'de-AT', {
+      weekday: 'short',
+      day: 'numeric',
       month: 'short',
     });
     return [...proTag]
       .map(([datum, termine]) => {
-        const tag = parseDatum(datum)!;
-        const monat = kurz.format(tag);
-        const wochentag = this.sprache.wochentag(datum, 'short');
         const gesperrt = sperren.get(datum) ?? [];
         return {
           datum,
           termine,
           sperren: gesperrt.map((s) => ({ ...s, text: this.sperrText(s) })),
           leer: this.tage().length > 0 && !termine.length && !ganztags({ sperren: gesperrt }),
-          nummer: tag.getDate(),
-          text: `${monat}, ${wochentag}`.replaceAll('.', ''),
+          text: kurz.format(parseDatum(datum)!),
         };
       })
       .sort((a, b) => (sortierwert(a.datum) < sortierwert(b.datum) ? -1 : 1));
@@ -91,6 +92,6 @@ export class TerminListe {
   /** In der Liste mit Zeitraum, weil dort nicht jeder gesperrte Tag erscheint. */
   private sperrText(s: Sperre): string {
     const zeitraum = this.tage().length || s.von === s.bis ? '' : `${s.von} – ${s.bis}`;
-    return [zeitraum, s.notiz].filter(Boolean).join(' · ');
+    return [zeitraum, this.sprache.t(s.notiz)].filter(Boolean).join(' · ');
   }
 }

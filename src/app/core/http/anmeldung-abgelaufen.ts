@@ -14,10 +14,10 @@ import { SpracheService } from '../../i18n/sprache.service';
 import { DIALOG } from '../../shared/dialoge';
 import { AuthService, CodeNoetig } from '../services';
 
-/** Lädt die Anwendung neu. Danach ist nichts mehr von vorher im Speicher. */
+/** Lädt die Anwendung neu. Danach ist nichts mehr von vorher im Speicher, „Zurück“ führt nicht dorthin. */
 export const NEU_LADEN = new InjectionToken<(pfad: string) => void>('neuLaden', {
   providedIn: 'root',
-  factory: () => (pfad) => location.assign(pfad),
+  factory: () => (pfad) => location.replace(pfad),
 });
 
 /** Das Fenster nach einer abgelaufenen Anmeldung. Alle Anfragen, die warten, teilen sich eines. */

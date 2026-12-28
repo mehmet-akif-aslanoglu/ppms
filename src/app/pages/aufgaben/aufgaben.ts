@@ -1,54 +1,44 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { LucideListTodo, LucidePlus } from '@lucide/angular';
-import { EMPTY, catchError, combineLatest, finalize, of, switchMap } from 'rxjs';
+import { catchError, combineLatest, defaultIfEmpty, of, scan, switchMap } from 'rxjs';
 import { Aufgabe } from '../../core/models';
-import { AufgabenService, AuthService, PRO_SEITE } from '../../core/services';
+import { AufgabenService, AuthService, ErledigteAufgaben, PRO_SEITE } from '../../core/services';
 import { TPipe } from '../../i18n/pipes';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { AufgabeZeile } from '../../shared/aufgabe-zeile';
 import { AufgabenStand } from '../../shared/aufgaben-stand';
 import { Blaettern } from '../../shared/blaettern';
-import { MeldungService } from '../../shared/meldung';
+import { Ladefehler } from '../../shared/ladefehler';
+import { Laedt } from '../../shared/laedt';
 import { AufgabeOeffner } from './aufgabe-oeffner';
+import { zeilenFokus } from './zeilen-fokus';
 
 type Filter = 'offen' | 'meine' | 'erledigt';
 
-/** Was zu tun ist: schnell eintragen, abhaken, nachsehen, was schon erledigt ist. */
+/** Was zu tun ist: eintragen, abhaken, löschen, nachsehen, was schon erledigt ist. */
 @Component({
   selector: 'app-aufgaben',
-  imports: [
-    ReactiveFormsModule,
-    Kopfleiste,
-    AufgabeZeile,
-    Blaettern,
-    TPipe,
-    LucideListTodo,
-    LucidePlus,
-  ],
+  imports: [Kopfleiste, AufgabeZeile, Blaettern, Ladefehler, Laedt, TPipe, LucidePlus],
   templateUrl: './aufgaben.html',
   styleUrl: './aufgaben.css',
 })
 export class Aufgaben {
   private readonly aufgaben = inject(AufgabenService);
   private readonly sitzung = inject(AuthService).sitzung;
-  private readonly meldung = inject(MeldungService);
-  private readonly oeffner = inject(AufgabeOeffner);
+  protected readonly oeffner = inject(AufgabeOeffner);
   protected readonly stand = inject(AufgabenStand);
 
   protected readonly icon = LucideListTodo;
   protected readonly filterWahl: { wert: Filter; text: string }[] = [
-    { wert: 'offen', text: 'Offen' },
-    { wert: 'meine', text: 'Meine' },
+    { wert: 'offen', text: 'Alle offenen' },
+    { wert: 'meine', text: 'Für mich' },
     { wert: 'erledigt', text: 'Erledigt' },
   ];
   protected readonly filter = signal<Filter>('offen');
-  protected readonly neu = new FormControl('', { nonNullable: true });
-  private speichert = false;
 
   private readonly seite = signal(1);
-  /** Nur geladen, solange „Erledigt“ gewählt ist. */
+  /** Nur geladen, solange „Erledigt“ gewählt ist. null, wenn es sich noch nie laden ließ. */
   private readonly erledigte = toSignal(
     combineLatest([
       toObservable(this.filter),
@@ -58,8 +48,18 @@ export class Aufgaben {
       switchMap(
         ([filter, seite]) =>
           filter === 'erledigt'
-            ? this.aufgaben.erledigte(seite).pipe(catchError(() => EMPTY))
+            ? this.aufgaben.erledigte(seite).pipe(
+                // Ein fehlgeschlagener Aufruf endet ohne Wert.
+                defaultIfEmpty(null),
+                catchError(() => of(null)),
+              )
             : of(undefined), // Damit beim nächsten Mal nicht kurz die alte Liste erscheint.
+      ),
+      // Bei einem Ausfall bleibt stehen, was schon da war.
+      scan(
+        (bisher: ErledigteAufgaben | null | undefined, neu) =>
+          neu === null ? (bisher ?? null) : neu,
+        undefined,
       ),
     ),
   );
@@ -76,6 +76,15 @@ export class Aufgaben {
     const ich = this.sitzung()?.id;
     return offene?.filter((a) => !a.fuerId || a.fuerId === ich);
   });
+
+  protected readonly fehlt = computed(() =>
+    this.filter() === 'erledigt' ? this.erledigte() === null : this.stand.fehlt(),
+  );
+
+  protected readonly merkeZeile = zeilenFokus(
+    computed(() => this.liste()?.map((a) => a.id) ?? []),
+    'app-aufgabe-zeile .text',
+  );
 
   protected readonly leer = computed(
     () =>
@@ -95,29 +104,8 @@ export class Aufgaben {
     this.seite.set(seite);
   }
 
-  /** Nur mit dem Text, für alle und ohne Datum. */
-  protected anlegen(): void {
-    const eingabe = this.neu.value;
-    const text = eingabe.trim();
-    if (!text) return;
-    // Ein zweites Enter, während noch gespeichert wird, legt nichts doppelt an.
-    if (this.speichert) return;
-    this.speichert = true;
-    this.aufgaben
-      .create({ text, notiz: '', fuerId: '', bis: '', mitgliedNr: '' })
-      .pipe(finalize(() => (this.speichert = false)))
-      .subscribe(() => {
-        if (this.neu.value === eingabe) this.neu.reset();
-        this.stand.neuLaden();
-        this.meldung.zeige('Aufgabe gespeichert');
-      });
-  }
-
-  protected async mitDetails(): Promise<void> {
-    if (await this.oeffner.oeffne({ text: this.neu.value.trim() })) this.neu.reset();
-  }
-
-  protected bearbeiten(aufgabe: Aufgabe): void {
-    this.oeffner.oeffne({ aufgabe });
+  protected async bearbeite(aufgabe: Aufgabe, stelle: number): Promise<void> {
+    // Im Dialog lässt sich die Aufgabe auch löschen.
+    if (await this.oeffner.oeffne({ aufgabe })) this.merkeZeile(aufgabe.id, stelle);
   }
 }

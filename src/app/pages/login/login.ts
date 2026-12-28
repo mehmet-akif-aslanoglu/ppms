@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs';
+import { Anmeldeziel } from '../../core/anmeldeziel';
 import { DEMO_LOGIN, IST_DEMO } from '../../core/demo';
 import { AuthService, CodeNoetig } from '../../core/services';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
@@ -30,9 +31,16 @@ import { Textfeld } from '../../shared/textfeld';
             [ziffern]="true"
             [control]="code"
           />
-          <button type="submit" class="knopf primaer">{{ 'Anmelden' | t }}</button>
-          <button type="button" class="knopf" (click)="neuerCode()">
-            {{ 'Neuen Code schicken' | t }}
+          <button type="submit" class="knopf primaer" [attr.aria-disabled]="laeuft() ? true : null">
+            {{ (laeuft() === 'anmelden' ? 'Wird angemeldet …' : 'Anmelden') | t }}
+          </button>
+          <button
+            type="button"
+            class="knopf"
+            [attr.aria-disabled]="laeuft() ? true : null"
+            (click)="neuerCode()"
+          >
+            {{ (laeuft() === 'code' ? 'Wird geschickt …' : 'Neuen Code schicken') | t }}
           </button>
           <button type="button" class="knopf still" (click)="zurueck()">{{ 'Zurück' | t }}</button>
         } @else {
@@ -52,7 +60,9 @@ import { Textfeld } from '../../shared/textfeld';
               {{ 'Benutzername oder Passwort stimmt nicht' | t }}
             </p>
           }
-          <button type="submit" class="knopf primaer">{{ 'Anmelden' | t }}</button>
+          <button type="submit" class="knopf primaer" [attr.aria-disabled]="laeuft() ? true : null">
+            {{ (laeuft() ? 'Wird angemeldet …' : 'Anmelden') | t }}
+          </button>
           @if (istDemo) {
             <p class="klein">{{ 'Prototyp · Demo-Zugang ist schon eingetragen' | t }}</p>
           }
@@ -129,6 +139,7 @@ export class Login {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly meldung = inject(MeldungService);
+  private readonly ziel = inject(Anmeldeziel);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
@@ -143,10 +154,12 @@ export class Login {
   protected readonly falsch = signal(false);
   /** Der zweite Schritt mit Code, sonst null. Nur im Speicher. */
   protected readonly schritt = signal<CodeNoetig | null>(null);
-  /** Sonst wäre ein Doppelklick am Server ein zweiter Fehlversuch. */
-  private laeuft = false;
+  /** Was gerade unterwegs ist. Sonst wäre ein Doppelklick am Server ein zweiter Fehlversuch. */
+  protected readonly laeuft = signal<'anmelden' | 'code' | null>(null);
 
   constructor() {
+    // Nur mit Maus, am Handy würde die Tastatur aufspringen.
+    if (window.matchMedia('(hover: hover)').matches) this.fokussiere('username');
     ohneLeerzeichen(this.code).pipe(takeUntilDestroyed()).subscribe();
   }
 
@@ -164,11 +177,11 @@ export class Login {
   protected loeseCodeEin(): void {
     this.code.markAsTouched();
     const schritt = this.schritt();
-    if (!schritt || this.code.invalid || this.laeuft) return;
-    this.laeuft = true;
+    if (!schritt || this.code.invalid || this.laeuft()) return;
+    this.laeuft.set('anmelden');
     this.auth
       .codeEinloesen(schritt.vorgang, this.code.value)
-      .pipe(finalize(() => (this.laeuft = false)))
+      .pipe(finalize(() => this.laeuft.set(null)))
       .subscribe((ergebnis) => {
         if (ergebnis === 'angemeldet') this.fertig();
         else this.code.setErrors(fehler('Der Code stimmt nicht oder ist abgelaufen'));
@@ -183,35 +196,43 @@ export class Login {
 
   /** Benutzername und Passwort schicken, auch für einen neuen Code. */
   private schicke(nochmal = false): void {
-    if (this.laeuft) return;
-    this.laeuft = true;
+    if (this.laeuft()) return;
+    this.laeuft.set(nochmal ? 'code' : 'anmelden');
     const { benutzername, passwort } = this.form.getRawValue();
     this.auth
       .login(benutzername, passwort)
-      .pipe(finalize(() => (this.laeuft = false)))
+      .pipe(finalize(() => this.laeuft.set(null)))
       .subscribe((ergebnis) => {
         if (ergebnis === 'angemeldet') this.fertig();
         else if (ergebnis === 'falsch') {
           // Beim neuen Code: Das Passwort gilt nicht mehr, also zurück.
           if (this.schritt()) this.zurueck();
           this.falsch.set(true);
+          this.fokussiere('current-password');
         } else {
           this.schritt.set(ergebnis);
           this.code.reset();
           if (nochmal) this.meldung.zeige('Neuer Code geschickt');
-          this.fokussiereCode();
+          this.fokussiere('one-time-code');
         }
       });
   }
 
   private fertig(): void {
     this.zurueck();
-    this.router.navigateByUrl('/');
+    this.router.navigateByUrl(this.ziel.nimm());
   }
 
-  private fokussiereCode(): void {
+  /** Markiert auch, was schon im Feld steht. So lässt es sich gleich überschreiben. */
+  private fokussiere(autocomplete: string): void {
     afterNextRender(
-      () => this.host.querySelector<HTMLElement>('input[autocomplete=one-time-code]')?.focus(),
+      () => {
+        const feld = this.host.querySelector<HTMLInputElement>(
+          `input[autocomplete=${autocomplete}]`,
+        );
+        feld?.focus();
+        feld?.select();
+      },
       { injector: this.injector },
     );
   }

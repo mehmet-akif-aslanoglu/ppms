@@ -10,16 +10,31 @@ header {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
+  /* Auch ohne die Knöpfe daneben: Sonst rutscht im letzten Schritt alles nach oben. */
+  h1,
+  .schritte {
+    grid-column: 1;
+  }
+
   .seitenknoepfe {
     grid-area: 1 / 2 / span 2;
   }
 }
 
 .wieder-da {
-  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-left: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-feld);
   background: var(--card);
+}
+
+.wieder-da .knopf {
+  padding: 0 12px;
 }
 
 /* ---------- Schrittanzeige ---------- */
@@ -40,12 +55,12 @@ header {
   color: var(--text-2);
 }
 
-.schritte span {
+.schritte .kreis {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 2px solid var(--field-line);
+  border: 2px solid var(--feldrand);
   border-radius: 50%;
   background: var(--card);
   font-size: 15px;
@@ -57,10 +72,26 @@ header {
   color: var(--text);
 }
 
-.schritte .jetzt span {
+.schritte .jetzt .kreis {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+}
+
+/* Am Handy ist nur für einen Text Platz. Vorleseprogramme lesen weiter alle. */
+@media (max-width: 767px) {
+  .schritte {
+    column-gap: 16px;
+  }
+
+  .schritte li:not(.jetzt) .titel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .pflichthinweis {
@@ -83,6 +114,13 @@ header {
   .vorschau {
     position: sticky;
     top: 92px;
+  }
+}
+
+/* Ohne Platz daneben stünde die Vorschau unter dem Formular und machte die Seite nur länger. */
+@media (max-width: 1359px) {
+  .vorschau.nur-breit {
+    display: none;
   }
 }
 
@@ -161,6 +199,12 @@ form h2 + .klein {
   }
 }
 
+.angelegt {
+  font-size: 18px;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Unterschrift und Upload ---------- */
 .haken {
   display: flex;
@@ -183,7 +227,7 @@ form h2 + .klein {
   flex-wrap: wrap;
   gap: 12px;
   padding: 16px;
-  border: 2px dashed var(--field-line);
+  border: 2px dashed var(--feldrand);
   border-radius: var(--radius-feld);
   background: var(--page);
 }

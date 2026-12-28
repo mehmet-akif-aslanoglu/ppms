@@ -9,8 +9,8 @@ import {
 } from '@angular/core';
 import { Observable, catchError, map, of, tap, throwError } from 'rxjs';
 import {
+  Anwesenheit,
   Aufgabe,
-  Berater,
   Datei,
   DateiAngaben,
   Dienst,
@@ -24,8 +24,10 @@ import {
   Personenangaben,
   NeueSperre,
   NeuerTermin,
+  Note,
   Sperre,
   Tagesplan,
+  Teammitglied,
   Termin,
   Ordner,
   OrdnerAngaben,
@@ -37,7 +39,8 @@ import {
   NeuerZugang,
   NeuesMitglied,
   Payment,
-  Stammdaten,
+  ProtokollEintrag,
+  StammdatenAenderung,
   Unterhaltung,
   Vereinsangaben,
   Zugang,
@@ -67,7 +70,7 @@ import {
   ZahlungsZeile,
   ZugangService,
 } from '../services';
-import { MemberFilter } from '../suche';
+import { MemberFilter, Sortierung } from '../suche';
 import { fehlerInterceptor, fehlerText, leise, selbst } from './fehler';
 
 /** Alle Dienste über das Backend, siehe schnittstelle.md dort. */
@@ -131,8 +134,12 @@ const MITGLIEDER = '/api/mitglieder';
 export class HttpMemberService extends MemberService {
   private readonly http = inject(HttpClient);
 
-  list(filter: MemberFilter, seite: number): Observable<MemberListe> {
-    return this.http.post<MemberListe>(`${MITGLIEDER}/filtern`, { ...filter, seite });
+  list(filter: MemberFilter, seite: number, sortierung?: Sortierung): Observable<MemberListe> {
+    return this.http.post<MemberListe>(`${MITGLIEDER}/filtern`, {
+      ...filter,
+      seite,
+      ...(sortierung && { sortierung: sortierung.feld, absteigend: sortierung.absteigend }),
+    });
   }
 
   search(eingabe: string): Observable<Member[]> {
@@ -153,9 +160,9 @@ export class HttpMemberService extends MemberService {
       .pipe(catchError(() => of(null)));
   }
 
-  berater(ohneMeldung = false): Observable<Berater[]> {
+  berater(ohneMeldung = false): Observable<Teammitglied[]> {
     const optionen = ohneMeldung ? { context: leise() } : {};
-    return this.http.get<Berater[]>('/api/berater', optionen);
+    return this.http.get<Teammitglied[]>('/api/berater', optionen);
   }
 
   create(neu: NeuesMitglied): Observable<MemberAkte> {
@@ -191,8 +198,12 @@ export class HttpMemberService extends MemberService {
     return this.http.put<MemberAkte>(`${this.adresse(key)}/status`, { status });
   }
 
-  updateStammdaten(key: string, vorher: Stammdaten, neu: Stammdaten): Observable<MemberAkte> {
-    const geaendert = (Object.keys(neu) as (keyof Stammdaten)[])
+  updateStammdaten(
+    key: string,
+    vorher: StammdatenAenderung,
+    neu: StammdatenAenderung,
+  ): Observable<MemberAkte> {
+    const geaendert = (Object.keys(neu) as (keyof StammdatenAenderung)[])
       .filter((feld) => neu[feld] !== vorher[feld])
       .map((feld) => [feld, { vorher: vorher[feld], neu: neu[feld] }]);
     // Ohne Änderung gibt es nichts zu speichern, nur den aktuellen Stand zu holen.
@@ -203,6 +214,34 @@ export class HttpMemberService extends MemberService {
 
   datenGeprueft(key: string, angaben: Personenangaben): Observable<MemberAkte> {
     return this.http.put<MemberAkte>(`${this.adresse(key)}/daten-geprueft`, angaben);
+  }
+
+  notizAnlegen(key: string, text: string): Observable<MemberAkte> {
+    return this.http.post<MemberAkte>(`${this.adresse(key)}/notizen`, { text });
+  }
+
+  notizAendern(key: string, vorher: Note, text: string): Observable<MemberAkte> {
+    const adresse = `${this.adresse(key)}/notizen/${encodeURIComponent(vorher.id)}`;
+    return this.http.put<MemberAkte>(adresse, { vorher: vorher.text, neu: text });
+  }
+
+  notizLoeschen(key: string, id: string): Observable<MemberAkte> {
+    return this.http.delete<MemberAkte>(`${this.adresse(key)}/notizen/${encodeURIComponent(id)}`);
+  }
+
+  sperren(key: string, grund: string): Observable<MemberAkte> {
+    return this.http.post<MemberAkte>(`${this.adresse(key)}/sperrliste`, { text: grund });
+  }
+
+  sperreAufheben(key: string, id: string): Observable<MemberAkte> {
+    const adresse = `${this.adresse(key)}/sperrliste/${encodeURIComponent(id)}/aufheben`;
+    return this.http.post<MemberAkte>(adresse, null);
+  }
+
+  istGesperrt(key: string): Observable<boolean> {
+    return this.http
+      .get<{ gesperrt: boolean }>(`${this.adresse(key)}/gesperrt`)
+      .pipe(map((antwort) => antwort.gesperrt));
   }
 
   remove(key: string): Observable<void> {
@@ -243,6 +282,10 @@ export class HttpProtokollService extends ProtokollService {
 
   list(nr: string, seite: number): Observable<ProtokollListe> {
     return this.http.post<ProtokollListe>('/api/protokoll/filtern', { nr, seite });
+  }
+
+  exportieren(von: string, bis: string): Observable<ProtokollEintrag[]> {
+    return this.http.post<ProtokollEintrag[]>('/api/protokoll/exportieren', { von, bis });
   }
 }
 
@@ -410,7 +453,8 @@ export class HttpDienstplanService extends DienstplanService {
 const TERMINE = '/api/termine';
 
 /** Die Felder, die man beim Speichern schickt. */
-const wieGesendet = ({ id, berater, status, ...felder }: Termin): NeuerTermin => felder;
+const wieGesendet = ({ id, berater, status, anwesenheit, ...felder }: Termin): NeuerTermin =>
+  felder;
 
 @Injectable()
 export class HttpTerminService extends TerminService {
@@ -439,6 +483,14 @@ export class HttpTerminService extends TerminService {
     const context = selbst(409);
     return this.http
       .post<Termin>(adresse, { vorher: wieGesendet(alt) }, { context })
+      .pipe(catchError(() => of(null)));
+  }
+
+  setAnwesenheit(alt: Termin, anwesenheit: Anwesenheit | ''): Observable<Termin | null> {
+    const adresse = `${TERMINE}/${encodeURIComponent(alt.id)}/anwesenheit`;
+    const context = selbst(409);
+    return this.http
+      .put<Termin>(adresse, { vorher: wieGesendet(alt), anwesenheit }, { context })
       .pipe(catchError(() => of(null)));
   }
 }

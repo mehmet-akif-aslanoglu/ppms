@@ -3,7 +3,6 @@ import { Observable } from 'rxjs';
 import {
   Art,
   Aufgabe,
-  Berater,
   Datei,
   DateiAngaben,
   Dienst,
@@ -24,13 +23,16 @@ import {
   Personenangaben,
   NeueSperre,
   NeuerZugang,
+  Anwesenheit,
   NeuerTermin,
+  Note,
   NeuesMitglied,
   Payment,
   ProtokollEintrag,
-  Stammdaten,
+  StammdatenAenderung,
   Sperre,
   Tagesplan,
+  Teammitglied,
   Termin,
   Topic,
   Unterhaltung,
@@ -38,7 +40,7 @@ import {
   Zugang,
   ZugangAenderung,
 } from './models';
-import { MemberFilter } from './suche';
+import { MemberFilter, Sortierung } from './suche';
 
 /**
  * Die Schnittstelle zwischen Oberfläche und Daten. Komponenten kennen nur diese Klassen.
@@ -95,7 +97,12 @@ export interface MemberListe {
 }
 
 export abstract class MemberService {
-  abstract list(filter: MemberFilter, seite: number): Observable<MemberListe>;
+  /** Sortiert werden alle Treffer, nicht nur die Seite. Ohne Angabe die neueste Nummer zuerst. */
+  abstract list(
+    filter: MemberFilter,
+    seite: number,
+    sortierung?: Sortierung,
+  ): Observable<MemberListe>;
   /** Für die Suche mit Strg+K, höchstens 8 Treffer. */
   abstract search(eingabe: string): Observable<Member[]>;
   /** Die Mitglieder, die der angemeldete Benutzer zuletzt mit get() geöffnet hat, höchstens 5. */
@@ -107,10 +114,10 @@ export abstract class MemberService {
    */
   abstract get(key: string): Observable<MemberAkte | null>;
   /**
-   * Alle aktiven Personen: die Auswahl bei Beratungen, Aufgaben, Terminen und im Dienstplan.
+   * Alle aktiven Personen. Für Dienstplan, Termine und Beratungen mit nurImDienstplan() auswählen.
    * `leise`: ohne Fehlermeldung.
    */
-  abstract berater(leise?: boolean): Observable<Berater[]>;
+  abstract berater(leise?: boolean): Observable<Teammitglied[]>;
   abstract create(neu: NeuesMitglied): Observable<MemberAkte>;
   /** Der Antrag wird nach dem Anlegen gedruckt und kommt unterschrieben zurück, auch ohne Datei. */
   abstract antragAblegen(
@@ -128,11 +135,20 @@ export abstract class MemberService {
   /** `vorher` ist der Stand, der beim Bearbeiten zu sehen war. */
   abstract updateStammdaten(
     key: string,
-    vorher: Stammdaten,
-    neu: Stammdaten,
+    vorher: StammdatenAenderung,
+    neu: StammdatenAenderung,
   ): Observable<MemberAkte>;
   /** Speichert die verglichenen Angaben, danach ist der Hinweis „Daten prüfen“ weg. */
   abstract datenGeprueft(key: string, angaben: Personenangaben): Observable<MemberAkte>;
+  abstract notizAnlegen(key: string, text: string): Observable<MemberAkte>;
+  /** `vorher` ist die Notiz, die beim Bearbeiten zu sehen war. */
+  abstract notizAendern(key: string, vorher: Note, text: string): Observable<MemberAkte>;
+  abstract notizLoeschen(key: string, id: string): Observable<MemberAkte>;
+  abstract sperren(key: string, grund: string): Observable<MemberAkte>;
+  /** Der Eintrag bleibt stehen und ist danach aufgehoben. */
+  abstract sperreAufheben(key: string, id: string): Observable<MemberAkte>;
+  /** Steht das Mitglied auf der Sperrliste? Zählt nicht als geöffnet, deshalb ohne Grund. */
+  abstract istGesperrt(key: string): Observable<boolean>;
   abstract remove(key: string): Observable<void>;
 }
 
@@ -195,6 +211,8 @@ export abstract class TerminService {
   abstract update(vorher: Termin, neu: NeuerTermin): Observable<Termin | null>;
   /** null heißt: Jemand hat den Termin inzwischen geändert, er ist nicht abgesagt. */
   abstract absagen(vorher: Termin): Observable<Termin | null>;
+  /** "" nimmt die Angabe zurück. null heißt: Jemand hat den Termin inzwischen geändert. */
+  abstract setAnwesenheit(vorher: Termin, anwesenheit: Anwesenheit | ''): Observable<Termin | null>;
 }
 
 /** Der Chat zwischen den Mitarbeiter:innen. Man sieht nur Unterhaltungen, bei denen man dabei ist. */
@@ -215,7 +233,10 @@ export abstract class NachrichtenService {
    * Mit mehreren: eine neue Gruppe, dann braucht sie einen Namen.
    */
   abstract beginnen(personen: string[], name: string): Observable<Unterhaltung>;
-  /** Name und Personen einer Gruppe. `vorher` ist, was zu sehen war. */
+  /**
+   * Name und Personen einer Gruppe. `vorher` ist, was zu sehen war. Ohne `darfAendern` lassen sich
+   * nur Personen hinzufügen.
+   */
   abstract aendern(
     unterhaltungId: string,
     vorher: GruppenAngaben,
@@ -333,4 +354,6 @@ export interface ProtokollListe {
 export abstract class ProtokollService {
   /** Das Neueste zuerst. `nr` darf auch nur ein Teil der Mitgliedsnummer sein. */
   abstract list(nr: string, seite: number): Observable<ProtokollListe>;
+  /** Alle Einträge im Zeitraum, beide Grenzen zählen mit. Auch das steht danach im Protokoll. */
+  abstract exportieren(von: string, bis: string): Observable<ProtokollEintrag[]>;
 }

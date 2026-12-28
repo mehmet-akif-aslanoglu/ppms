@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ValidatorFn } from '@angular/forms';
 import { LucideDownload, LucideFileText } from '@lucide/angular';
@@ -9,7 +9,7 @@ import { memberNr } from '../../core/models';
 import { AuthService, ReportService } from '../../core/services';
 import { formatZahl } from '../../core/zahlen';
 import { TPipe } from '../../i18n/pipes';
-import { SpracheService } from '../../i18n/sprache.service';
+import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { MeldungService } from '../../shared/meldung';
 import { datumGueltig, fehler } from '../../shared/pruefungen';
@@ -20,7 +20,7 @@ const nichtVorVon: ValidatorFn = (control) => {
   const von = control.parent?.get('von')?.value ?? '';
   const beideGueltig = parseDatum(von) && parseDatum(control.value);
   return beideGueltig && sortierwert(control.value) < sortierwert(von)
-    ? fehler('„Bis“ liegt vor „Zeitraum von“')
+    ? fehler('„Bis“ liegt vor „Von“')
     : null;
 };
 
@@ -30,19 +30,24 @@ const nichtVorVon: ValidatorFn = (control) => {
   template: `
     <app-kopfleiste titel="Berichte" [icon]="icon" />
     <div class="seite">
-      <h1>{{ 'Berichte' | t }}</h1>
-      <app-auswertungen />
-      @if (darfExportieren()) {
+      <header>
+        <h1>{{ 'Berichte' | t }}</h1>
+        <p>{{ stand() | t }}</p>
+      </header>
+      <app-auswertungen (fertig)="zahlenFertig.set($event)" />
+      <!-- Erst mit den Zahlen, sonst schieben sie die Karte unter der Maus weg. -->
+      @if (darfExportieren() && zahlenFertig()) {
+        <h2>{{ 'Listen exportieren' | t }}</h2>
         <section class="karte">
           <div class="feld-raster">
-            <app-textfeld label="Zeitraum von" art="datum" [control]="form.controls.von" />
-            <app-textfeld label="bis" art="datum" [control]="form.controls.bis" />
+            <app-textfeld label="Von" art="datum" [control]="form.controls.von" />
+            <app-textfeld label="Bis" art="datum" [control]="form.controls.bis" />
           </div>
           @for (bericht of berichte; track bericht.titel) {
             <div class="zeile">
               <div>
-                <h2>{{ bericht.titel | t }}</h2>
-                <p class="klein">{{ 'Exportiert für den gewählten Zeitraum' | t }}</p>
+                <h3>{{ bericht.titel | t }}</h3>
+                <p class="klein">{{ bericht.inhalt | t }}</p>
               </div>
               <button type="button" class="knopf" (click)="bericht.exportiere()">
                 <svg lucideDownload></svg>
@@ -56,8 +61,18 @@ const nichtVorVon: ValidatorFn = (control) => {
     </div>
   `,
   styles: `
-    .karte {
-      max-width: 820px;
+    header p {
+      color: var(--text-2);
+    }
+    h3 {
+      font-size: 17px;
+      font-weight: 700;
+    }
+    /* So breit wie die linke Spalte der Karten darüber */
+    @media (min-width: 1360px) {
+      .karte {
+        max-width: calc((100% - 20px) * 2 / 3);
+      }
     }
     .zeile {
       display: flex;
@@ -78,19 +93,40 @@ export class Berichte {
 
   private readonly sitzung = inject(AuthService).sitzung;
   protected readonly darfExportieren = computed(() => this.sitzung()?.rechte.includes('export'));
+  protected readonly zahlenFertig = signal(false);
   protected readonly icon = LucideFileText;
+  protected readonly stand = computed((): Text => ({
+    satz: 'stand',
+    werte: {
+      monat: this.sprache.monat(heute()),
+      jahr: jahrVon(heute()),
+      datum: this.sprache.datumLang(heute()),
+    },
+  }));
   protected readonly form = inject(NonNullableFormBuilder).group({
     von: [`01.01.${jahrVon(heute())}`, datumGueltig],
     bis: [heute(), [datumGueltig, nichtVorVon]],
   });
   protected readonly berichte = [
-    { titel: 'Mitgliederdaten', exportiere: () => this.exportiereMitglieder() },
-    { titel: 'Zahlungen', exportiere: () => this.exportiereZahlungen() },
+    {
+      titel: 'Mitgliederdaten',
+      inhalt: 'Mitglieder, die in diesem Zeitraum eingetreten sind',
+      exportiere: () => this.exportiereMitglieder(),
+    },
+    {
+      titel: 'Zahlungen',
+      inhalt: 'Zahlungen mit Zahlungsdatum in diesem Zeitraum',
+      exportiere: () => this.exportiereZahlungen(),
+    },
   ];
 
   constructor() {
     const { von, bis } = this.form.controls;
     von.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => bis.updateValueAndValidity());
+    // Liegt „Bis“ vor „Von“, steht der Fehler sofort da und nicht erst beim Export.
+    bis.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (parseDatum(von.value) && parseDatum(bis.value) && bis.invalid) bis.markAsTouched();
+    });
   }
 
   private exportiereMitglieder(): void {

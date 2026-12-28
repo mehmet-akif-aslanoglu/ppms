@@ -1,9 +1,10 @@
 import { PERSONEN } from './mock/beispielpersonen';
-import { Sperre, TerminStatus } from './models';
+import { Sperre, Termin, TerminStatus } from './models';
 import {
   endeVon,
   freieZeiten,
   ganzeWoche,
+  hatBegonnen,
   inOeffnungszeit,
   istFrei,
   kalenderwoche,
@@ -12,6 +13,7 @@ import {
   istOeffnungstag,
   naechsterOeffnungstag,
   nebeneinander,
+  nichtErschienen,
   oeffnungstagAus,
   oeffnungswoche,
   oeffnungszeit,
@@ -205,5 +207,23 @@ describe('Termine', () => {
     expect(freieZeiten({ dauer: 20, beraterId: '' }, [], ganzerTag)).toEqual([]);
     const termine = [termin('09:00', 30), termin('09:45', 30)];
     expect(unpassende(termine, nachmittag)).toEqual([termine[1]]);
+  });
+
+  it('zählt „Nicht erschienen“ nur aus den letzten 12 Monaten', () => {
+    const am = (datum: string, anwesenheit: Termin['anwesenheit'] = 'Nicht erschienen') => ({
+      datum,
+      anwesenheit,
+    });
+    const termine = [am('10.12.2025'), am('09.12.2025'), am('09.12.2026'), am('08.12.2026', '')];
+    expect(nichtErschienen(termine)).toBe(2);
+    expect(nichtErschienen([am('01.12.2026', 'Erschienen')])).toBe(0);
+  });
+
+  it('beginnt genau zur angegebenen Uhrzeit', () => {
+    const beginnt = (datum: string, von: string) => hatBegonnen({ datum, von });
+    expect(beginnt('10.12.2026', '10:30')).toBe(true);
+    expect(beginnt('10.12.2026', '10:40')).toBe(false);
+    expect(beginnt('09.12.2026', '16:00')).toBe(true);
+    expect(beginnt('11.12.2026', '08:00')).toBe(false);
   });
 });

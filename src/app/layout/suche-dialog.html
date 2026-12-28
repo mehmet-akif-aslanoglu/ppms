@@ -10,11 +10,19 @@
     aria-expanded="true"
     [attr.aria-label]="'Mitglied suchen' | t"
     [attr.aria-activedescendant]="treffer().length ? 'treffer-' + gewaehlt() : null"
-    [placeholder]="'Name, SVN oder Mitgliedsnr.' | t"
+    [placeholder]="'Name, Geburtsdatum, SVN oder Nr.' | t"
     [value]="eingabe()"
-    (input)="eingabe.set($any($event.target).value)"
+    (input)="tippe($any($event.target).value)"
     (keydown)="taste($event)"
   />
+  <button
+    type="button"
+    class="knopf still nur-icon"
+    [attr.aria-label]="'Schließen' | t"
+    (click)="schliesse()"
+  >
+    <svg lucideX></svg>
+  </button>
 </div>
 @if (liste()?.titel === 'Zuletzt geöffnet') {
   <h2 class="klein">{{ 'Zuletzt geöffnet' | t }}</h2>
@@ -36,6 +44,22 @@
     </li>
   }
 </ul>
+@if (vielleichtMehr()) {
+  <p class="klein mehr" role="status">
+    {{ 'Nur die ersten 8. Bitte genauer suchen, z. B. mit dem Vornamen.' | t }}
+  </p>
+}
 @if (liste() && !treffer().length) {
-  <p role="status">{{ 'Keine Treffer' | t }}</p>
+  <div class="nichts">
+    <div role="status">
+      <p>{{ 'Keine Treffer' | t }}</p>
+      <p class="klein">
+        {{ 'Versuch es mit den ersten Buchstaben, dem Geburtsdatum oder der SVN.' | t }}
+      </p>
+    </div>
+    <button type="button" class="knopf" (click)="neuesMitglied()">
+      <svg lucideUserPlus></svg>
+      {{ 'Neues Mitglied' | t }}
+    </button>
+  </div>
 }

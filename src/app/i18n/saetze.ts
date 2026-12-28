@@ -3,13 +3,10 @@
  * weil die Wortstellung im Türkischen anders ist.
  */
 export const SAETZE = {
-  begruessung: { de: 'Hallo {name}, schön, dass du da bist', tr: 'Merhaba {name}, hoş geldin' },
+  begruessung: { de: 'Hallo {name}, schön, dass du da bist', tr: 'Merhaba {name}, hoş geldiniz' },
   stand: { de: '{monat} {jahr} · Stand {datum}', tr: '{monat} {jahr} · {datum} itibarıyla' },
   plusImMonat: { de: '+{n} im {monat}', tr: '{monat} ayında +{n}' },
-  prozentVs: { de: '{prozent} vs Stand {datum}', tr: '{datum} tarihine göre {prozent}' },
   ohneVergleich: { de: 'Bis {datum} noch nichts', tr: '{datum} tarihine kadar kayıt yok' },
-  wenigerAls: { de: '{n} weniger als bis {datum}', tr: '{datum} tarihine göre {n} daha az' },
-  mehrAls: { de: '{n} mehr als bis {datum}', tr: '{datum} tarihine göre {n} daha fazla' },
   bezogenAuf: { de: 'Bezogen auf {n} Mitglieder mit Angabe', tr: 'Yanıt veren {n} üyeye göre' },
   bezogenAufEins: { de: 'Bezogen auf {n} Mitglied mit Angabe', tr: 'Yanıt veren {n} üyeye göre' },
   keineBeratungen: {
@@ -26,13 +23,20 @@ export const SAETZE = {
   beitraegeSpanne: { de: 'Beiträge {von}–{bis}', tr: 'Aidatlar {von}–{bis}' },
   alter: { de: '{n} Jahre', tr: '{n} yaş' },
   alterEins: { de: '{n} Jahr', tr: '{n} yaş' },
-  mitgliedsdauer: { de: '{n} Jahre', tr: '{n} yıl' },
-  mitgliedsdauerEins: { de: '{n} Jahr', tr: '{n} yıl' },
-  anzahlInJahr: { de: '{n} in {jahr}', tr: '{jahr} yılında {n}' },
-  seitJahr: { de: 'seit {jahr}', tr: '{jahr} yılından beri' },
-  zuletzt: { de: 'zuletzt {datum}', tr: 'son: {datum}' },
-  jahreBezahlt: { de: '{n} von {gesamt} Jahren bezahlt', tr: '{gesamt} yılın {n} yılı ödendi' },
-  jahreBezahltEins: { de: '{n} von {gesamt} Jahr bezahlt', tr: '{gesamt} yılın {n} yılı ödendi' },
+  jahreBezahlt: { de: '{n} von {gesamt} Jahren bezahlt', tr: 'Ödenen yıl: {n} / {gesamt}' },
+  jahreBezahltEins: { de: '{n} von {gesamt} Jahr bezahlt', tr: 'Ödenen yıl: {n} / {gesamt}' },
+  nichtErschienen: {
+    de: '{n}-mal in den letzten 12 Monaten nicht zum Termin erschienen',
+    tr: 'Son 12 ayda {n} kez randevuya gelmedi',
+  },
+  terminZahlen: {
+    de: 'Gesamt: {gesamt} · Erschienen: {da} · Nicht erschienen: {nicht} · Abgesagt: {abgesagt}',
+    tr: 'Toplam: {gesamt} · Geldi: {da} · Gelmedi: {nicht} · İptal edildi: {abgesagt}',
+  },
+  aufgehoben: {
+    de: 'aufgehoben am {datum} von {name}',
+    tr: '{datum} tarihinde kaldırıldı ({name})',
+  },
   jahreOffen: { de: '{jahre} offen', tr: '{jahre} ödenmedi' },
   jahrBezahltAm: { de: '{jahr} bezahlt am {datum}', tr: '{jahr} aidatı {datum} tarihinde ödendi' },
   beitragBar: {
@@ -57,7 +61,15 @@ export const SAETZE = {
     tr: 'Toplam {gesamt} danışmanlıktan {n} tanesi',
   },
   seiteVon: { de: 'Seite {n} von {gesamt}', tr: 'Sayfa {n} / {gesamt}' },
-  nochOffen: { de: 'noch {betrag} offen', tr: '{betrag} daha ödenecek' },
+  nochOffen: { de: 'noch {betrag} offen', tr: '{betrag} açık' },
+  dezemberNachBeratung: {
+    de: '{jahr} gab es schon eine Beratung. Der Beitrag gilt deshalb nur für {jahr}, {naechstes} ist extra zu zahlen.',
+    tr: '{jahr} yılında daha önce danışmanlık alındı. Bu yüzden aidat yalnızca {jahr} için geçerli, {naechstes} ayrıca ödenmeli.',
+  },
+  allesBezahltBis: {
+    de: 'Bis {jahr} ist alles bezahlt. Der Beitrag für {naechstes} steht noch nicht fest.',
+    tr: '{jahr} sonuna kadar her şey ödendi. {naechstes} aidatı henüz belli değil.',
+  },
   jahrTeilweise: {
     de: '{jahr} teilweise bezahlt, noch {betrag} offen',
     tr: '{jahr} kısmen ödendi, {betrag} daha ödenecek',
@@ -68,6 +80,8 @@ export const SAETZE = {
     tr: '{name} hemen oturumdan çıkarılır ve artık giriş yapamaz.',
   },
   anzahlMitglieder: { de: '{n} von {gesamt} Mitgliedern', tr: 'Toplam {gesamt} üyeden {n} tanesi' },
+  sortiertAuf: { de: 'Sortiert nach {feld}, aufsteigend', tr: 'Sıralama: {feld}, artan' },
+  sortiertAb: { de: 'Sortiert nach {feld}, absteigend', tr: 'Sıralama: {feld}, azalan' },
   treffer: { de: '{n} Treffer für {filter}', tr: '{filter} için {n} sonuç' },
   filterTeil: { de: '{feld} „{wert}“', tr: '{feld} “{wert}”' },
   schritt: { de: 'Schritt {n} von {gesamt} · {titel}', tr: 'Adım {n} / {gesamt} · {titel}' },
@@ -155,6 +169,54 @@ export const SAETZE = {
   hoechstensZeichen: { de: 'Höchstens {n} Zeichen', tr: 'En fazla {n} karakter' },
   exportiert: { de: '{n} Einträge exportiert', tr: '{n} kayıt dışa aktarıldı' },
   exportiertEins: { de: '{n} Eintrag exportiert', tr: '{n} kayıt dışa aktarıldı' },
+  terminGespeichert: {
+    de: 'Gespeichert: {tag}, {zeit} · {name}',
+    tr: 'Kaydedildi: {tag}, {zeit} · {name}',
+  },
+  zeitVollNaechste: {
+    de: '{zeit} ist schon voll. Nächste freie Zeit: {naechste}',
+    tr: '{zeit} dolu. Sonraki boş saat: {naechste}',
+  },
+  zeitVoll: { de: '{zeit} ist schon voll.', tr: '{zeit} dolu.' },
+  tagGeschlossen: { de: '{tag}, geschlossen', tr: '{tag}, kapalı' },
+  tagGesperrt: {
+    de: '{grund}: An diesem Tag sind keine Termine möglich',
+    tr: '{grund}: Bu gün randevu verilmiyor',
+  },
+  zahlungNochOffen: {
+    de: '{betrag} für {jahr} gespeichert, noch {offen} offen',
+    tr: '{jahr} için {betrag} kaydedildi, {offen} daha ödenecek',
+  },
+  zahlungAllesDa: {
+    de: '{betrag} gespeichert, {jahr} ist bezahlt',
+    tr: '{betrag} kaydedildi, {jahr} ödendi',
+  },
+  schonEingetragen: { de: '{n} schon eingetragen', tr: '{n} kayıt girildi' },
+  angabenPruefen: { de: 'Noch {n} Angaben prüfen', tr: '{n} alan daha kontrol edilmeli' },
+  angabenPruefenEins: { de: 'Noch {n} Angabe prüfen', tr: '{n} alan daha kontrol edilmeli' },
+  verschobenNach: { de: 'Verschoben nach „{ordner}“', tr: '“{ordner}” klasörüne taşındı' },
+  dateienHochgeladen: { de: '{n} Dateien hochgeladen', tr: '{n} dosya yüklendi' },
+  dateienHochgeladenEins: { de: '{n} Datei hochgeladen', tr: '{n} dosya yüklendi' },
+  entwurf: { de: 'Entwurf: {text}', tr: 'Taslak: {text}' },
+  sperreMitTerminen: {
+    de: 'In dieser Zeit stehen schon {n} Termine. Sie bleiben bestehen.',
+    tr: 'Bu sürede zaten {n} randevu var. Bunlar silinmez.',
+  },
+  tageOffen: { de: 'Nicht gespeichert: {tage}', tr: 'Kaydedilmedi: {tage}' },
+  vieleTageOffen: { de: 'Nicht gespeichert: {n} Tage', tr: 'Kaydedilmedi: {n} gün' },
+  verlassenFrage: {
+    de: 'Änderungen an {n} Tagen sind noch nicht gespeichert.',
+    tr: '{n} gündeki değişiklikler henüz kaydedilmedi.',
+  },
+  prozentMehr: {
+    de: '{prozent} mehr als am {datum}',
+    tr: '{datum} gününden {prozent} fazla',
+  },
+  prozentWeniger: {
+    de: '{prozent} weniger als am {datum}',
+    tr: '{datum} gününden {prozent} az',
+  },
+  gleichViel: { de: 'Gleich viel wie am {datum}', tr: '{datum} tarihiyle aynı' },
 } as const;
 
 export type Sprache = 'de' | 'tr';

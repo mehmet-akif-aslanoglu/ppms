@@ -1,69 +1,130 @@
-@if (tag(); as tag) {
-  <div class="karten">
-    <section class="karte heute">
-      <div class="kopf">
-        <h2>{{ 'Termine heute' | t }}</h2>
-        @if (tag.noch) {
-          <p class="klein">{{ 'nochTermine' | satz: { n: tag.noch, gesamt: tag.gesamt } }}</p>
-        }
-      </div>
-      <ul>
-        @for (t of tag.termine; track t.id) {
-          <li>
+<div class="karten">
+  <section class="karte heute">
+    <div class="kopf">
+      <h2 #titel tabindex="-1">{{ 'Termine heute' | t }}</h2>
+      @if (tag()?.noch; as n) {
+        <p class="klein">{{ 'nochTermine' | satz: { n, gesamt: tag()!.gesamt } }}</p>
+      }
+    </div>
+    @if (tag(); as tag) {
+      <ng-template #zeile let-t>
+        <li>
+          <div
+            class="zeile termin"
+            [class.naechster]="t.von === tag.naechste"
+            [class.eigener]="t.beraterId === ich()"
+          >
             <button
               type="button"
-              class="zeile termin"
-              [class.naechster]="t.von === tag.naechste"
-              [class.eigener]="t.beraterId === ich()"
+              class="zeit"
+              [attr.aria-label]="
+                t.von + '–' + ende(t) + ', ' + t.name + ', ' + (leistung(t, leistungen()) | t)
+              "
               (click)="bearbeiten(t)"
             >
-              <span class="zeit">
-                <span>{{ t.von }}</span>
-                <span class="strich">–</span>
-                <span class="bis">{{ ende(t) }}</span>
-              </span>
-              <span class="name">
-                <strong>{{ t.name }}</strong>
-                @if (t.von === tag.naechste) {
-                  <span class="hinweis">{{ 'Als Nächstes' | t }}</span>
+              <span>{{ t.von }}</span>
+              <span class="strich">–</span>
+              <span class="bis">{{ ende(t) }}</span>
+            </button>
+            @if (t.mitgliedNr) {
+              <a class="name" [routerLink]="['/mitglieder', t.mitgliedNr]">{{ t.name }}</a>
+            } @else {
+              <strong class="name">{{ t.name }}</strong>
+            }
+            @let istNaechster = t.von === tag.naechste;
+            @let laeuft = begonnen(t) && nichtVorbei(t);
+            @if (istNaechster || laeuft || t.beraterId === ich()) {
+              <span class="hinweise">
+                @if (istNaechster) {
+                  <span>{{ 'Als Nächstes' | t }}</span>
+                } @else if (laeuft) {
+                  <span>{{ 'Jetzt' | t }}</span>
                 }
                 @if (t.beraterId === ich()) {
-                  <span class="hinweis mein">{{ 'Dein Termin' | t }}</span>
+                  <span class="mein">{{ 'Dein Termin' | t }}</span>
                 }
               </span>
-              <span class="leistung">
-                <span class="punkt" [style.background]="farbe(t, leistungen())"></span>
-                {{ leistung(t, leistungen()) | t }}
-              </span>
-              <span class="berater" [class.klein]="!t.beraterId">
-                {{ t.berater || ('Allgemein' | t) }}
-              </span>
-            </button>
-          </li>
+            }
+            <span class="leistung">
+              <span class="punkt" [style.background]="farbe(t, leistungen())"></span>
+              {{ leistung(t, leistungen()) | t }}
+              @if (t.notiz) {
+                <!-- Nur das Zeichen: Was in der Notiz steht, soll am Tisch niemand mitlesen. -->
+                <svg lucideStickyNote size="18" role="img" [attr.aria-label]="'Notiz' | t"></svg>
+              }
+            </span>
+            <span class="berater" [class.klein]="!t.beraterId">
+              {{ t.berater || ('Allgemein' | t) }}
+            </span>
+          </div>
+          @if (begonnen(t)) {
+            <app-anwesenheit [termin]="t" (geaendert)="nachEintrag()" />
+          }
+        </li>
+      </ng-template>
+
+      <ul>
+        @for (t of tag.termine; track t.id) {
+          <ng-container [ngTemplateOutlet]="zeile" [ngTemplateOutletContext]="{ $implicit: t }" />
         } @empty {
           <li class="leer">{{ tag.leer | t }}</li>
         }
       </ul>
-      <a class="zum-kalender" routerLink="/kalender">{{ 'Alle im Kalender anzeigen' | t }}</a>
-    </section>
+      @if (tag.vorbei.length || tag.eingetragen.length) {
+        <h3>{{ 'Schon vorbei' | t }}</h3>
+        <ul>
+          @for (t of tag.vorbei; track t.id) {
+            <ng-container [ngTemplateOutlet]="zeile" [ngTemplateOutletContext]="{ $implicit: t }" />
+          }
+        </ul>
+      }
+      @if (tag.eingetragen.length; as n) {
+        <details>
+          <summary #eingetragen>{{ 'schonEingetragen' | satz: { n } }}</summary>
+          <ul>
+            @for (t of tag.eingetragen; track t.id) {
+              <ng-container
+                [ngTemplateOutlet]="zeile"
+                [ngTemplateOutletContext]="{ $implicit: t }"
+              />
+            }
+          </ul>
+        </details>
+      }
+    } @else if (fehlt()) {
+      <app-ladefehler (nochmal)="neuLaden()" />
+    } @else {
+      <app-laedt />
+    }
+    <a class="zum-kalender" routerLink="/kalender">{{ 'Alle im Kalender anzeigen' | t }}</a>
+  </section>
 
-    <div class="rechts">
-      <app-aufgaben-heute />
+  <div class="rechts">
+    <app-aufgaben-heute />
 
+    @if (tag()) {
       <section class="karte">
         <div class="kopf">
           <h2>{{ 'Nächste freie Zeiten' | t }}</h2>
           <p class="klein">{{ 'freieDauer' | satz: { n: freieDauer } }}</p>
         </div>
         <ul>
-          @for (f of freie(); track f.datum + f.von) {
-            <li>
-              <button type="button" class="zeile frei" (click)="anlegen(f)">
-                <span class="nur-vorlesen">{{ 'Termin anlegen' | t }}:</span>
-                <span>{{ f.datum === heute() ? ('Heute' | t) : sprache.tagKurz(f.datum) }}</span>
-                <strong>{{ f.von }}</strong>
-                <svg lucidePlus size="20"></svg>
-              </button>
+          @for (f of freie(); track f.datum) {
+            @let tagName = f.datum === heute() ? ('Heute' | t) : sprache.tagKurz(f.datum);
+            <li class="frei">
+              <span>{{ tagName }}</span>
+              <div>
+                @for (von of f.zeiten; track von) {
+                  <button
+                    type="button"
+                    class="knopf"
+                    [attr.aria-label]="('Termin anlegen' | t) + ': ' + tagName + ', ' + von"
+                    (click)="anlegen(f.datum, von)"
+                  >
+                    {{ von }}
+                  </button>
+                }
+              </div>
             </li>
           } @empty {
             <li class="leer">{{ 'In den nächsten zwei Wochen ist nichts mehr frei' | t }}</li>
@@ -120,6 +181,6 @@
           </ul>
         </section>
       }
-    </div>
+    }
   </div>
-}
+</div>

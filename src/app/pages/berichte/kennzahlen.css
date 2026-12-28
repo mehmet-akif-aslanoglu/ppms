@@ -1,0 +1,66 @@
+/* ---------- Kennzahlen: 2×2, ab 1200px alle vier in einer Reihe ---------- */
+ul {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.karte {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  align-content: start;
+  gap: 8px 12px;
+  padding: 16px;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.titel {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+strong {
+  grid-column: 1 / -1;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 800;
+}
+
+.zusatz {
+  grid-column: 1 / -1;
+  margin-top: -8px;
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--positive);
+}
+
+.zusatz.neutral {
+  color: var(--text-2);
+}
+
+.zusatz.schlecht {
+  color: var(--negative);
+}

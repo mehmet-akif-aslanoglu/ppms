@@ -2,13 +2,32 @@ import { Component, computed, inject } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn } from '@angular/forms';
-import { LucideTrash2 } from '@lucide/angular';
-import { Observable } from 'rxjs';
-import { formatDatum, parseDatum, sortierwert } from '../../core/datum';
+import { LucideCircleAlert, LucideTrash2 } from '@lucide/angular';
+import {
+  Observable,
+  catchError,
+  debounceTime,
+  defaultIfEmpty,
+  map,
+  merge,
+  of,
+  startWith,
+  switchMap,
+} from 'rxjs';
+import { formatDatum, liegtZwischen, parseDatum, sortierwert } from '../../core/datum';
 import { heute } from '../../core/heute';
-import { NeueSperre, SPERRGRUENDE, Sperre } from '../../core/models';
-import { OEFFNET, SCHLIESST, minuten, plusTage, uhrzeit } from '../../core/termine';
-import { TPipe } from '../../i18n/pipes';
+import { NeueSperre, SPERRGRUENDE, Sperre, Termin } from '../../core/models';
+import { TerminService } from '../../core/services';
+import {
+  OEFFNET,
+  SCHLIESST,
+  letzterTermintag,
+  minuten,
+  plusTage,
+  ueberschneidenSich,
+  uhrzeit,
+} from '../../core/termine';
+import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
 import { DIALOG, DialogRahmen, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
 import { datumGueltig, fehler } from '../../shared/pruefungen';
@@ -34,13 +53,28 @@ const UHRZEITEN = Array.from(
   (_, i) => uhrzeit(minuten(OEFFNET) + i * VIERTELSTUNDE),
 );
 
+type Zeitraum = Pick<Sperre, 'von' | 'bis' | 'zeit'>;
+
+const liegtIn = (t: Termin, { von, bis, zeit }: Zeitraum): boolean =>
+  liegtZwischen(t.datum, von, bis) &&
+  (!zeit || ueberschneidenSich(t, { von: zeit.von, dauer: minuten(zeit.bis) - minuten(zeit.von) }));
+
 /** Legt eine Sperre an, ändert oder löscht sie. Schließt erst, wenn das gelungen ist. */
 @Component({
   selector: 'app-sperre-dialog',
-  imports: [ReactiveFormsModule, DialogRahmen, Textfeld, TPipe, LucideTrash2],
+  imports: [
+    ReactiveFormsModule,
+    DialogRahmen,
+    Textfeld,
+    SatzPipe,
+    TPipe,
+    LucideCircleAlert,
+    LucideTrash2,
+  ],
   template: `
     <app-dialog-rahmen
       [titel]="sperre ? 'Sperre bearbeiten' : 'Sperre anlegen'"
+      [speichert]="einmal.laeuft()"
       (speichern)="speichern()"
     >
       <div class="feld-raster" [formGroup]="form">
@@ -54,6 +88,23 @@ const UHRZEITEN = Array.from(
         </div>
         <app-textfeld label="Von" art="datum" [control]="form.controls.von" />
         <app-textfeld label="Bis" art="datum" [control]="form.controls.bis" />
+        <!-- Immer da, damit ein Vorleseprogramm den Hinweis ansagt, sobald er erscheint. -->
+        <div class="termine breit" role="status">
+          @if (betroffen() !== 0) {
+            <p>
+              <svg lucideCircleAlert></svg>
+              @if (betroffen(); as n) {
+                @if (n === 1) {
+                  {{ 'In dieser Zeit steht schon 1 Termin. Er bleibt bestehen.' | t }}
+                } @else {
+                  {{ 'sperreMitTerminen' | satz: { n } }}
+                }
+              } @else {
+                {{ 'Ob in dieser Zeit Termine stehen, ließ sich nicht prüfen.' | t }}
+              }
+            </p>
+          }
+        </div>
         <fieldset class="feld breit">
           <legend>{{ 'Zeitraum' | t }}</legend>
           <div class="segment">
@@ -108,13 +159,27 @@ const UHRZEITEN = Array.from(
       padding: 0 12px;
       color: var(--negative);
     }
+    .termine p {
+      display: flex;
+      gap: 8px;
+      font-weight: 600;
+      color: var(--pending);
+    }
+    .termine svg {
+      margin-top: 1px;
+    }
+    /* Leer soll sie keinen Platz brauchen. */
+    .termine:empty {
+      margin-top: -16px;
+    }
   `,
 })
 export class SperreDialog {
   private readonly ref = inject(DialogRef);
   private readonly dialog = inject(Dialog);
   private readonly sprache = inject(SpracheService);
-  private readonly einmal = speicherer();
+  private readonly termine = inject(TerminService);
+  protected readonly einmal = speicherer();
   private readonly daten = inject<SperreDialogDaten>(DIALOG_DATA);
   protected readonly sperre = this.daten.sperre;
 
@@ -145,7 +210,8 @@ export class SperreDialog {
   };
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    grund: this.sperre?.grund ?? SPERRGRUENDE[0],
+    // Feiertage trägt das Backend selbst ein.
+    grund: this.sperre?.grund ?? 'Betriebsurlaub',
     von: [this.sperre?.von ?? this.daten.tag, this.beginnMoeglich],
     bis: [this.sperre?.bis ?? this.daten.tag, this.nichtVorBeginn],
     ganztaegig: !this.sperre?.zeit,
@@ -160,6 +226,22 @@ export class SperreDialog {
   /** Zur Auswahl stehen nur Zeiten nach dem Beginn. */
   protected readonly enden = computed(() => UHRZEITEN.filter((zeit) => zeit > this.zeitVon()));
 
+  /** So viele Termine stehen schon in dieser Zeit. null heißt: Das ließ sich nicht prüfen. */
+  protected readonly betroffen = toSignal(
+    merge(
+      this.form.controls.von.valueChanges,
+      this.form.controls.bis.valueChanges,
+      this.form.controls.ganztaegig.valueChanges,
+      this.form.controls.zeitVon.valueChanges,
+      this.form.controls.zeitBis.valueChanges,
+    ).pipe(
+      startWith(null),
+      debounceTime(300),
+      switchMap(() => this.zaehleTermine()),
+    ),
+    { initialValue: 0 },
+  );
+
   constructor() {
     const { von, bis, zeitVon, zeitBis } = this.form.controls;
     // „Bis“ geht bei einem einzelnen Tag mit, solange dort niemand selbst etwas eingetragen hat.
@@ -173,17 +255,45 @@ export class SperreDialog {
     });
   }
 
-  protected speichern(): void {
-    this.form.markAllAsTouched();
-    if (this.form.invalid) return;
-    const { grund, von, bis, ganztaegig, zeitVon, zeitBis, notiz } = this.form.getRawValue();
-    const sperre: NeueSperre = {
-      grund,
+  /** Nur mit gültigem „Von“ und „Bis“ aufrufen. */
+  private zeitraum(): Zeitraum {
+    const { von, bis, ganztaegig, zeitVon, zeitBis } = this.form.getRawValue();
+    return {
       von: formatDatum(parseDatum(von)!),
       bis: formatDatum(parseDatum(bis)!),
       zeit: ganztaegig ? null : { von: zeitVon, bis: zeitBis },
-      notiz: notiz.trim(),
     };
+  }
+
+  /** Ohne die Termine, die schon in der bisherigen Sperre lagen. */
+  private zaehleTermine(): Observable<number | null> {
+    const { von, bis } = this.form.controls;
+    if (von.invalid || bis.invalid) return of(0);
+    const neu = this.zeitraum();
+    // Vergangene zählen nicht, und weiter als ein Jahr voraus gibt es keine Termine.
+    const ab = liegtZwischen(heute(), neu.von, neu.bis) ? heute() : neu.von;
+    const ende = liegtZwischen(letzterTermintag(), neu.von, neu.bis) ? letzterTermintag() : neu.bis;
+    return this.termine.list(ab, ende, false, true).pipe(
+      map(
+        (termine) =>
+          termine.filter(
+            (t) =>
+              t.status === 'Geplant' &&
+              liegtIn(t, neu) &&
+              !(this.sperre && liegtIn(t, this.sperre)),
+          ).length,
+      ),
+      // Bei einem Ausfall endet das Laden ohne Wert.
+      catchError(() => of(null)),
+      defaultIfEmpty(null),
+    );
+  }
+
+  protected speichern(): void {
+    this.form.markAllAsTouched();
+    if (this.form.invalid) return;
+    const { grund, notiz } = this.form.getRawValue();
+    const sperre: NeueSperre = { grund, ...this.zeitraum(), notiz: notiz.trim() };
     this.einmal(
       () => this.daten.speichern(sperre),
       () => this.ref.close(),

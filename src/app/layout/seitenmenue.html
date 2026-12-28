@@ -1,6 +1,16 @@
-<a class="logo" routerLink="/">
-  <img src="logo-perspektive.png" width="1024" height="191" alt="Perspektive" />
-</a>
+<div class="kopf">
+  <a class="logo" routerLink="/">
+    <img src="logo-perspektive.png" width="1024" height="191" alt="Perspektive" />
+  </a>
+  <button
+    type="button"
+    class="knopf still nur-icon zu"
+    [attr.aria-label]="'Schließen' | t"
+    (click)="menueZustand.schliesse()"
+  >
+    <svg lucideX></svg>
+  </button>
+</div>
 
 <button type="button" class="suche" aria-keyshortcuts="Control+K Meta+K" (click)="suchen.emit()">
   <svg lucideSearch></svg>
@@ -39,7 +49,7 @@
     </div>
     <button
       type="button"
-      class="knopf still"
+      class="knopf still darstellung"
       [attr.aria-label]="'Darstellung' | t"
       [title]="'Darstellung' | t"
       (click)="darstellung.oeffne()"

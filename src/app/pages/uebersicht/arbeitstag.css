@@ -25,6 +25,31 @@ li + li {
   border-top: 1px solid var(--line);
 }
 
+h3 {
+  margin-top: 16px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+ul:has(li) + details {
+  border-top: 1px solid var(--line);
+}
+
+summary {
+  padding: 11px 0;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+app-anwesenheit {
+  padding: 4px 0 12px;
+}
+
 /* Die Zeilen ragen 12px über den Text hinaus, damit die Fläche beim Hervorheben Luft hat. */
 .zeile {
   display: grid;
@@ -57,8 +82,9 @@ li + li {
   color: var(--text-2);
 }
 
-/* ---------- Termine heute: schmal zweizeilig, die Berater:in rechts neben dem Namen ---------- */
+/* ---------- Termine heute: schmal mehrzeilig, die Berater:in rechts neben dem Namen ---------- */
 .termin {
+  position: relative;
   grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: start;
   column-gap: 12px;
@@ -66,7 +92,28 @@ li + li {
 
 .termin .zeit {
   display: grid;
-  grid-area: 1 / 1 / 3 / 2;
+  grid-area: 1 / 1 / 4 / 2;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+/* Die Uhrzeit ist die Schaltfläche für den Termin und deckt die ganze Zeile ab. */
+.zeit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-innen);
+}
+
+.zeit:focus-visible {
+  outline: none;
+}
+
+.zeit:focus-visible::after {
+  outline: 3px solid var(--fokus);
+  outline-offset: -3px;
 }
 
 .strich {
@@ -83,19 +130,45 @@ li + li {
   color: var(--text-3);
 }
 
-.termin .leistung {
-  grid-area: 2 / 2 / 3 / 4;
+.name {
+  justify-self: start;
+  font-weight: 700;
 }
 
-.name {
+/* Der Link zur Akte liegt über der Schaltfläche. */
+a.name {
+  position: relative;
+  z-index: 1;
+}
+
+/* 44 px zum Antippen, ohne dass die Zeile höher wird. */
+@media (max-width: 767px), (pointer: coarse) {
+  a.name {
+    margin-block: -9px;
+    padding-block: 9px;
+  }
+}
+
+.hinweise {
   display: flex;
   flex-wrap: wrap;
+  grid-area: 2 / 2 / 3 / -1;
   gap: 0 12px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--accent-hover);
+  white-space: nowrap;
+}
+
+.termin .leistung {
+  grid-area: 3 / 2 / 4 / -1;
 }
 
 .leistung {
   display: flex;
   gap: 8px;
+  hyphens: auto;
 }
 
 .punkt {
@@ -106,18 +179,19 @@ li + li {
   border-radius: 50%;
 }
 
+.leistung svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--text-2);
+}
+
 .naechster {
   background: var(--accent-soft);
 }
 
-.naechster .zeit,
-.hinweis {
+.naechster .zeit {
   font-weight: 600;
   color: var(--accent-hover);
-}
-
-.hinweis {
-  font-size: 15px;
 }
 
 /* Eigene Termine bleiben gelb, auch wenn sie als Nächstes dran sind. */
@@ -144,8 +218,22 @@ li + li {
 
 /* ---------- Freie Zeiten und Aufgaben ---------- */
 .frei {
-  grid-template-columns: minmax(0, 1fr) auto 20px;
-  column-gap: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 0;
+}
+
+.frei div {
+  display: flex;
+  gap: 8px;
+}
+
+.frei .knopf {
+  min-height: 44px;
+  padding: 0 8px;
 }
 
 .aufgabe {
@@ -157,7 +245,6 @@ li + li {
   grid-area: 1 / 2 / 3 / 3;
 }
 
-.frei svg,
 .aufgabe svg {
   color: var(--accent);
 }
@@ -170,23 +257,41 @@ li + li {
   }
 }
 
+/* Unter dem Namen, neben der Uhrzeit */
+@container (min-width: 480px) {
+  app-anwesenheit {
+    padding-left: 60px;
+  }
+}
+
 @container (min-width: 1000px) {
+  /* „Erschienen“ steht rechts neben der Leistung, damit die Zeile niedrig bleibt. */
+  li:has(> app-anwesenheit) {
+    position: relative;
+  }
+
+  li:has(> app-anwesenheit) .termin {
+    min-height: 88px;
+  }
+
+  li:has(> app-anwesenheit) .leistung {
+    margin-right: 288px;
+  }
+
+  app-anwesenheit {
+    position: absolute;
+    right: 0;
+    bottom: 8px;
+    padding: 0;
+  }
+
   .termin {
-    grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1.4fr) 112px;
+    grid-template-columns: 104px minmax(0, 1fr) 112px;
     column-gap: 16px;
-  }
-
-  .termin .leistung {
-    grid-area: 1 / 3;
-  }
-
-  .termin .berater {
-    grid-area: 1 / 4;
   }
 
   .termin .zeit {
     display: block;
-    grid-area: 1 / 1;
     white-space: nowrap;
   }
 

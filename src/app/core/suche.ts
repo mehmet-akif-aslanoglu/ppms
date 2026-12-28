@@ -1,3 +1,4 @@
+import { formatDatum, parseDatum } from './datum';
 import { Member, memberName } from './models';
 import { nurZiffern } from './svn';
 
@@ -7,6 +8,17 @@ export interface MemberFilter {
   svn: string;
   nr: string;
 }
+
+export type Sortierfeld = 'nr' | 'nachname' | 'vorname' | 'geburt' | 'ort' | 'status';
+
+/** Wie die Mitgliederliste sortiert ist. Bei der Nummer zählt zuerst das Jahr. */
+export interface Sortierung {
+  feld: Sortierfeld;
+  absteigend: boolean;
+}
+
+/** Die übliche Reihenfolge, die neueste Nummer zuerst. */
+export const NEUESTE_NUMMER: Sortierung = { feld: 'nr', absteigend: true };
 
 /** Kleinschreibung nach türkischen Regeln: İ wird zu i und I wird zu ı. */
 export const klein = (text: string): string => text.normalize('NFC').toLocaleLowerCase('tr');
@@ -41,6 +53,13 @@ export function passtZurSuche(m: Member, eingabe: string): boolean {
     (zifferEnthaelt(m.svn, ziffern) || zifferEnthaelt(`${m.year}${m.num}`, ziffern))
   );
 }
+
+/** Ein ganzes Datum wie „23.05.1974“ wird zu „230574“, so steht es in der SVN. */
+export const geburtsdatumWieSvn = (eingabe: string): string =>
+  eingabe.replace(/\b\d{1,2}[./-]\d{1,2}[./-]\d{4}\b/, (text) => {
+    const datum = parseDatum(text);
+    return datum ? formatDatum(datum).replace(/^(..).(..)...(..)$/, '$1$2$3') : text;
+  });
 
 /** Teilt einen Namen rund um den Treffer, damit er sich hervorheben lässt. */
 export function teileTreffer(

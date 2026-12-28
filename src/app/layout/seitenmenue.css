@@ -11,8 +11,16 @@
   color: var(--menue-text-2);
 }
 
+.kopf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .logo {
   display: block;
+  flex: 1;
+  min-width: 0;
   padding: 20px 16px;
   border-radius: var(--radius-karte);
   background: var(--card);
@@ -41,8 +49,10 @@
   color: var(--text-2);
 }
 
-.suche:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .suche:hover {
+    border-color: var(--accent);
+  }
 }
 
 .suche span {
@@ -77,11 +87,11 @@ nav a {
   color: inherit;
 }
 
-nav a:hover {
-  background: var(--menue-hover);
-}
-
 @media (hover: hover) {
+  nav a:hover {
+    background: var(--menue-hover);
+  }
+
   .unten .knopf:hover {
     background: var(--menue-hover);
   }
@@ -126,6 +136,8 @@ nav app-ungelesen {
 .sprache app-sprachumschalter {
   --raised: #fff;
   --card: var(--accent-soft);
+  /* Der Ring liegt hier auf Weiß, auch wenn das Menü dunkel ist. */
+  --fokus: var(--accent);
   width: 124px;
 }
 
@@ -171,6 +183,10 @@ nav app-ungelesen {
     padding: 8px 16px;
   }
 
+  .zu {
+    display: none;
+  }
+
   .suche {
     height: 40px;
   }
@@ -214,6 +230,35 @@ nav app-ungelesen {
   }
 }
 
+/* Ist genug Höhe da, gibt es größere Flächen und bei „Darstellung“ auch den Text. */
+@media (min-width: 768px) and (min-height: 800px) {
+  .suche {
+    height: 48px;
+  }
+
+  .einstellungen {
+    flex-wrap: wrap;
+  }
+
+  .einstellungen .sprache {
+    width: 100%;
+    margin-right: 0;
+    padding-left: 12px;
+  }
+
+  .einstellungen .sprache .klein,
+  .einstellungen .darstellung span {
+    display: inline;
+  }
+
+  .einstellungen .darstellung {
+    flex: 1;
+    justify-content: flex-start;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+}
+
 /* Am Handy kommt das Menü von unten. Die Suche und die meisten Seiten stehen schon in den Leisten. */
 @media (max-width: 767px) {
   :host {
@@ -221,8 +266,11 @@ nav app-ungelesen {
   }
 
   .logo {
-    width: 256px;
-    margin-inline: auto;
+    max-width: 256px;
+  }
+
+  .kopf {
+    justify-content: space-between;
   }
 
   .suche,

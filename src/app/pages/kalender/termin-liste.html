@@ -1,19 +1,21 @@
 <div class="karte tabellen-karte">
   @for (gruppe of gruppen(); track gruppe.datum) {
     <section>
-      <h2>
-        <button
-          type="button"
-          class="tag"
-          [class.heute]="gruppe.datum === heute()"
-          [attr.aria-current]="gruppe.datum === heute() ? 'date' : null"
-          [attr.aria-label]="sprache.tagLang(gruppe.datum)"
-          (click)="oeffneTag.emit(gruppe.datum)"
-        >
-          <span class="nummer">{{ gruppe.nummer }}</span>
-          <span>{{ gruppe.text }}</span>
-        </button>
-      </h2>
+      <!-- Ein einzelner Tag steht schon in der Überschrift der Seite. -->
+      @if (tage().length !== 1) {
+        <h2>
+          <button
+            type="button"
+            class="tag"
+            [class.heute]="gruppe.datum === heute()"
+            [attr.aria-current]="gruppe.datum === heute() ? 'date' : null"
+            [attr.aria-label]="sprache.tagLang(gruppe.datum)"
+            (click)="oeffneTag.emit(gruppe.datum)"
+          >
+            <span>{{ gruppe.text }}</span>
+          </button>
+        </h2>
+      }
       <ul>
         @for (s of gruppe.sperren; track s.id) {
           <li class="zeile sperre">
@@ -67,6 +69,6 @@
       </ul>
     </section>
   } @empty {
-    <p class="leer">{{ 'Keine Termine' | t }}</p>
+    <p class="leer">{{ leer() | t }}</p>
   }
 </div>

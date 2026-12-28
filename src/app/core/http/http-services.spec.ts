@@ -439,6 +439,14 @@ describe('HTTP-Dienste', () => {
     members.list(filter, 3).subscribe();
     const anfrage = server.expectOne('/api/mitglieder/filtern');
     expect(anfrage.request.body).toEqual({ ...filter, seite: 3 });
+
+    members.list(filter, 1, { feld: 'ort', absteigend: false }).subscribe();
+    expect(server.expectOne('/api/mitglieder/filtern').request.body).toEqual({
+      ...filter,
+      seite: 1,
+      sortierung: 'ort',
+      absteigend: false,
+    });
   });
 
   it('vergisst die Sitzung beim Abmelden erst, wenn der Server sie beendet hat', () => {
@@ -502,5 +510,31 @@ describe('HTTP-Dienste', () => {
     expect(teile.get('ordnerId')).toBe('7');
     expect((teile.get('datei') as File).name).toBe('a.pdf');
     expect(dateien.dateiAdresse('12')).toBe('/api/dateien/12');
+  });
+
+  it('kennt die Adressen für Notizen und Sperrliste', async () => {
+    starte();
+    const notiz = { id: '7', datum: '', autor: '', text: 'Alt' };
+    const basis = '/api/mitglieder/2019-1';
+    const faelle: [Observable<unknown>, string, string, unknown][] = [
+      [members.notizAnlegen('2019-1', 'Neu'), 'POST', '/notizen', { text: 'Neu' }],
+      [
+        members.notizAendern('2019-1', notiz, 'Neu'),
+        'PUT',
+        '/notizen/7',
+        { vorher: 'Alt', neu: 'Neu' },
+      ],
+      [members.notizLoeschen('2019-1', '7'), 'DELETE', '/notizen/7', null],
+      [members.sperren('2019-1', 'Grund'), 'POST', '/sperrliste', { text: 'Grund' }],
+      [members.sperreAufheben('2019-1', '3'), 'POST', '/sperrliste/3/aufheben', null],
+    ];
+    for (const [aufruf, methode, pfad, inhalt] of faelle) {
+      aufruf.subscribe();
+      const { request } = server.expectOne(basis + pfad);
+      expect([request.method, request.body]).toEqual([methode, inhalt]);
+    }
+    const gesperrt = firstValueFrom(members.istGesperrt('2019-1'));
+    server.expectOne(`${basis}/gesperrt`).flush({ gesperrt: true });
+    expect(await gesperrt).toBe(true);
   });
 });

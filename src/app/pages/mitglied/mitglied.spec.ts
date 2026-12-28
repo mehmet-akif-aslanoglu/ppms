@@ -1,10 +1,14 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { EMPTY, firstValueFrom, of } from 'rxjs';
+import { EMPTY, Subject, firstValueFrom, of } from 'rxjs';
 import { provideMockServices } from '../../core/mock/mock-services';
 import { MockStore } from '../../core/mock/mock-store';
-import { MemberService, TerminService } from '../../core/services';
+import { MemberAkte } from '../../core/models';
+import { AuthService, MemberService, TerminService } from '../../core/services';
+import { MeldungService } from '../../shared/meldung';
 import { Mitglied } from './mitglied';
+import { kontaktTeile } from './stammdaten';
 
 const KEY = '2019-200716';
 
@@ -46,6 +50,43 @@ describe('Akte', () => {
     await fixture.whenStable();
     expect(seite.querySelector('app-ladefehler')).toBeNull();
     expect(seite.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+  });
+
+  it('unterscheidet einen Ausfall von einem Mitglied, das es nicht gibt', async () => {
+    const get = vi.spyOn(TestBed.inject(MemberService), 'get').mockReturnValue(EMPTY);
+    fixture = TestBed.createComponent(Mitglied);
+    fixture.componentRef.setInput('nr', KEY);
+    seite = fixture.nativeElement;
+    await fixture.whenStable();
+    expect(seite.textContent).toContain('Das konnte nicht geladen werden.');
+    expect(seite.textContent).not.toContain('gibt es nicht');
+    expect(seite.querySelector('app-kopfleiste nav a')!.textContent).toContain('Mitglieder');
+
+    get.mockRestore();
+    seite.querySelector<HTMLButtonElement>('app-ladefehler button')!.click();
+    await fixture.whenStable();
+    expect(seite.querySelector('app-ladefehler')).toBeNull();
+    expect(seite.querySelector('h1')!.textContent).toBeTruthy();
+
+    fixture.componentRef.setInput('nr', '1999-000000');
+    await fixture.whenStable();
+    expect(seite.querySelector('app-ladefehler')).toBeNull();
+    expect(seite.textContent).toContain('Dieses Mitglied gibt es nicht.');
+  });
+
+  it('zeigt beim Wechsel nie die alte Akte unter der neuen Nummer', async () => {
+    await oeffne(KEY, 'Notizen');
+    const antwort = new Subject<MemberAkte | null>();
+    vi.spyOn(TestBed.inject(MemberService), 'get').mockReturnValue(antwort);
+    fixture.componentRef.setInput('nr', '2020-201926');
+    await fixture.whenStable();
+    expect(seite.querySelector('h1')).toBeNull();
+    expect(seite.textContent).toContain('Wird geladen …');
+    expect(seite.querySelector('app-kopfleiste [aria-current=page]')!.textContent).toBe('Mitglied');
+
+    antwort.next(TestBed.inject(MockStore).finde('2020-201926')!);
+    await fixture.whenStable();
+    expect(seite.querySelector('h1')!.textContent).toContain('Kırdal');
   });
 
   it('lädt den unterschriebenen Antrag auch später noch hoch', async () => {
@@ -99,6 +140,23 @@ describe('Akte', () => {
     await waehle(gross);
     expect(seite.textContent).toContain('Die Datei ist größer als 10 MB');
     expect(antragAblegen).not.toHaveBeenCalled();
+  });
+
+  it('zeigt das neueste Dokument oben', async () => {
+    TestBed.inject(MockStore).aendern(KEY, ({ member, detail }) => ({
+      member,
+      detail: {
+        ...detail,
+        docs: [
+          { name: 'a.pdf', datum: '21.05.2019' },
+          { name: 'b.pdf', datum: '03.12.2026' },
+          { name: 'c.pdf', datum: '03.12.2026' },
+        ],
+      },
+    }));
+    await oeffne(KEY, 'Dokumente');
+    const namen = [...dokumente()].map((d) => d.querySelector('span')!.textContent);
+    expect(namen).toEqual(['b.pdf', 'c.pdf', 'a.pdf']);
   });
 
   it('macht aus einem Dokument vom Server einen Link in einem neuen Tab', async () => {
@@ -221,5 +279,177 @@ describe('Akte', () => {
     expect(document.querySelector('app-daten-pruefen-dialog')).toBeNull();
     expect(seite.querySelector('app-daten-hinweis')).toBeNull();
     expect(eckdaten()).toContain('03.11.1957');
+  });
+
+  it('macht Nummern und E-Mail-Adressen antippbar, anderen Text nicht', async () => {
+    const links = (name: 'mobil' | 'email' | 'adresse', wert: string) =>
+      kontaktTeile(name, wert).map((teil) => teil.link);
+    expect(links('mobil', '+43 (660) 000-00/00')).toEqual(['tel:+436600000000']);
+    expect(links('mobil', '+43 (0)660 000 00 00')).toEqual(['tel:+436600000000']);
+    expect(links('mobil', '01 23456, nur abends')).toEqual(['tel:0123456', null]);
+    expect(links('email', 'a@example.com')).toEqual(['mailto:a@example.com']);
+    expect(links('email', '–')).toEqual([null]);
+    expect(links('adresse', 'Weg 12345, 1100 Wien')).toEqual([null]);
+
+    await oeffne(KEY, 'Notizen');
+    expect(seite.querySelector('.stammdaten dt')!.textContent).toBe('Mobil');
+    expect(seite.querySelector('.stammdaten dd a')!.getAttribute('href')).toMatch(/^tel:\+43\d+$/);
+  });
+
+  /** Das Feld und „Speichern“ in dem Dialog, der gerade offen ist. */
+  async function schreibe(text: string): Promise<void> {
+    await fixture.whenStable();
+    const feld = document.querySelector<HTMLTextAreaElement>('#eintrag')!;
+    feld.value = text;
+    feld.dispatchEvent(new Event('input'));
+    await bestaetige();
+  }
+
+  async function bestaetige(): Promise<void> {
+    await fixture.whenStable();
+    document.querySelector('.dialog-fenster form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+  }
+
+  const knopf = (text: string): HTMLButtonElement =>
+    [...seite.querySelectorAll('button')].find(
+      (b) => b.textContent.trim() === text || b.getAttribute('aria-label') === text,
+    )!;
+  const akte = () => TestBed.inject(MockStore).finde(KEY)!;
+
+  const meldung = () => TestBed.inject(MeldungService).meldung()!;
+
+  it('sagt nach einer Zahlung, was gebucht wurde und noch fehlt', async () => {
+    const setStatus = vi.spyOn(TestBed.inject(MemberService), 'setStatus');
+    TestBed.inject(MockStore).aendern(KEY, ({ member, detail }) => ({
+      member: { ...member, status: 'Passiv', marks: { ...member.marks, 2026: 'offen' } },
+      detail: { ...detail, payments: detail.payments.filter((p) => p.jahr < 2026) },
+    }));
+    await oeffne(KEY, 'Zahlungen');
+    const zahle = async (wert: string) => {
+      knopf('Zahlung erfassen').click();
+      await fixture.whenStable();
+      const dialog = document.querySelector('app-zahlung-dialog')!;
+      const jahr = dialog.querySelector('select')!;
+      jahr.selectedIndex = [...jahr.options].findIndex((o) => o.textContent.includes('2026'));
+      jahr.dispatchEvent(new Event('change'));
+      const betrag = dialog.querySelector<HTMLInputElement>('input.eingabe')!;
+      betrag.value = wert;
+      betrag.dispatchEvent(new Event('input'));
+      await bestaetige();
+      return String(meldung().text).replace(/\s/g, ' ');
+    };
+
+    expect(await zahle('30')).toBe(
+      '30,00 € für 2026 gespeichert, noch 29,00 € offen. Mitglied ist passiv.',
+    );
+    expect(setStatus).not.toHaveBeenCalled();
+    meldung().knopf!.tun();
+    expect(setStatus).toHaveBeenCalledWith(KEY, 'Aktiv');
+    await fixture.whenStable();
+
+    expect(await zahle('29')).toBe('29,00 € gespeichert, 2026 ist bezahlt');
+    expect(meldung().knopf).toBeUndefined();
+  });
+
+  it('macht den Wechsel des Status rückgängig, auch wenn schon eine andere Akte offen ist', async () => {
+    await oeffne(KEY, 'Notizen');
+    const vorher = akte().member.status;
+    knopf('Weitere Aktionen').click();
+    await fixture.whenStable();
+    document.querySelector<HTMLButtonElement>('.menue-liste button')!.click();
+    await fixture.whenStable();
+    expect(akte().member.status).not.toBe(vorher);
+    expect(meldung().knopf!.text).toBe('Rückgängig');
+
+    fixture.componentRef.setInput('nr', '2020-201926');
+    await fixture.whenStable();
+    meldung().knopf!.tun();
+    await fixture.whenStable();
+    expect(akte().member.status).toBe(vorher);
+    expect(seite.querySelector('h1')!.textContent).toContain('Kırdal');
+  });
+
+  it('legt eine Notiz an, zeigt sie oben, ändert und löscht sie', async () => {
+    await oeffne(KEY, 'Notizen');
+    const oben = () => seite.querySelector('app-akten-hinweise')!.textContent;
+    const davor = akte().detail.notes.length;
+
+    knopf('Notiz anlegen').click();
+    await schreibe('   ');
+    expect(document.querySelector('#eintrag-fehler')).not.toBeNull();
+    expect(akte().detail.notes.length).toBe(davor);
+    await schreibe(' Bitte anrufen ');
+    expect(document.querySelector('#eintrag')).toBeNull();
+    expect(akte().detail.notes[0].text).toBe('Bitte anrufen');
+    expect(oben()).toContain('Bitte anrufen');
+
+    knopf('Notiz bearbeiten').click();
+    await schreibe('Erledigt');
+    expect(oben()).toContain('Erledigt');
+
+    knopf('Notiz löschen').click();
+    await bestaetige();
+    expect(akte().detail.notes.length).toBe(davor);
+    expect(oben()).not.toContain('Erledigt');
+  });
+
+  it('setzt auf die Sperrliste und hebt auf, der Eintrag bleibt', async () => {
+    await oeffne(KEY, 'Sperrliste');
+    expect(seite.querySelector('.gesperrt')).toBeNull();
+    knopf('Auf die Sperrliste setzen').click();
+    await schreibe('Erfundener Grund');
+    expect(seite.querySelector('.gesperrt')!.textContent).toContain('Erfundener Grund');
+    expect(seite.querySelector('.gesperrt h2')!.textContent).toContain('Auf der Sperrliste');
+    expect(knopf('Auf die Sperrliste setzen')).toBeUndefined();
+
+    knopf('Aufheben').click();
+    await bestaetige();
+    expect(seite.querySelector('.gesperrt')).toBeNull();
+    expect(akte().detail.sperrliste[0].aufgehobenAm).toBe('10.12.2026');
+    expect(seite.querySelector('app-eintrag')!.textContent).toContain('aufgehoben am 10.12.2026');
+  });
+
+  it('weist ab 3-mal „Nicht erschienen“ darauf hin und fasst die Termine zusammen', async () => {
+    const store = TestBed.inject(MockStore);
+    await oeffne('2024-206327', 'Termine');
+    expect(seite.querySelector('app-akten-hinweise')!.textContent).toContain('3-mal');
+    expect(seite.querySelector('.mehr.allein')!.textContent).toContain(
+      'Gesamt: 4 · Erschienen: 0 · Nicht erschienen: 3 · Abgesagt: 0',
+    );
+
+    store.termine.update((alle) =>
+      alle.map((t) => (t.datum === '06.10.2026' ? { ...t, anwesenheit: 'Erschienen' } : t)),
+    );
+    await oeffne('2024-206327', 'Termine');
+    expect(seite.querySelector('app-akten-hinweise')!.textContent).not.toContain('-mal');
+  });
+
+  it('zeigt Name und Geburtsdatum in den Stammdaten nur mit dem Recht dazu', async () => {
+    const auth = TestBed.inject(AuthService);
+    await firstValueFrom(auth.login('defne.duru', 'demo1234'));
+    const felder = async () => {
+      await oeffne(KEY, 'Notizen');
+      knopf('Bearbeiten').click();
+      await fixture.whenStable();
+      const texte = document.querySelector('.dialog-fenster')!.textContent;
+      TestBed.inject(Dialog).closeAll();
+      return ['Vorname', 'Nachname', 'Geburtsdatum'].filter((feld) => texte.includes(feld));
+    };
+    expect(await felder()).toEqual(['Vorname', 'Nachname', 'Geburtsdatum']);
+    // Dann gilt der Ablauf „Daten prüfen“.
+    TestBed.inject(MockStore).aendern(KEY, ({ member, detail }) => ({
+      member,
+      detail: { ...detail, datenPruefen: true },
+    }));
+    expect(await felder()).toEqual([]);
+
+    TestBed.inject(MockStore).aendern(KEY, ({ member, detail }) => ({
+      member,
+      detail: { ...detail, datenPruefen: false },
+    }));
+    const sitzung = auth.sitzung()!;
+    sitzung.rechte = sitzung.rechte.filter((recht) => recht !== 'name_aendern');
+    expect(await felder()).toEqual([]);
   });
 });

@@ -130,6 +130,46 @@
   transform: translateY(-50%);
 }
 
+/* Kurz nach der vollen Stunde liegt sie über deren Zahl. */
+.stunden .uhr-jetzt {
+  right: 4px;
+  padding: 0 4px;
+  background: var(--card);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Liegt hinter den Terminen: Über einem Namen sähe sie aus wie durchgestrichen, also abgesagt. */
+.jetzt {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--von) * var(--px) - 1px);
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* Am Tag geht die Linie über alle Spalten, der Punkt steht nur ganz links. */
+.raster:not(.tag) .jetzt::before,
+.spalte:first-child .jetzt::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 0;
+  z-index: 2;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+@media print {
+  .jetzt,
+  .uhr-jetzt {
+    display: none;
+  }
+}
+
 /* Außerhalb der Öffnungszeit leicht getönt. Dort legen nur Mitarbeiter:innen Termine an. */
 .spalte {
   --rand: 0px;
@@ -170,12 +210,21 @@
   opacity: 0;
 }
 
-.frei:hover:enabled {
-  background: var(--accent-soft);
-}
+@media (hover: hover) {
+  .frei:hover:enabled {
+    border-color: transparent;
+    border-radius: var(--radius-innen);
+    background: var(--card);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
 
-.frei:hover:enabled span {
-  opacity: 1;
+  .frei:hover:enabled span {
+    opacity: 1;
+  }
+
+  .frei span::before {
+    content: '+ ';
+  }
 }
 
 .frei:disabled {
@@ -185,6 +234,10 @@
 @media (max-width: 1199px) {
   .raster {
     --personenbreite: min(130px, 50% / var(--personen));
+  }
+
+  .allgemein {
+    --rand: 10px;
   }
 
   .tag h2 {

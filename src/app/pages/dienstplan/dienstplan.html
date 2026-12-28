@@ -2,8 +2,14 @@
 
 <div class="seite">
   <header>
-    <h1>{{ zeitraum() }}</h1>
+    <h1 #ueberschrift tabindex="-1">{{ zeitraum() }}</h1>
     <div class="seitenknoepfe">
+      @if (leereTage().length && !fehler()) {
+        <button type="button" class="knopf" [disabled]="!!vorgang()" (click)="uebernimmVorwoche()">
+          <svg lucideCopy></svg>
+          {{ 'Vorige Woche übernehmen' | t }}
+        </button>
+      }
       <button type="button" class="knopf" (click)="bearbeiten(null)">
         <svg lucidePlus></svg>
         {{ 'Sperre anlegen' | t }}
@@ -50,6 +56,7 @@
         @for (person of zeilen(); track person.id) {
           <li><app-avatar [name]="person.name" />{{ person.name }}</li>
         }
+        <li class="rezeption-titel">{{ 'Rezeption' | t }}</li>
       </ul>
       @for (s of spalten(); track s.datum) {
         <section class="tag" [class.vorbei]="s.vorbei" [attr.aria-label]="s.name">
@@ -74,23 +81,30 @@
                   <strong>{{ sperre.zeit?.von }}–{{ sperre.zeit?.bis }}</strong>
                   {{ sperre.grund | t }}
                   @if (sperre.notiz) {
-                    <span>· {{ sperre.notiz }}</span>
+                    <span>· {{ sperre.notiz | t }}</span>
                   }
                 </p>
               }
             }
             <div class="ansage" role="status">
-              @if (s.unpassend) {
-                <a
-                  class="warnung ganz"
-                  routerLink="/kalender"
-                  [queryParams]="{ ansicht: 'tag', datum: s.datum }"
-                >
-                  {{
-                    (s.unpassend === 1 ? 'unpassendeTermineEins' : 'unpassendeTermine')
-                      | satz: { n: s.unpassend }
-                  }}
-                </a>
+              @if (s.unpassend.length; as n) {
+                @if (s.geaendert) {
+                  <button
+                    type="button"
+                    class="warnung ganz"
+                    (click)="zeigeBetroffene(s.name, s.unpassend)"
+                  >
+                    {{ (n === 1 ? 'unpassendeTermineEins' : 'unpassendeTermine') | satz: { n } }}
+                  </button>
+                } @else {
+                  <a
+                    class="warnung ganz"
+                    routerLink="/kalender"
+                    [queryParams]="{ ansicht: 'tag', datum: s.datum }"
+                  >
+                    {{ (n === 1 ? 'unpassendeTermineEins' : 'unpassendeTermine') | satz: { n } }}
+                  </a>
+                }
               }
             </div>
           </div>
@@ -99,10 +113,13 @@
             <div class="zu">
               <strong>{{ sperre.grund | t }}</strong>
               @if (sperre.notiz) {
-                <span class="klein">{{ sperre.notiz }}</span>
+                <span class="klein">{{ sperre.notiz | t }}</span>
               }
             </div>
           } @else {
+            @if (s.vorbei && s.namen) {
+              <p class="rueckblick">{{ s.namen }}</p>
+            }
             @for (person of zeilen(); track person.id) {
               @if (aktiveIds().includes(person.id) || s.da.includes(person.id)) {
                 <button
@@ -131,11 +148,12 @@
                 <span class="schalter luecke"></span>
               }
             }
-            <label class="rezeption">
-              <span>{{ 'Rezeption' | t }}</span>
+            <div class="rezeption">
+              <span aria-hidden="true">{{ 'Rezeption' | t }}</span>
               <select
                 #auswahl
                 class="eingabe"
+                [title]="s.rezeption"
                 [attr.aria-label]="('Rezeption' | t) + ', ' + s.name"
                 [disabled]="s.vorbei || !s.anwesend"
                 (change)="setze(s.datum, s.da, auswahl.value)"
@@ -147,15 +165,23 @@
                   </option>
                 }
               </select>
-            </label>
+              <!-- Der Platz ist immer frei, damit nichts springt. -->
+              <p class="fehlt" role="status">
+                @if (s.rezeptionFehlt) {
+                  <svg lucideCircleAlert size="16"></svg>
+                  <span>{{ 'Rezeption fehlt' | t }}</span>
+                  <span class="nur-vorlesen">, {{ s.name }}</span>
+                }
+              </p>
+            </div>
             @if (!s.vorbei) {
               <div class="fuss">
                 <button type="button" class="knopf still" (click)="setze(s.datum, aktiveIds())">
                   {{ 'Alle da' | t }}<span class="nur-vorlesen">, {{ s.name }}</span>
                 </button>
                 @if (s.anwesend) {
-                  <button type="button" class="knopf still" (click)="setze(s.datum, null)">
-                    {{ 'Eintrag löschen' | t }}<span class="nur-vorlesen">, {{ s.name }}</span>
+                  <button type="button" class="knopf still leeren" (click)="setze(s.datum, null)">
+                    {{ 'Tag leeren' | t }}<span class="nur-vorlesen">, {{ s.name }}</span>
                   </button>
                 }
               </div>
@@ -187,9 +213,15 @@
               <tr>
                 <td class="kartentitel">
                   <strong>
-                    <span class="nowrap">{{ sperre.von }}</span>
+                    <span class="nowrap"
+                      ><span class="klein">{{ wochentag(sperre.von) }}</span> {{ sperre.von }}</span
+                    >
                     @if (sperre.bis !== sperre.von) {
-                      – <span class="nowrap">{{ sperre.bis }}</span>
+                      –
+                      <span class="nowrap"
+                        ><span class="klein">{{ wochentag(sperre.bis) }}</span>
+                        {{ sperre.bis }}</span
+                      >
                     }
                   </strong>
                 </td>
@@ -202,7 +234,7 @@
                 </td>
                 <td [attr.data-titel]="'Grund' | t">{{ sperre.grund | t }}</td>
                 <td class="notiz" [class.leer]="!sperre.notiz" [attr.data-titel]="'Notiz' | t">
-                  {{ sperre.notiz }}
+                  {{ sperre.notiz | t }}
                 </td>
                 <td class="rechts">
                   <button type="button" class="knopf still" (click)="bearbeiten(sperre)">
@@ -231,17 +263,25 @@
     </p>
   }
   <p role="status">
-    @if (ungespeichert(); as n) {
+    @if (ungespeichert()) {
       <span class="punkt"></span>
-      {{ 'Ungespeicherte Tage' | t }}: {{ n }}
+      {{ offeneTage() | t }}
     }
   </p>
   @if (ungespeichert()) {
     <button type="button" class="knopf still" [disabled]="!!vorgang()" (click)="zuruecknehmen()">
       {{ 'Zurücknehmen' | t }}
     </button>
-    <button type="button" class="knopf primaer" [disabled]="!!vorgang()" (click)="speichern()">
-      {{ 'Änderungen speichern' | t }}
+    <!-- Nicht „disabled“, sonst ginge der Fokus verloren. -->
+    <button
+      #speicherknopf
+      type="button"
+      class="knopf primaer"
+      [attr.aria-disabled]="vorgang() ? true : null"
+      [style.min-width.px]="breite()"
+      (click)="speichern()"
+    >
+      {{ (breite() ? 'Wird gespeichert …' : 'Änderungen speichern') | t }}
     </button>
   }
 </div>

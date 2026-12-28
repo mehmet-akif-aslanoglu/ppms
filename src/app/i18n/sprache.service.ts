@@ -38,8 +38,13 @@ export class SpracheService {
     return this.datumMit(datum, { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
-  /** „Do., 10.12.“ */
+  /** „Do., 10.12.“ oder „10.12. Per“ */
   tagKurz(datum: string): string {
+    // Der Browser schriebe türkisch „10/12 Per“.
+    if (this.sprache() === 'tr') {
+      const [tag, monat] = datum.split('.').map(Number);
+      return `${tag}.${monat}. ${this.wochentag(datum, 'short')}`;
+    }
     return this.datumMit(datum, { weekday: 'short', day: 'numeric', month: 'numeric' });
   }
 
@@ -53,11 +58,12 @@ export class SpracheService {
     });
   }
 
-  /** „7.–11. Dezember 2026“ */
+  /** „7.–11. Dezember 2026“, über zwei Monate kurz: „30. Nov. – 5. Dez. 2026“ */
   spanne(von: string, bis: string): string {
+    const einMonat = von.slice(3) === bis.slice(3);
     return new Intl.DateTimeFormat(this.sprache() === 'tr' ? 'tr-TR' : 'de-AT', {
       day: 'numeric',
-      month: 'long',
+      month: einMonat ? 'long' : 'short',
       year: 'numeric',
     }).formatRange(parseDatum(von)!, parseDatum(bis)!);
   }

@@ -1,12 +1,25 @@
 import { Dialog } from '@angular/cdk/dialog';
-import { Component, computed, inject, input, signal } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import {
+  Component,
+  ElementRef,
+  Injectable,
+  Injector,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
   LucideCalendarDays,
+  LucideChevronDown,
   LucideChevronLeft,
   LucideChevronRight,
   LucideFileDown,
+  LucideSearch,
 } from '@lucide/angular';
 import {
   EMPTY,
@@ -26,9 +39,18 @@ import {
   switchMap,
 } from 'rxjs';
 import { formatDatum, parseDatum, sortierwert } from '../../core/datum';
+import { einfach } from '../../core/suche';
 import { heute } from '../../core/heute';
-import { Berater, Leistung, NeuerTermin, Tagesplan, Termin } from '../../core/models';
 import {
+  Berater,
+  Leistung,
+  NeuerTermin,
+  Tagesplan,
+  Termin,
+  nurImDienstplan,
+} from '../../core/models';
+import {
+  AuthService,
   DienstplanService,
   LeistungService,
   MemberService,
@@ -47,6 +69,7 @@ import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { DruckService } from '../../shared/druck.service';
 import { Ladefehler } from '../../shared/ladefehler';
+import { TermineGeaendert } from '../../shared/termine-geaendert';
 import { Monat } from './monat';
 import { Raster } from './raster';
 import { TerminAktionen } from './termin-aktionen';
@@ -71,6 +94,19 @@ const LISTENTAGE = 60;
 /** So oft holt der offene Kalender, was andere geändert haben. */
 const NEU_LADEN_MS = 30_000;
 
+/** Die zuletzt über den Umschalter gewählte Ansicht, solange die Seite offen ist. Nur im Speicher. */
+@Injectable({ providedIn: 'root' })
+export class LetzteAnsicht {
+  readonly wert = signal<Ansicht | null>(null);
+
+  constructor() {
+    const sitzung = inject(AuthService).sitzung;
+    effect(() => {
+      if (!sitzung()) this.wert.set(null);
+    });
+  }
+}
+
 /**
  * Rahmen für die vier Ansichten: lädt die Termine, blättert und öffnet die Dialoge.
  * Am Handy steht statt des Rasters eine Liste. Datum, Ansicht und Person stehen in der Adresse.
@@ -84,9 +120,11 @@ const NEU_LADEN_MS = 30_000;
     Monat,
     Raster,
     TerminListe,
+    LucideChevronDown,
     LucideChevronLeft,
     LucideChevronRight,
     LucideFileDown,
+    LucideSearch,
   ],
   templateUrl: './kalender.html',
   styleUrl: './kalender.css',
@@ -101,6 +139,9 @@ export class Kalender {
   private readonly leistungenService = inject(LeistungService);
   private readonly druck = inject(DruckService);
   private readonly dialog = inject(Dialog);
+  private readonly injector = inject(Injector);
+  private readonly letzteAnsicht = inject(LetzteAnsicht);
+  private readonly datumsKnopf = viewChild.required<ElementRef<HTMLElement>>('datumsKnopf');
 
   // Aus der Adresse, z. B. /kalender?ansicht=woche&datum=10.12.2026&berater=p1
   readonly datum = input<string>();
@@ -115,10 +156,12 @@ export class Kalender {
     { wert: 'liste', text: 'Liste' },
   ];
 
-  protected readonly modus = computed(
-    (): Ansicht => this.ansichten.find((a) => a.wert === this.ansicht())?.wert ?? 'tag',
-  );
-  /** Alle aktiven Personen, für Filter und Raster. */
+  protected readonly modus = computed((): Ansicht => {
+    const gewaehlt = this.ansichten.find((a) => a.wert === this.ansicht())?.wert;
+    // Ein Link mit Datum, z. B. aus der Übersicht, meint diesen Tag.
+    return gewaehlt ?? (this.datum() ? null : this.letzteAnsicht.wert()) ?? 'tag';
+  });
+  /** Alle Personen im Dienstplan, für Filter und Raster. */
   protected readonly alleBerater = computed(() => this.geladen().personen);
   /**
    * Zeigt außer am Tag nur Termine dieser Person, in der Adresse steht ihre id. null heißt
@@ -183,12 +226,19 @@ export class Kalender {
     ),
     { initialValue: { ...leer(), tage: [] as string[], fehler: false } },
   );
+
+  constructor() {
+    inject(TermineGeaendert)
+      .aenderungen.pipe(takeUntilDestroyed())
+      .subscribe(() => this.neuLaden());
+  }
+
   private lade(tage: string[], leise = false): Observable<Geladen> {
     const [von, bis] = [tage[0], tage.at(-1)!];
     return forkJoin({
       termine: this.termineService.list(von, bis, true, leise),
       plaene: this.dienstplan.list(von, bis, leise),
-      personen: this.members.berater(leise),
+      personen: this.members.berater(leise).pipe(map(nurImDienstplan)),
       leistungen: this.leistungenService.list(leise),
     }).pipe(map((daten) => ({ ...daten, tage, fehler: false })));
   }
@@ -220,10 +270,21 @@ export class Kalender {
   protected readonly plaene = computed(() => this.geladen().plaene);
   protected readonly leistungen = computed(() => this.geladen().leistungen);
 
+  /** Der gesuchte Name in der Liste, auch ohne Mitgliedschaft. Steht nie in der Adresse. */
+  protected readonly suche = signal('');
+  protected readonly gesucht = computed(() =>
+    this.modus() === 'liste' ? this.suche().trim() : '',
+  );
+
   /** Mit abgesagten Terminen, für die Liste. */
   protected readonly alleTermine = computed(() => {
     const person = this.gefiltert();
-    return this.geladen().termine.filter((t) => !person || t.beraterId === person.id);
+    const woerter = einfach(this.gesucht()).split(/\s+/);
+    return this.geladen().termine.filter(
+      (t) =>
+        (!person || t.beraterId === person.id) &&
+        woerter.every((wort) => einfach(t.name).includes(wort)),
+    );
   });
   protected readonly geplante = computed(() =>
     this.alleTermine().filter((t) => t.status === 'Geplant'),
@@ -248,6 +309,7 @@ export class Kalender {
     const auszug: Terminauszug = {
       zeitraum: this.zeitraum(),
       person,
+      name: this.gesucht(),
       tage,
       nurBelegte: imMonat || this.modus() === 'liste',
       termine: this.geplante().filter((t) => tage.includes(t.datum)),
@@ -263,7 +325,8 @@ export class Kalender {
   // ---------- Bewegen ----------
 
   protected blaettern(richtung: 1 | -1): void {
-    this.zeige({ datum: this.ziel(richtung) });
+    // Mit der Ansicht: Ein Datum allein meint in der Adresse den Tag.
+    this.zeige({ datum: this.ziel(richtung), ansicht: this.modus() });
   }
 
   private ziel(richtung: 1 | -1): string {
@@ -284,24 +347,48 @@ export class Kalender {
 
   protected zuHeute(): void {
     this.neuLaden();
-    this.zeige({ datum: null });
+    // Mit der Ansicht, denn ohne Datum gälte sonst wieder die gemerkte.
+    this.zeige({ datum: null, ansicht: this.modus() });
   }
 
-  protected zeige(werte: {
-    datum?: string | null;
-    ansicht?: Ansicht;
-    berater?: string | null;
-  }): void {
+  protected waehleAnsicht(ansicht: Ansicht): void {
+    this.letzteAnsicht.wert.set(ansicht);
+    this.zeige({ ansicht });
+  }
+
+  /** Solange der kleine Kalender lädt oder offen ist. */
+  private waehltDatum = false;
+
+  /** Der kleine Kalender an der Überschrift. Er wird erst jetzt geladen. */
+  protected async waehleDatum(): Promise<void> {
+    if (this.waehltDatum) return;
+    this.waehltDatum = true;
+    try {
+      const { waehleTag } = await import('../../shared/monatskalender');
+      const knopf = this.datumsKnopf().nativeElement;
+      const label = this.sprache.t('Datum wählen');
+      const datum = await waehleTag(this.injector, knopf, label, this.tag(), { links: true });
+      if (datum) this.zeige({ datum, ansicht: this.modus() });
+    } finally {
+      this.waehltDatum = false;
+    }
+  }
+
+  protected zeige(
+    werte: { datum?: string | null; ansicht?: Ansicht; berater?: string | null },
+    ersetzt = true,
+  ): void {
     this.router.navigate(['/kalender'], {
       queryParams: werte,
       queryParamsHandling: 'merge',
-      replaceUrl: true,
+      replaceUrl: ersetzt,
       scroll: 'manual',
     });
   }
 
+  /** Mit „Zurück“ im Browser kommt man von hier wieder zum Monat oder zur Woche. */
   protected oeffneTag(datum: string): void {
-    this.zeige({ datum, ansicht: 'tag' });
+    this.zeige({ datum, ansicht: 'tag' }, false);
   }
 
   // ---------- Termine ----------
@@ -328,7 +415,10 @@ export class Kalender {
     this.aktionen
       .bearbeiten(termin)
       .pipe(finalize(() => this.neuLaden()))
-      .subscribe();
+      .subscribe(({ status }) => {
+        // Den Termin, von dem das Fenster kam, gibt es gleich nicht mehr.
+        if (status === 'Abgesagt') this.datumsKnopf().nativeElement.focus({ preventScroll: true });
+      });
   }
 
   protected neuLaden(): void {

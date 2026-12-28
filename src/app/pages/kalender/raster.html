@@ -49,6 +49,9 @@
       @for (stunde of stunden; track stunde) {
         <span class="klein" [style.--von]="ab(stunde)">{{ stunde }}</span>
       }
+      @if (linie(); as l) {
+        <span class="klein uhr-jetzt" [style.--von]="l.von">{{ l.uhr }}</span>
+      }
     </div>
     <div class="seitlich">
       @for (s of spalten(); track s.id) {
@@ -81,10 +84,13 @@
                   <span>{{ zeit.von }}–{{ zeit.bis }}</span>
                 }
                 @if (sperre.notiz) {
-                  <span>{{ sperre.notiz }}</span>
+                  <span>{{ sperre.notiz | t }}</span>
                 }
               </div>
             }
+          }
+          @if (s.istHeute && linie(); as l) {
+            <div class="jetzt" aria-hidden="true" [style.--von]="l.von"></div>
           }
           @for (p of s.termine; track p.termin.id) {
             @let t = p.termin;
@@ -105,7 +111,13 @@
               (click)="bearbeiten.emit(t)"
             >
               <span class="inhalt">
-                <strong>{{ t.von }} {{ t.name }}</strong>
+                <strong
+                  ><span class="uhr">{{ t.von }}</span
+                  >&ngsp;
+                  @for (wort of t.name.split(' '); track $index) {
+                    <span class="wort">{{ wort }}</span>&ngsp;
+                  }
+                </strong>
                 <span class="zusatz">
                   <span>{{ leistung(t) | t }}</span>
                   @if (t.beraterId && !s.beraterId) {

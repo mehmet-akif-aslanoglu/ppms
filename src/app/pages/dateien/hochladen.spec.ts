@@ -31,7 +31,7 @@ describe('Hochladen', () => {
     TestBed.tick();
   });
 
-  it('nennt den Grund und meldet nur „Gespeichert“, wenn alles geklappt hat', () => {
+  it('nennt den Grund und meldet die Anzahl nur, wenn alles geklappt hat', () => {
     const meldung = TestBed.inject(MeldungService).meldung;
     antwort = (d) =>
       d.name === 'b.pdf' ? throwError(() => new Error('Zu groß')) : of({} as Datei);
@@ -42,7 +42,9 @@ describe('Hochladen', () => {
     expect(meldung()).toBeNull();
 
     upload.starte('', [datei('d.pdf')]);
-    expect(meldung()?.text).toBe('Gespeichert');
+    expect(meldung()?.text).toEqual({ satz: 'dateienHochgeladenEins', werte: { n: 1 } });
+    upload.starte('', [datei('e.pdf'), datei('f.pdf')]);
+    expect(meldung()?.text).toEqual({ satz: 'dateienHochgeladen', werte: { n: 2 } });
   });
 
   it('schickt nach dem Abmelden nichts mehr und vergisst die Namen', () => {

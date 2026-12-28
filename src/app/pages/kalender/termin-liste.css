@@ -43,24 +43,10 @@ button:focus-visible {
   font-weight: 600;
 }
 
-.nummer {
-  display: grid;
-  place-items: center;
-  min-width: 40px;
-  height: 40px;
-  margin-left: -8px;
-  border-radius: 50%;
-  font-size: 22px;
-  font-weight: 800;
-}
-
-/* Auf der getönten Fläche braucht die Schrift den dunkleren Ton. */
-.heute {
-  color: var(--accent-hover);
-}
-
-.heute .nummer {
-  margin-left: 0;
+.heute span {
+  padding: 4px 12px;
+  margin-left: -4px;
+  border-radius: var(--radius-innen);
   background: var(--accent);
   color: #fff;
 }
@@ -174,13 +160,9 @@ li + li {
     background: transparent;
   }
 
-  .nummer,
-  .heute .nummer {
+  .tag span {
     margin-left: 0;
-  }
-
-  .heute {
-    color: var(--accent);
+    padding: 4px 12px;
   }
 
   li + li {

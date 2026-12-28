@@ -74,6 +74,35 @@ describe('Leistungen', () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  it('sperrt „Online-Buchung“ bei Ausgeblendetem und behält den Wert', async () => {
+    await oeffne();
+    const vorher = leistungen().find((l) => l.online && l.aktiv)!;
+    await klicke(seite.querySelector(`[aria-label="Bearbeiten: ${vorher.name}"]`));
+    const wahl = (name: string) =>
+      dialog()!.querySelectorAll<HTMLInputElement>(`input[name=${name}]`);
+    expect(wahl('online')[0].disabled).toBe(false);
+    await klicke(wahl('aktiv')[1]);
+    expect(wahl('online')[0].disabled).toBe(true);
+    await speichern();
+
+    expect(leistungen().find((l) => l.id === vorher.id)).toEqual({ ...vorher, aktiv: false });
+    const zeile = seite.querySelector('li.ausgeblendet .name')!.textContent;
+    expect(zeile).toContain('Ausgeblendet');
+    expect(zeile).not.toContain(vorher.topic);
+  });
+
+  it('zeigt bei einem Ausfall einen Fehler und keine Null', async () => {
+    const list = vi.spyOn(TestBed.inject(LeistungService), 'list').mockReturnValue(EMPTY);
+    await oeffne();
+    expect(seite.textContent).toContain('Das konnte nicht geladen werden.');
+    expect(seite.querySelector('.anzahl')).toBeNull();
+
+    list.mockRestore();
+    await klicke(knopf(seite, 'Noch einmal versuchen'));
+    expect(seite.querySelectorAll('li').length).toBeGreaterThan(0);
+    expect(seite.querySelector('.anzahl')).not.toBeNull();
+  });
+
   it('zeigt ohne das Recht „leistungen“ keine Knöpfe zum Anlegen und Ändern', async () => {
     await oeffne(false);
     expect(seite.querySelectorAll('li').length).toBeGreaterThan(0);

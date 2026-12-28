@@ -1,24 +1,37 @@
-.neu {
+/* 960 px für den Inhalt, dazu der Abstand am Rand. So breit wie „Dateien“ und „Leistungen“. */
+.seite {
+  max-width: 1008px;
+}
+
+header {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.neu .feld {
-  flex: 1 1 280px;
-}
-
-/* Am Handy füllen die Knöpfe die Breite. */
 @media (max-width: 767px) {
-  .neu .knopf {
-    flex: 1 1 auto;
+  header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 .segment {
   justify-self: start;
   min-width: min(360px, 100%);
+}
+
+/* Damit die Auswahl auch auf Türkisch in einer Zeile bleibt. */
+@media (max-width: 359px) {
+  .segment {
+    gap: 0;
+  }
+
+  .segment span {
+    padding: 0 4px;
+  }
 }
 
 li + li {

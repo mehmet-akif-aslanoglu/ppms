@@ -21,7 +21,11 @@ const wieOben: ValidatorFn = (control) =>
   selector: 'app-passwort-dialog',
   imports: [ReactiveFormsModule, DialogRahmen, Textfeld],
   template: `
-    <app-dialog-rahmen titel="Passwort ändern" (speichern)="speichern()">
+    <app-dialog-rahmen
+      titel="Passwort ändern"
+      [speichert]="einmal.laeuft()"
+      (speichern)="speichern()"
+    >
       <app-textfeld
         label="Bisheriges Passwort"
         art="passwort"
@@ -32,6 +36,7 @@ const wieOben: ValidatorFn = (control) =>
         label="Neues Passwort"
         art="passwort"
         autocomplete="new-password"
+        hinweis="Mindestens 8 Zeichen"
         [hoechstens]="200"
         [control]="form.controls.neu"
       />
@@ -49,7 +54,7 @@ export class PasswortDialog {
   private readonly ref = inject(DialogRef);
   private readonly zugaenge = inject(ZugangService);
   private readonly meldung = inject(MeldungService);
-  private readonly einmal = speicherer();
+  protected readonly einmal = speicherer();
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     bisher: ['', pflicht],

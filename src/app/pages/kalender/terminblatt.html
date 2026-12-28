@@ -4,6 +4,9 @@
   @if (auszug().person; as person) {
     <p>{{ 'Berater:in' | t }}: {{ person }}</p>
   }
+  @if (auszug().name; as name) {
+    <p>{{ 'Name' | t }}: „{{ name }}“</p>
+  }
 </header>
 
 <ng-template #zeile let-termin>
@@ -48,7 +51,7 @@
               }
               {{ s.grund | t }}
               @if (s.notiz) {
-                · {{ s.notiz }}
+                · {{ s.notiz | t }}
               }
             </td>
           </tr>

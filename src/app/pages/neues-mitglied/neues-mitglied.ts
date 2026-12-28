@@ -12,14 +12,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import {
   LucideCheck,
   LucideChevronLeft,
   LucideChevronRight,
   LucidePlus,
   LucidePrinter,
-  LucideTrash2,
   LucideUpload,
   LucideUserPlus,
   LucideX,
@@ -75,6 +74,7 @@ import { DoppeltDialog, Doppelt, NamensgleichDialog, Wahl } from './doppelt-dial
 import { Eingaben, Entwurf, Stand } from './entwurf';
 
 const MAX_KONTAKTE = 6;
+const KONTAKT_ENTFERNT = 'Kontakt entfernt';
 
 /** Der Jahresbeitrag, wie er im Feld vorgeschlagen wird. */
 const vorschlag = (jahr: number): string => formatBetragFeld(beitragFuer(jahr) ?? 20);
@@ -83,7 +83,6 @@ const vorschlag = (jahr: number): string => formatBetragFeld(beitragFuer(jahr) ?
   selector: 'app-neues-mitglied',
   imports: [
     ReactiveFormsModule,
-    RouterLink,
     Kopfleiste,
     Laenderwahl,
     Textfeld,
@@ -96,7 +95,6 @@ const vorschlag = (jahr: number): string => formatBetragFeld(beitragFuer(jahr) ?
     LucideChevronRight,
     LucidePlus,
     LucidePrinter,
-    LucideTrash2,
     LucideUpload,
     LucideX,
   ],
@@ -129,7 +127,7 @@ export class NeuesMitgliedSeite implements OnDestroy {
   protected readonly antragDateien = ANTRAG_DATEIEN;
   protected readonly maxKontakte = MAX_KONTAKTE;
   protected readonly schritte = ['Stammdaten', 'Zahlung', 'Mitgliedsantrag'];
-  private readonly eintritt = { year: jahrVon(heute()), seit: heute(), marks: {} };
+  private readonly eintritt = { year: jahrVon(heute()), seit: heute(), marks: {}, beratungen: [] };
   /** Bezahlt wird für heuer oder schon im Voraus für das nächste Jahr, im Dezember für beide. */
   protected readonly beitragsjahre = zahlbareJahre(this.eintritt);
   protected readonly jahrText = (jahr: number): string => jahrText(this.eintritt, jahr);
@@ -139,11 +137,13 @@ export class NeuesMitgliedSeite implements OnDestroy {
   private readonly angelegt = signal<Member | null>(null);
   protected readonly datei = signal<File | null>(null);
   protected readonly dateiFehler = signal('');
+  /** Ob „Antrag drucken“ schon gedrückt wurde. Danach ist „Fertig“ der nächste Schritt. */
+  protected readonly gedruckt = signal(false);
 
   /** In der Demo mit erfundenen Angaben vorausgefüllt, siehe core/demo.ts. */
   protected readonly stammdaten = this.fb.group({
     titel: '',
-    geschlecht: this.fb.control<Geschlecht | ''>(GESCHLECHTER[0]),
+    geschlecht: this.fb.control<Geschlecht | ''>(''),
     vorname: [DEMO_MITGLIED.vorname, pflicht],
     nachname: [DEMO_MITGLIED.nachname, pflicht],
     geburt: [DEMO_MITGLIED.geburt, [datumBisHeute, pflicht]],
@@ -163,7 +163,7 @@ export class NeuesMitgliedSeite implements OnDestroy {
     dienstgeber: '',
     dienstgeberAdresse: '',
     dienstgeberTelefon: ['', kontaktGueltig('Arbeit')],
-    quelle: SOURCES[0],
+    quelle: '',
   });
   protected readonly beitrag = this.fb.group({
     jahr: this.beitragsjahre[0],
@@ -183,11 +183,13 @@ export class NeuesMitgliedSeite implements OnDestroy {
   );
   /** Sonst sucht ein Doppelklick auf „Weiter“ zweimal nach der SVN. */
   private sucht = false;
-  private readonly legeAn = speicherer();
+  protected readonly legeAn = speicherer();
   private legtAn = false;
   /** Die Eingaben, falls die Seite während des Anlegens verlassen wurde. */
   private nachFehler: Stand | null = null;
-  private readonly legeAb = speicherer();
+  protected readonly legeAb = speicherer();
+  /** Erst nach 400 ms. Geht es schnell, bleibt der Knopf, wie er ist. */
+  protected readonly dauertLaenger = signal(false);
   /** Den Ort, der aus der PLZ kam, darf die nächste PLZ ersetzen. Getipptes bleibt. */
   private ortVonPlz = ortZurPlz(DEMO_MITGLIED.plz);
 
@@ -204,6 +206,19 @@ export class NeuesMitgliedSeite implements OnDestroy {
     const { stammdaten, beitrag } = this.werte();
     return JSON.stringify({ stammdaten, beitrag }) !== this.anfang;
   });
+  /** „Weiter“ ist in Schritt 1 schon einmal an Fehlern gescheitert. */
+  private readonly gescheitert = signal(false);
+  /** So viele Angaben in Schritt 1 sind dann noch zu prüfen. */
+  protected readonly zuPruefen = computed(() => {
+    this.werte(); // rechnet nach jeder Eingabe neu
+    if (!this.gescheitert()) return 0;
+    const { kontakte, ...andere } = this.stammdaten.controls;
+    return [...Object.values(andere), ...kontakte.controls].filter((c) => c.invalid).length;
+  });
+  /** Das Feld, zu dem zuletzt gesprungen wurde. */
+  private letzterFehler: HTMLElement | null = null;
+  /** Nach „Abbrechen“ und wenn es das Mitglied schon gibt, bleibt beim Verlassen kein Entwurf. */
+  private verworfen = false;
   /** Die Eingaben stammen von einem früheren Besuch. */
   protected readonly wiederDa = signal(false);
   private nichtDoppelt = '';
@@ -235,7 +250,8 @@ export class NeuesMitgliedSeite implements OnDestroy {
       beitragsjahr: this.beitrag.controls.spaeter.value
         ? this.beitragsjahre[0]
         : this.beitrag.controls.jahr.value,
-      zahlung,
+      // Vor Schritt 2 hat noch niemand eine Zahlung eingegeben.
+      zahlung: this.schritt() === 1 ? null : zahlung,
     };
   });
 
@@ -249,20 +265,32 @@ export class NeuesMitgliedSeite implements OnDestroy {
       this.wiederDa.set(true);
     }
     const { jahr, betrag } = this.beitrag.controls;
-    jahr.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((wert) => betrag.setValue(vorschlag(wert)));
+    jahr.valueChanges.pipe(takeUntilDestroyed()).subscribe((wert) => {
+      // Selbst Getipptes bleibt, muss aber auch zum neuen Jahr passen.
+      if (betrag.dirty) betrag.updateValueAndValidity();
+      else betrag.setValue(vorschlag(wert));
+    });
     const { plz, land } = this.stammdaten.controls;
     merge(plz.valueChanges, land.valueChanges)
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.ergaenzeOrt());
     // Liegt der Antrag im Druckbereich, druckt auch Strg+P nur dieses Blatt. Vorher fehlt die Nummer.
     effect(() => this.druck.antrag.set(this.angelegt() ? this.antrag() : null));
+    effect((aufraeumen) => {
+      if (!this.legeAn.laeuft() && !this.legeAb.laeuft()) return this.dauertLaenger.set(false);
+      const uhr = setTimeout(() => this.dauertLaenger.set(true), 400);
+      aufraeumen(() => clearTimeout(uhr));
+    });
+    this.fokussiereSchritt();
   }
 
   ngOnDestroy(): void {
     // Nach dem Anlegen und nach dem Abmelden bleibt nichts liegen.
-    const merken = !this.angelegt() && this.eingegeben() && this.person === this.sitzung()?.id;
+    const merken =
+      !this.verworfen &&
+      !this.angelegt() &&
+      this.eingegeben() &&
+      this.person === this.sitzung()?.id;
     const stand =
       merken && this.person
         ? {
@@ -277,6 +305,7 @@ export class NeuesMitgliedSeite implements OnDestroy {
     this.entwurf.wert = this.legtAn ? null : stand;
     this.nachFehler = stand;
     this.druck.antrag.set(null);
+    this.schliesseKontaktMeldung();
   }
 
   /** Am Handy kommt so die passende Tastatur, für die E-Mail sorgt „inputmode“. */
@@ -289,12 +318,26 @@ export class NeuesMitgliedSeite implements OnDestroy {
     const vorhanden = kontakte.getRawValue().map((k) => k.art);
     const naechste = this.kontaktArten.find((art) => !vorhanden.includes(art)) ?? 'Mobil';
     kontakte.push(this.kontakt(naechste, ''));
-    this.fokussiere('.kontakt:last-of-type select');
+    this.fokussiere('.kontakt:last-of-type input');
   }
 
   protected kontaktEntfernen(index: number): void {
-    this.stammdaten.controls.kontakte.removeAt(index);
+    const { kontakte } = this.stammdaten.controls;
+    const zeile = kontakte.at(index);
+    kontakte.removeAt(index);
     this.fokussiere('.kontakt-neu');
+    if (!zeile.controls.wert.value.trim()) return;
+    this.meldung.zeige(KONTAKT_ENTFERNT, 'erfolg', {
+      text: 'Rückgängig',
+      tun: () => {
+        if (kontakte.length < MAX_KONTAKTE) kontakte.insert(index, zeile);
+      },
+    });
+  }
+
+  /** „Rückgängig“ gilt nur, solange die Kontakte zu sehen sind. */
+  private schliesseKontaktMeldung(): void {
+    if (this.meldung.meldung()?.text === KONTAKT_ENTFERNT) this.meldung.schliesse();
   }
 
   private ergaenzeOrt(): void {
@@ -306,7 +349,10 @@ export class NeuesMitgliedSeite implements OnDestroy {
 
   protected weiter(): void {
     this.stammdaten.markAllAsTouched();
-    if (this.stammdaten.invalid) return this.zeigeFehler();
+    if (this.stammdaten.invalid) {
+      this.gescheitert.set(true);
+      return this.zeigeFehler();
+    }
     if (this.sucht) return;
     this.sucht = true;
     const vorher = JSON.stringify(this.stammdaten.getRawValue());
@@ -389,11 +435,40 @@ export class NeuesMitgliedSeite implements OnDestroy {
       });
   }
 
-  protected alleLoeschen(): void {
+  /** Ohne eigene Eingaben sofort zur Liste. Wer über das Menü geht, behält sie dagegen. */
+  protected abbrechen(): void {
+    if (this.legeAn.laeuft()) return;
+    if (!this.eingegeben()) return this.zurListe();
+    this.frageVerwerfen(() => this.zurListe());
+  }
+
+  private zurListe(): void {
+    this.verworfen = true;
+    this.router.navigate(['/mitglieder']);
+  }
+
+  /** Leert das Formular, wenn die Eingaben von einem früheren Besuch nicht mehr gebraucht werden. */
+  protected verwerfen(): void {
+    if (this.legeAn.laeuft()) return;
+    this.frageVerwerfen(() => {
+      this.fuelle(JSON.parse(this.anfang));
+      this.stammdaten.markAsUntouched();
+      this.beitrag.markAsUntouched();
+      this.gescheitert.set(false);
+      this.ortVonPlz = ortZurPlz(DEMO_MITGLIED.plz);
+      this.nichtDoppelt = '';
+      this.entwurf.wert = null;
+      this.wiederDa.set(false);
+      this.geheZu(1);
+    });
+  }
+
+  private frageVerwerfen(danach: () => void): void {
     const frage: Rueckfrage = {
-      titel: 'Alles löschen?',
-      text: 'Die Eingaben für das neue Mitglied werden gelöscht.',
-      knopf: 'Alles löschen',
+      titel: 'Eingaben verwerfen?',
+      text: 'Was du eingegeben hast, ist noch nicht gespeichert.',
+      knopf: 'Verwerfen',
+      abbrechen: 'Weiter bearbeiten',
     };
     this.dialog
       .open<boolean>(RueckfrageDialog, {
@@ -402,16 +477,7 @@ export class NeuesMitgliedSeite implements OnDestroy {
         ariaLabel: this.sprache.t(frage.titel),
       })
       .closed.pipe(filter(Boolean))
-      .subscribe(() => {
-        this.fuelle(JSON.parse(this.anfang));
-        this.stammdaten.markAsUntouched();
-        this.beitrag.markAsUntouched();
-        this.ortVonPlz = ortZurPlz(DEMO_MITGLIED.plz);
-        this.nichtDoppelt = '';
-        this.entwurf.wert = null;
-        this.wiederDa.set(false);
-        this.geheZu(1);
-      });
+      .subscribe(danach);
   }
 
   /** Beim Neuladen oder Schließen des Tabs fragt der Browser nach. */
@@ -434,6 +500,10 @@ export class NeuesMitgliedSeite implements OnDestroy {
     }
     this.stammdaten.setValue(stammdaten);
     this.beitrag.setValue(beitrag);
+    // Ein selbst getippter Betrag bleibt auch nach dem Zurückkommen beim Wechsel des Jahres stehen.
+    const { betrag } = this.beitrag.controls;
+    if (beitrag.betrag === vorschlag(beitrag.jahr)) betrag.markAsPristine();
+    else betrag.markAsDirty();
   }
 
   private zeigeVorhandenes(member: Member): void {
@@ -448,15 +518,33 @@ export class NeuesMitgliedSeite implements OnDestroy {
         data,
         ariaLabel: this.sprache.t('Diese SVN gibt es schon'),
       })
-      .closed.pipe(filter(Boolean))
-      .subscribe(() => this.router.navigate(['/mitglieder', key]));
+      .closed.subscribe((zurAkte) => {
+        if (!zurAkte) return this.fokussiere('.svn input', true);
+        // Diese Person gibt es schon, ihre Daten gehören nicht ins nächste neue Mitglied.
+        this.verworfen = true;
+        this.router.navigate(['/mitglieder', key]);
+      });
   }
 
   protected geheZu(schritt: number): void {
     this.schritt.set(schritt);
     window.scrollTo({ top: 0 });
-    const nurHaken = schritt === 2 && this.beitrag.controls.spaeter.value;
-    this.fokussiere(nurHaken ? '.haken input' : '.eingabe');
+    this.schliesseKontaktMeldung();
+    this.fokussiereSchritt();
+  }
+
+  private fokussiereSchritt(): void {
+    if (this.schritt() === 1) {
+      // Nur mit Maus, am Handy würde die Tastatur aufspringen.
+      if (window.matchMedia('(hover: hover)').matches) this.fokussiere('.vorname input');
+    } else if (this.schritt() === 2) {
+      this.fokussiere(this.beitrag.controls.spaeter.value ? '.haken input' : '.eingabe');
+    } else this.fokussiere('.drucken');
+  }
+
+  protected drucken(): void {
+    this.gedruckt.set(true);
+    this.druck.drucke();
   }
 
   protected dateiGewaehlt(eingabe: HTMLInputElement): void {
@@ -492,7 +580,7 @@ export class NeuesMitgliedSeite implements OnDestroy {
       },
       ({ member }) => {
         this.angelegt.set(member);
-        this.meldung.zeige('Mitglied angelegt');
+        // Ohne Meldung: Name und Nummer stehen im nächsten Schritt, dort läge sie über „Fertig“.
         if (!this.destroyRef.destroyed) this.geheZu(3);
       },
     );
@@ -524,13 +612,33 @@ export class NeuesMitgliedSeite implements OnDestroy {
   }
 
   private zeigeFehler(): void {
-    this.fokussiere('[aria-invalid="true"]');
+    this.letzterFehler = null;
+    this.naechsterFehler();
   }
 
-  private fokussiere(auswahl: string): void {
-    afterNextRender(
-      { read: () => this.host.nativeElement.querySelector<HTMLElement>(auswahl)?.focus() },
-      { injector: this.injector },
-    );
+  /** Springt der Reihe nach zu den Feldern mit einem Fehler, nach dem letzten wieder zum ersten. */
+  protected naechsterFehler(): void {
+    // Eine neue Kontaktzeile zeigt ihren Fehler sonst erst nach dem Verlassen.
+    if (this.schritt() === 1) this.stammdaten.markAllAsTouched();
+    this.nachDemZeichnen(() => {
+      const felder = [
+        ...this.host.nativeElement.querySelectorAll<HTMLElement>('[aria-invalid="true"]'),
+      ];
+      const nr = this.letzterFehler ? felder.indexOf(this.letzterFehler) + 1 : 0;
+      this.letzterFehler = felder[nr % felder.length] ?? null;
+      this.letzterFehler?.focus();
+    });
+  }
+
+  private fokussiere(auswahl: string, markieren = false): void {
+    this.nachDemZeichnen(() => {
+      const feld = this.host.nativeElement.querySelector<HTMLElement>(auswahl);
+      feld?.focus();
+      if (markieren) (feld as HTMLInputElement | null)?.select();
+    });
+  }
+
+  private nachDemZeichnen(tun: () => void): void {
+    afterNextRender({ read: tun }, { injector: this.injector });
   }
 }

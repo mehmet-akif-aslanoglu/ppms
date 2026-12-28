@@ -1,18 +1,78 @@
+/*
+ * Beim Blättern darf nichts springen, egal wie lang der Titel ist. Deshalb hat er eine eigene Zeile,
+ * die nie umbricht. Neben die Knöpfe kommt er erst, wo auch der längste Titel Platz hat.
+ */
 header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px 24px;
+}
+
+.titel {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px 24px;
+  align-items: baseline;
+  gap: 4px 16px;
+  min-width: 0;
 }
 
 h1 {
+  min-width: 0;
   font-size: 28px;
   line-height: 36px;
 }
 
+h1 button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% + 16px);
+  min-height: 44px;
+  margin: -4px -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-innen);
+  background: transparent;
+  font-weight: inherit;
+}
+
+h1 button > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+h1 svg {
+  color: var(--accent);
+}
+
+@media (hover: hover) {
+  h1 button:hover {
+    background: var(--raised);
+  }
+}
+
+/* Die Höhe bleibt auch, wenn hier nach einem Ausfall nichts steht. */
 .titel p {
+  flex: none;
+  min-height: 26px;
   color: var(--text-2);
+}
+
+@media (min-width: 1600px) {
+  header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .titel {
+    display: block;
+  }
+
+  /* Hier steht die Leiste rechts: Links dazu, dann rückt nichts anderes. */
+  .steuerung select {
+    order: -1;
+  }
 }
 
 .steuerung,
@@ -26,29 +86,92 @@ h1 {
   width: 200px;
 }
 
+.suche {
+  position: relative;
+  max-width: 360px;
+}
+
+.suche svg {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 20px;
+  height: 20px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.suche .eingabe {
+  padding-left: 44px;
+}
+
+@media (max-width: 1199px) {
+  .steuerung select {
+    width: 160px;
+  }
+
+  .pdf {
+    width: 48px;
+    padding: 0;
+  }
+
+  .pdf span {
+    display: none;
+  }
+}
+
 @media (max-width: 767px) {
+  .titel {
+    display: block;
+  }
+
+  /* So passt auch „Donnerstag, 30. September 2026“ bei 320px in eine Zeile. */
   h1 {
-    font-size: 24px;
+    font-size: clamp(17px, 5.3vw, 24px);
     line-height: 32px;
   }
 
-  .steuerung,
-  .steuerung select {
+  .steuerung {
     width: 100%;
   }
 
-  .segment,
-  .blaettern,
-  .pdf {
-    flex: 1 1 auto;
+  .segment {
+    flex: 1 1 100%;
   }
 
-  /* Schmaler, damit Blättern und PDF auch bei 320px in einer Zeile stehen */
-  .steuerung .knopf:not(.nur-icon) {
+  .blaettern {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  /* Schmaler, damit ab 390px alles neben dem Blättern Platz hat. Sonst bricht die Leiste um. */
+  .steuerung select {
+    flex: 1 1 124px;
+    width: auto;
+    max-width: 160px;
+    padding-inline: 12px 32px;
+    background-position-x: right 8px;
+  }
+
+  .steuerung .nur-icon,
+  .pdf {
+    width: 44px;
+  }
+
+  .blaettern .knopf:not(.nur-icon) {
     padding: 0 12px;
   }
 
   .blaettern .knopf:not(.nur-icon) {
     flex: 1;
+  }
+}
+
+/* Neben dem Blättern ist kein Platz: Die Personenauswahl teilt sich eine Zeile mit PDF. */
+@media (max-width: 389px) {
+  .steuerung select {
+    flex-basis: calc(100% - 52px);
+    max-width: none;
   }
 }

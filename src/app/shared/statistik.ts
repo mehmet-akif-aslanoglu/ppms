@@ -4,7 +4,7 @@ import { Subject, catchError, defaultIfEmpty, of, startWith, switchMap } from 'r
 import { StatsService } from '../core/services';
 
 /**
- * Die Zahlen für Übersicht und Berichte. `statistik` ist undefined, solange geladen wird,
+ * Die Zahlen für die Berichte. `statistik` ist undefined, solange geladen wird,
  * und null, wenn das nicht geklappt hat. Nur beim Anlegen einer Komponente aufrufen.
  */
 export function ladeStatistik() {

@@ -12,7 +12,7 @@ import {
 } from '../beitraege';
 import { sortierwert } from '../datum';
 import { heute } from '../heute';
-import { NeuesMitglied, Payment, memberKey } from '../models';
+import { NeuesMitglied, MemberAkte, Payment, memberKey } from '../models';
 import { MemberService, ReportService, StatsService } from '../services';
 import { nurZiffern, passtZumGeburtsdatum, pruefeSvn } from '../svn';
 import { MockStore } from './mock-store';
@@ -119,19 +119,23 @@ describe('Mock-Services', () => {
     expect(antragAusAkte(akte).zahlung?.jahr).toBe(2026);
   });
 
+  /** Wie die Akte: das Mitglied mit seinen Beratungen. */
+  const mitBeratungen = ({ member, detail }: MemberAkte) => ({
+    ...member,
+    beratungen: detail.beratungen,
+  });
   const zahle = async (key: string, jahr: number, betrag: number) => {
     const zahlung: Payment = { jahr, datum: heute(), betrag, art: 'Bar' };
-    return (await firstValueFrom(members.addPayment(key, zahlung))).member;
+    return mitBeratungen(await firstValueFrom(members.addPayment(key, zahlung)));
   };
-  // Pınar Günalp, im Juli 2026 eingetreten, noch nichts bezahlt.
+  // Pınar Günalp, im Juli 2026 eingetreten und beraten, noch nichts bezahlt.
   const JULI = '2026-208093';
 
   it('setzt die Beitragsmarke genau für das bezahlte Jahr', async () => {
-    const vorher = (await firstValueFrom(members.get(JULI)))!.member;
+    const vorher = mitBeratungen((await firstValueFrom(members.get(JULI)))!);
     expect(vorher.seit).toMatch(/\.07\.2026$/);
     expect(beitragsjahre(vorher)).toEqual([2026]);
-    expect(zahlbareJahre(vorher).map((jahr) => jahrText(vorher, jahr))).toEqual(['2026/2027']);
-    // Vor dem Dezember gezahlt, lassen sich beide Jahre einzeln wählen.
+    expect(zahlbareJahre(vorher).map((jahr) => jahrText(vorher, jahr))).toEqual(['2026', '2027']);
     expect(zahlbareJahre(vorher, '30.11.2026')).toEqual([2026, 2027]);
     expect(jahrText(vorher, 2026, '30.11.2026')).toBe('2026');
 
@@ -146,27 +150,25 @@ describe('Mock-Services', () => {
     await zahle(JULI, 2027, 59);
     const erste = await zahle(JULI, 2026, 20.1);
     expect(markeFuer(erste, 2026)).toBe('teilweise');
-    expect(zahlbareJahre(erste)).toEqual([2026, 2028]);
+    expect(zahlbareJahre(erste)).toEqual([2026]);
 
     expect(markeFuer(await zahle(JULI, 2026, 20.2), 2026)).toBe('teilweise');
     const letzte = await zahle(JULI, 2026, 18.7);
     expect(markeFuer(letzte, 2026)).toBe('bezahlt');
-    expect(zahlbareJahre(letzte)).toEqual([2028]);
-
-    // Ein angezahltes Jahr im Voraus gibt noch kein weiteres frei.
-    expect(zahlbareJahre(await zahle(JULI, 2028, 1))).toEqual([2028]);
+    expect(zahlbareJahre(letzte)).toEqual([]); // 2028 steht noch nicht fest
   });
 
-  it('zählt eine Zahlung im Dezember bei allen auch für das nächste Jahr', async () => {
+  it('zählt eine Zahlung im Dezember nach einer Beratung nur für heuer', async () => {
     const bezahlt = await zahle(JULI, 2026, 59);
-    expect(bezahlt.marks).toMatchObject({ 2026: 'bezahlt', 2027: 'bezahlt' });
-    expect(zahlbareJahre(bezahlt)).toEqual([2028]);
-    // Im Voraus gezahlt: Nur dieses eine Jahr.
-    expect((await zahle(JULI, 2028, 59)).marks[2029]).toBeUndefined();
+    expect(bezahlt.marks[2026]).toBe('bezahlt');
+    expect(bezahlt.marks[2027]).toBeUndefined();
+    expect(zahlbareJahre(bezahlt)).toEqual([2027]);
   });
 
   it('zählt nach einem Eintritt im Dezember einen Beitrag für beide Jahre', async () => {
-    const { member } = await firstValueFrom(members.create({ ...neu(2026), zahlung: null }));
+    const member = mitBeratungen(
+      await firstValueFrom(members.create({ ...neu(2026), zahlung: null })),
+    );
     const key = memberKey(member);
     expect(member.seit).toBe('10.12.2026');
     expect(zahlbareJahre(member)).toEqual([2026]);
@@ -178,7 +180,7 @@ describe('Mock-Services', () => {
 
     const bezahlt = await zahle(key, 2026, 39);
     expect([2026, 2027].map((jahr) => markeFuer(bezahlt, jahr))).toEqual(['bezahlt', 'bezahlt']);
-    expect(zahlbareJahre(bezahlt)).toEqual([2028]);
+    expect(zahlbareJahre(bezahlt)).toEqual([]);
 
     const gleich = await firstValueFrom(members.create({ ...neu(2026), svn: '' }));
     expect(gleich.member.marks).toEqual({ 2026: 'bezahlt', 2027: 'bezahlt' });
@@ -198,6 +200,26 @@ describe('Mock-Services', () => {
 
     const niemand = await firstValueFrom(members.list({ ...alle, nachname: 'xyz' }, 3));
     expect([niemand.anzahl, niemand.seite]).toEqual([0, 1]);
+  });
+
+  it('sortiert alle Treffer wie der Server, leere Angaben immer am Ende', async () => {
+    for (const [vorname, nachname] of [
+      ['Zeki', 'Xçınar'],
+      ['Ömer', 'Xdal'],
+      ['Ayşe', 'Xdal'],
+      ['', 'Xzeynel'],
+    ])
+      await firstValueFrom(members.create({ ...neu(2026), svn: '', vorname, nachname }));
+    const nur = { vorname: '', nachname: 'x', svn: '', nr: '' };
+    const namen = async (feld: 'nachname' | 'vorname' | 'nr', absteigend: boolean) => {
+      const liste = await firstValueFrom(members.list(nur, 1, { feld, absteigend }));
+      return liste.treffer.map((m) => m.vorname || m.nachname);
+    };
+    expect(await namen('nachname', false)).toEqual(['Zeki', 'Ayşe', 'Ömer', 'Xzeynel']);
+    expect(await namen('nachname', true)).toEqual(['Xzeynel', 'Ayşe', 'Ömer', 'Zeki']);
+    expect(await namen('vorname', false)).toEqual(['Ayşe', 'Ömer', 'Zeki', 'Xzeynel']);
+    expect(await namen('vorname', true)).toEqual(['Zeki', 'Ömer', 'Ayşe', 'Xzeynel']);
+    expect(await namen('nr', false)).toEqual(['Zeki', 'Ömer', 'Ayşe', 'Xzeynel']);
   });
 
   it('verliert keine Kontaktangabe', async () => {

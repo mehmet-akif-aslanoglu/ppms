@@ -49,6 +49,9 @@ describe('SVN-Prüfung', () => {
     expect(formatSvn('1237010180')).toBe('1237 010180');
     expect(formatSvn('12 37 01 01 80')).toBe('1237 010180');
     expect(formatSvn('1237')).toBe('1237');
+    expect(formatSvn('1237-010180')).toBe('1237 010180');
+    expect(formatSvn('1237/01.01.80')).toBe('1237 010180');
+    expect(pruefeSvn('1237-010180')).toBeNull();
   });
 });
 
@@ -65,5 +68,7 @@ describe('Prüfziffer und Leerzeichen', () => {
     expect(leerzeichenBeimTippen('1234')).toBe('1234 ');
     expect(leerzeichenBeimTippen('1234  ')).toBe('1234 ');
     expect(leerzeichenBeimTippen('12340')).toBe('1234 0');
+    expect(leerzeichenBeimTippen('1234-')).toBe('1234 ');
+    expect(leerzeichenBeimTippen('1234 01.')).toBe('1234 01');
   });
 });

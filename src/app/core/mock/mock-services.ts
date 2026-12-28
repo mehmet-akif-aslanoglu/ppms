@@ -14,6 +14,7 @@ import { jahrVon, liegtZwischen, sortierwert } from '../datum';
 import { DEMO_LOGIN } from '../demo';
 import { heute, jetzt } from '../heute';
 import {
+  Anwesenheit,
   Aufgabe,
   Berater,
   Datei,
@@ -37,11 +38,13 @@ import {
   Ordner,
   OrdnerAngaben,
   NeuerTermin,
+  Note,
   NeuesMitglied,
   Payment,
   Sperre,
-  Stammdaten,
+  StammdatenAenderung,
   Tagesplan,
+  Teammitglied,
   Termin,
   Unterhaltung,
   Vereinsangaben,
@@ -71,8 +74,15 @@ import {
   ZahlungsZeile,
 } from '../services';
 import { istAbgelaufen } from '../nachrichten';
-import { MemberFilter, passtZuFilter, passtZurSuche } from '../suche';
-import { istFrei, plusTage } from '../termine';
+import {
+  MemberFilter,
+  NEUESTE_NUMMER,
+  Sortierfeld,
+  Sortierung,
+  passtZuFilter,
+  passtZurSuche,
+} from '../suche';
+import { hatBegonnen, istFrei, plusTage } from '../termine';
 import { MockNachricht, MockUnterhaltung } from './beispielnachrichten';
 import { PERSONEN } from './beispielpersonen';
 import { MockStore } from './mock-store';
@@ -87,6 +97,7 @@ const SITZUNG = 'ppms.sitzung';
 const RECHTE = [
   'mitglieder',
   'mitglied_loeschen',
+  'name_aendern',
   'aufgaben',
   'dateien',
   'fremdes_loeschen',
@@ -150,6 +161,30 @@ function liesSitzung(): Sitzung | null {
 
 /** Neueste zuerst. Dieselbe laufende Nummer kann in zwei Jahren vorkommen. */
 export const nachNummer = (a: Member, b: Member): number => b.year - a.year || b.num - a.num;
+
+/** Der zweite Wert zählt bei Gleichstand. */
+const WERTE: Record<Exclude<Sortierfeld, 'nr'>, (m: Member) => string[]> = {
+  nachname: (m) => [m.nachname, m.vorname],
+  vorname: (m) => [m.vorname, m.nachname],
+  geburt: (m) => [sortierwert(m.geburt)],
+  ort: (m) => [m.ort, m.plz],
+  status: (m) => [m.status],
+};
+
+/** Wie am Server: Leere Angaben stehen immer am Ende, zuletzt zählt die neueste Nummer. */
+function sortiere(mitglieder: Member[], { feld, absteigend }: Sortierung): Member[] {
+  const richtung = absteigend ? -1 : 1;
+  if (feld === 'nr') return mitglieder.sort((a, b) => nachNummer(b, a) * richtung);
+  const vergleiche = (a = '', b = ''): number =>
+    a && b ? a.localeCompare(b, 'de') : Number(!a) - Number(!b);
+  return mitglieder.sort((a, b) => {
+    const [erstesA, zweitesA] = WERTE[feld](a);
+    const [erstesB, zweitesB] = WERTE[feld](b);
+    const erstes = vergleiche(erstesA, erstesB) * (erstesA && erstesB ? richtung : 1);
+    return erstes || vergleiche(zweitesA, zweitesB) || nachNummer(a, b);
+  });
+}
+
 export const neuesteZuerst = (a: { datum: string }, b: { datum: string }): number =>
   sortierwert(b.datum).localeCompare(sortierwert(a.datum));
 
@@ -161,9 +196,12 @@ export class MockMemberService extends MemberService {
   /** Pro Benutzer die geöffneten Akten, die neueste zuerst. Nur im Speicher, nach dem Neuladen leer. */
   private readonly geoeffnet = new Map<string, string[]>();
 
-  list(filter: MemberFilter, seite: number): Observable<MemberListe> {
+  list(filter: MemberFilter, seite: number, sortierung = NEUESTE_NUMMER): Observable<MemberListe> {
     return antwort(() => {
-      const alle = this.finde((m) => passtZuFilter(m, filter));
+      const alle = sortiere(
+        this.finde((m) => passtZuFilter(m, filter)),
+        sortierung,
+      );
       const da = Math.max(1, Math.min(seite, Math.ceil(alle.length / PRO_SEITE)));
       return {
         treffer: alle.slice((da - 1) * PRO_SEITE, da * PRO_SEITE),
@@ -201,8 +239,9 @@ export class MockMemberService extends MemberService {
     });
   }
 
-  berater(): Observable<Berater[]> {
-    return antwort(() => aktive(this.store));
+  berater(): Observable<Teammitglied[]> {
+    // In der Demo gibt es keine Seite „Zugänge“, dort beraten alle.
+    return antwort(() => aktive(this.store).map((p) => ({ ...p, imDienstplan: true })));
   }
 
   create(neu: NeuesMitglied): Observable<MemberAkte> {
@@ -224,7 +263,7 @@ export class MockMemberService extends MemberService {
           // Nur das Jahr der Zahlung bekommt eine Marke, alle anderen bleiben offen.
           marks: neu.zahlung
             ? mitDezember(
-                eintritt,
+                { ...eintritt, beratungen: [] },
                 { [neu.zahlung.jahr]: markeNachZahlung([neu.zahlung], neu.zahlung.jahr) },
                 [neu.zahlung],
               )
@@ -310,7 +349,11 @@ export class MockMemberService extends MemberService {
       return {
         member: {
           ...member,
-          marks: mitDezember(member, { ...member.marks, [zahlung.jahr]: marke }, payments),
+          marks: mitDezember(
+            { ...member, beratungen: detail.beratungen },
+            { ...member.marks, [zahlung.jahr]: marke },
+            payments,
+          ),
         },
         detail: { ...detail, payments },
       };
@@ -323,10 +366,18 @@ export class MockMemberService extends MemberService {
 
   updateStammdaten(
     key: string,
-    _vorher: Stammdaten,
-    stammdaten: Stammdaten,
+    _vorher: StammdatenAenderung,
+    neu: StammdatenAenderung,
   ): Observable<MemberAkte> {
-    return this.aendern(key, ({ member, detail }) => {
+    return this.aendern(key, (akte) => {
+      const { vorname, nachname, geburt, ...stammdaten } = neu;
+      const { detail } = akte;
+      const member = {
+        ...akte.member,
+        vorname: vorname ?? akte.member.vorname,
+        nachname: nachname ?? akte.member.nachname,
+        geburt: geburt ?? akte.member.geburt,
+      };
       // Der Wohnort in der Mitgliederliste folgt der Adresse, z. B. „…, 1100 Wien“.
       const wohnort = /,\s*(\d{4,5})\s+([^,]+)/.exec(stammdaten.adresse);
       return {
@@ -343,12 +394,63 @@ export class MockMemberService extends MemberService {
     }));
   }
 
+  notizAnlegen(key: string, text: string): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => ({
+      member,
+      detail: { ...detail, notes: [this.eintrag(text), ...detail.notes] },
+    }));
+  }
+
+  notizAendern(key: string, { id }: Note, text: string): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => ({
+      member,
+      detail: { ...detail, notes: detail.notes.map((n) => (n.id === id ? { ...n, text } : n)) },
+    }));
+  }
+
+  notizLoeschen(key: string, id: string): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => ({
+      member,
+      detail: { ...detail, notes: detail.notes.filter((n) => n.id !== id) },
+    }));
+  }
+
+  sperren(key: string, grund: string): Observable<MemberAkte> {
+    return this.aendern(key, ({ member, detail }) => {
+      const neu = { ...this.eintrag(grund), aufgehobenAm: '', aufgehobenVon: '' };
+      return { member, detail: { ...detail, sperrliste: [neu, ...detail.sperrliste] } };
+    });
+  }
+
+  sperreAufheben(key: string, id: string): Observable<MemberAkte> {
+    const aufgehoben = { aufgehobenAm: heute(), aufgehobenVon: this.benutzer() };
+    return this.aendern(key, ({ member, detail }) => ({
+      member,
+      detail: {
+        ...detail,
+        sperrliste: detail.sperrliste.map((s) =>
+          s.id === id && !s.aufgehobenAm ? { ...s, ...aufgehoben } : s,
+        ),
+      },
+    }));
+  }
+
+  istGesperrt(key: string): Observable<boolean> {
+    return antwort(
+      () => this.store.finde(key)?.detail.sperrliste.some((s) => !s.aufgehobenAm) ?? false,
+    );
+  }
+
   remove(key: string): Observable<void> {
     return antwort(() => this.store.loeschen(key));
   }
 
   private benutzer(): string {
     return this.auth.sitzung()?.name ?? '';
+  }
+
+  private eintrag(text: string): Note {
+    return { id: crypto.randomUUID(), datum: heute(), autor: this.benutzer(), text };
   }
 
   private meineGeoeffneten(): string[] {
@@ -686,6 +788,7 @@ export class MockTerminService extends TerminService {
         id: crypto.randomUUID(),
         berater: '',
         status: 'Geplant',
+        anwesenheit: '',
       });
       this.store.termine.update((alle) => [...alle, termin]);
       return termin;
@@ -705,12 +808,24 @@ export class MockTerminService extends TerminService {
         alt.von === werte.von &&
         alt.dauer === werte.dauer &&
         alt.beraterId === werte.beraterId;
-      return of(bleibt || this.istFrei(werte, id) ? this.ersetze(alt, this.werte(werte)) : null);
+      if (!bleibt && !this.istFrei(werte, id)) return of(null);
+      // Auf später verschoben, ist noch offen, ob jemand kommt.
+      const anwesenheit = hatBegonnen(werte) ? alt.anwesenheit : '';
+      return of(this.ersetze(alt, { ...this.werte(werte), anwesenheit }));
     });
   }
 
   absagen({ id }: Termin): Observable<Termin | null> {
-    return antwort(() => this.ersetze(this.finde(id), { status: 'Abgesagt' }));
+    return antwort(() => this.ersetze(this.finde(id), { status: 'Abgesagt', anwesenheit: '' }));
+  }
+
+  setAnwesenheit({ id }: Termin, anwesenheit: Anwesenheit | ''): Observable<Termin | null> {
+    return antwort(() => {
+      const alt = this.finde(id);
+      return alt.status === 'Geplant' && hatBegonnen(alt)
+        ? this.ersetze(alt, { anwesenheit })
+        : null;
+    });
   }
 
   /** Bei Mitgliedern zählen Name und Telefon aus der Anfrage nicht. */
@@ -813,14 +928,21 @@ export class MockNachrichtenService extends NachrichtenService {
     });
   }
 
-  /** In der Demo gibt es nur eine Person, `vorher` braucht es hier nicht. */
+  /** In der Demo gibt es nur eine Person, `vorher` ist deshalb nie veraltet. */
   aendern(
     unterhaltungId: string,
-    _vorher: GruppenAngaben,
+    vorher: GruppenAngaben,
     neu: GruppenAngaben,
   ): Observable<Unterhaltung> {
     return antwort(() => {
-      const gruppe = { ...this.finde(unterhaltungId), ...neu };
+      const bisher = this.finde(unterhaltungId);
+      // Wie am Server: Personen hinzufügen dürfen alle in der Gruppe.
+      const nurDazu =
+        neu.name === vorher.name && vorher.personen.every((id) => neu.personen.includes(id));
+      if (bisher.art !== 'gruppe' || !(nurDazu || this.zeige(bisher).darfAendern)) {
+        throw new Error('Das darf nur, wer die Gruppe angelegt hat.');
+      }
+      const gruppe = { ...bisher, ...neu };
       this.ersetze(gruppe);
       return this.zeige(gruppe);
     });

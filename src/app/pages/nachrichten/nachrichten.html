@@ -84,16 +84,20 @@
               <p class="klein">{{ mitglieder(u) | t }}</p>
             }
           </div>
-          @if (u.art === 'gruppe' && u.darfAendern) {
-            @let aendern = 'Gruppe ändern' | t;
+          @if (u.art === 'gruppe') {
+            @let aendern = (u.darfAendern ? 'Gruppe ändern' : 'Person hinzufügen') | t;
             <button
               type="button"
-              class="knopf still nur-icon aendern"
-              [title]="aendern"
+              class="knopf personen"
+              [attr.aria-label]="aendern"
               (click)="gruppeAendern(u)"
             >
-              <span class="nur-vorlesen">{{ aendern }}</span>
-              <svg lucidePencil></svg>
+              @if (u.darfAendern) {
+                <svg lucidePencil></svg>
+              } @else {
+                <svg lucideUserPlus></svg>
+              }
+              <span>{{ aendern }}</span>
             </button>
           }
         </header>
@@ -102,10 +106,30 @@
           <app-ladefehler class="kein-verlauf" (nochmal)="anstoss.next(false)" />
         } @else {
           <app-verlauf
+            #chatverlauf
             [nachrichten]="v?.nachrichten"
             [weitere]="v?.weitere ?? false"
             (aeltere)="aeltere()"
           />
+          @if (!chatverlauf.amEnde()) {
+            <!-- Eine eigene Zeile, damit der Knopf keine Nachricht verdeckt. -->
+            <div class="nach-unten">
+              @let runter = (chatverlauf.neues() ? 'Neue Nachricht' : 'Nach unten') | t;
+              <button
+                type="button"
+                class="knopf"
+                [class.nur-icon]="!chatverlauf.neues()"
+                [attr.aria-label]="runter"
+                [title]="runter"
+                (click)="chatverlauf.nachUnten()"
+              >
+                @if (chatverlauf.neues()) {
+                  {{ runter }}
+                }
+                <svg lucideArrowDown></svg>
+              </button>
+            </div>
+          }
         }
         <app-schreibfeld [unterhaltung]="u.id" />
       </section>

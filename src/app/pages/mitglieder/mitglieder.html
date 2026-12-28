@@ -6,7 +6,13 @@
       {{ 'Mitglieder' | t }} <span class="anzahl">{{ l.gesamt | zahl }}</span>
     </h1>
 
-    <form class="karte filter" role="search" [formGroup]="form" (submit)="$event.preventDefault()">
+    <form
+      #formular
+      class="karte filter"
+      role="search"
+      [formGroup]="form"
+      (submit)="$event.preventDefault()"
+    >
       @for (f of felder; track f.name) {
         <app-textfeld
           [label]="f.label"
@@ -15,32 +21,76 @@
           [control]="form.controls[f.name]"
         />
       }
-      <button type="button" class="knopf still" (click)="zuruecksetzen()">
-        <svg lucideX></svg>
-        {{ 'Zurücksetzen' | t }}
-      </button>
     </form>
 
-    <p #anfang class="ueberschrift" role="status">{{ ueberschrift() | t }}</p>
+    <div #anfang class="ueberschrift">
+      <p role="status">{{ ueberschrift() | t }}</p>
+      @if (gesetzt().length) {
+        <button type="button" class="knopf still" (click)="zuruecksetzen()">
+          <svg lucideX></svg>
+          {{ 'Zurücksetzen' | t }}
+        </button>
+      }
+    </div>
 
     <section class="karte tabellen-karte">
       @if (l.treffer.length) {
+        <div class="sortieren">
+          <div class="feld">
+            <label class="nur-vorlesen" for="sortierfeld">{{ 'Sortieren nach' | t }}</label>
+            <select
+              #auswahl
+              id="sortierfeld"
+              class="eingabe"
+              (change)="sortiere($any(auswahl.value), l.sortierung)"
+            >
+              @for (s of spalten; track $index) {
+                @if (s.feld) {
+                  <option [value]="s.feld" [selected]="s.feld === l.sortierung.feld">
+                    {{ s.titel | t }}
+                  </option>
+                }
+              }
+            </select>
+          </div>
+          <button type="button" class="knopf" (click)="sortiere(l.sortierung.feld, l.sortierung)">
+            @if (l.sortierung.absteigend) {
+              <svg lucideArrowDown></svg>
+              {{ 'Absteigend' | t }}
+            } @else {
+              <svg lucideArrowUp></svg>
+              {{ 'Aufsteigend' | t }}
+            }
+          </button>
+        </div>
         <table class="tabelle als-karten">
           <thead>
             <tr>
-              <th scope="col">{{ 'Mitgliedsnr.' | t }}</th>
-              <th scope="col">{{ 'Name' | t }}</th>
-              <th scope="col" class="geburt">{{ 'Geburtsdatum' | t }}</th>
-              <th scope="col">{{ 'SVN' | t }}</th>
-              <th scope="col" class="ort">{{ 'Wohnort' | t }}</th>
-              <th scope="col">{{ 'beitraegeSpanne' | satz: jahre }}</th>
-              <th scope="col">{{ 'Status' | t }}</th>
+              @for (s of spalten; track $index) {
+                @if (s.feld; as feld) {
+                  @let richtung = this.richtung(feld, l.sortierung);
+                  <th scope="col" class="sortierbar" [class]="s.klasse" [attr.aria-sort]="richtung">
+                    <button type="button" (click)="sortiere(feld, l.sortierung)">
+                      {{ s.titel | t }}
+                      @if (richtung === 'ascending') {
+                        <svg lucideArrowUp size="16"></svg>
+                      } @else if (richtung === 'descending') {
+                        <svg lucideArrowDown size="16"></svg>
+                      } @else {
+                        <svg lucideChevronsUpDown size="16" class="moeglich"></svg>
+                      }
+                    </button>
+                  </th>
+                } @else {
+                  <th scope="col">{{ s.titel | t }}</th>
+                }
+              }
             </tr>
           </thead>
           <tbody>
             @for (m of l.treffer; track m.year + '-' + m.num) {
               <tr>
-                <td class="nowrap" [attr.data-titel]="'Mitgliedsnr.' | t">
+                <td class="nowrap nummer">
                   <span>
                     <span class="eintritt">{{ m.year }}</span> {{ m.num }}
                   </span>
@@ -48,23 +98,33 @@
                 <td class="kartentitel">
                   <span class="name">
                     <app-avatar [name]="name(m)" />
-                    <a [routerLink]="['/mitglieder', key(m)]">
+                    <a [routerLink]="['/mitglieder', key(m)]" [attr.aria-label]="name(m)">
+                      <!-- Am Handy steht der ganze Name in einer Zeile, sonst hat der Vorname eine Spalte. -->
                       @if (m.vorname) {
-                        <app-treffer [text]="m.vorname" [suche]="l.filter.vorname" />&ngsp;
+                        <span class="nur-karte">
+                          <app-treffer [text]="m.vorname" [suche]="l.filter.vorname" />&ngsp;
+                        </span>
                       }
                       <app-treffer [text]="m.nachname" [suche]="l.filter.nachname" />
                     </a>
                   </span>
                 </td>
-                <td class="nowrap geburt" [attr.data-titel]="'Geburtsdatum' | t">
+                <td class="vorname">
+                  @if (m.vorname) {
+                    <app-treffer [text]="m.vorname" [suche]="l.filter.vorname" />
+                  } @else {
+                    –
+                  }
+                </td>
+                <td class="nowrap geburt">
                   {{ m.geburt || '–' }}
                 </td>
-                <td class="nowrap" [attr.data-titel]="'SVN' | t">{{ m.svn || '–' }}</td>
-                <td class="ort" [attr.data-titel]="'Wohnort' | t">{{ m.plz }} {{ m.ort }}</td>
-                <td [attr.data-titel]="'beitraegeSpanne' | satz: jahre">
+                <td class="nowrap svn">{{ m.svn || '–' }}</td>
+                <td class="ort">{{ m.plz }} {{ m.ort }}</td>
+                <td class="beitraege" [attr.data-titel]="'beitraegeSpanne' | satz: jahre">
                   <app-marken [member]="m" />
                 </td>
-                <td [attr.data-titel]="'Status' | t"><app-status-label [status]="m.status" /></td>
+                <td class="status"><app-status-label [status]="m.status" /></td>
               </tr>
             }
           </tbody>
@@ -73,15 +133,30 @@
           <span>
             {{ 'anzahlMitglieder' | satz: { n: (l.anzahl | zahl), gesamt: (l.gesamt | zahl) } }}
           </span>
-          <span>{{ 'Sortiert nach Mitgliedsnr.' | t }}</span>
+          <span aria-live="polite">{{ sortiertNach() | t }}</span>
         </p>
       } @else {
-        <p class="leer">
-          {{ 'Niemanden gefunden. Versuch es mit dem Nachnamen oder der Mitgliedsnummer.' | t }}
-        </p>
+        <div class="leer">
+          <p>
+            {{
+              'Niemanden gefunden. Schreib Vor- und Nachname in getrennte Felder oder lass ein Feld weg.'
+                | t
+            }}
+          </p>
+          @if (gesetzt().length) {
+            <button type="button" class="knopf" (click)="zuruecksetzen()">
+              {{ 'Filter löschen' | t }}
+            </button>
+          }
+          <a class="knopf" routerLink="/mitglieder/neu">{{ 'Neues Mitglied' | t }}</a>
+        </div>
       }
     </section>
 
     <app-blaettern [seite]="l.seite" [seiten]="seiten()" (wechsel)="blaettere($event)" />
+  } @else if (ausfall()) {
+    <app-ladefehler (nochmal)="nochmalLaden()" />
+  } @else {
+    <app-laedt />
   }
 </div>

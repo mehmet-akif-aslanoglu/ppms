@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { LucideZoomIn, LucideZoomOut } from '@lucide/angular';
-import { heute } from '../../core/heute';
+import { heute, jetzt } from '../../core/heute';
 import { Berater, Leistung, NeuerTermin, Sperre, Tagesplan, Termin } from '../../core/models';
 import {
   OEFFNET,
@@ -154,6 +154,14 @@ export class Raster {
 
   /** Minuten seit OEFFNET. */
   protected ab = (uhr: string): number => minuten(uhr) - minuten(OEFFNET);
+
+  /** Die Linie für „jetzt“, wenn heute zu sehen ist. Sie rückt weiter, wenn der Kalender neu lädt. */
+  protected readonly linie = computed(() => {
+    const uhr = jetzt();
+    const von = this.ab(uhr);
+    const zuSehen = this.spalten().some((s) => s.istHeute) && von >= 0 && von <= this.gesamt;
+    return zuSehen ? { uhr, von } : null;
+  });
 
   /**
    * Breite der Spalten. Beim Reinzoomen bekommt jeder Termin mindestens --spurbreite, Spalten mit

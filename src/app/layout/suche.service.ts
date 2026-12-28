@@ -15,9 +15,10 @@ export class SucheService {
   oeffne(): void {
     // Über einem offenen Dialog nicht, sonst ginge beim Wechsel zum Treffer die Eingabe verloren.
     if (this.dialog.openDialogs.length > 0) return;
-    this.menue.schliesse();
+    const menueKnopf = this.menue.schliesse(false);
     this.dialog.open(SucheDialog, {
       ...DIALOG,
+      restoreFocus: menueKnopf ?? DIALOG.restoreFocus,
       panelClass: ['dialog-fenster', 'oben'],
       ariaLabel: this.sprache.t('Mitglied suchen'),
     });

@@ -8,8 +8,6 @@ import { DIALOG } from '../../shared/dialoge';
 export interface AufgabeDialogDaten {
   /** Gesetzt beim Bearbeiten. */
   aufgabe?: Aufgabe;
-  /** Schon getippter Text beim Anlegen. */
-  text?: string;
 }
 
 /** Lädt den Dialog erst beim Klick, damit die Startseite klein bleibt. */
@@ -26,7 +24,7 @@ export class AufgabeOeffner {
     this.offen = true;
     try {
       const { AufgabeDialog } = await import('./aufgabe-dialog');
-      const titel = daten.aufgabe ? 'Aufgabe bearbeiten' : 'Aufgabe anlegen';
+      const titel = daten.aufgabe ? 'Aufgabe bearbeiten' : 'Neue Aufgabe';
       const ref = this.dialog.open<boolean>(AufgabeDialog, {
         ...DIALOG,
         data: daten,

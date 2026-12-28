@@ -11,6 +11,8 @@
   --accent-hover: #056472;
   --accent-bright: #35c2d1;
   --accent-soft: #d9f3f6;
+  /* Der Ring um das, was gerade den Fokus hat */
+  --fokus: var(--accent);
   --page: #eff9fa;
   --card: #ffffff;
   --raised: #e3f4f6;
@@ -19,6 +21,8 @@
   --text-3: #50696f;
   --line: rgba(6, 122, 138, 0.16);
   --field-line: rgba(6, 122, 138, 0.45);
+  /* Kräftiger als bei Knöpfen: Bei einem leeren Feld ist der Rand das einzige Zeichen. */
+  --feldrand: rgba(6, 122, 138, 0.75);
   --positive: #17703f;
   --negative: #b53a33;
   --pending: #855000;
@@ -64,6 +68,7 @@
     --text-3: #4d6778;
     --line: rgba(11, 106, 150, 0.18);
     --field-line: rgba(11, 106, 150, 0.5);
+    --feldrand: rgba(11, 106, 150, 0.75);
     --negative: #a5302a;
 
     --kpi-mitglieder: #bfe8f9;
@@ -81,6 +86,11 @@
     --menue-linie: rgba(255, 255, 255, 0.3);
   }
 
+  /* Dort ist der Grund selbst in der Akzentfarbe. */
+  [data-farbe='perspektive'] app-seitenmenue {
+    --fokus: #fff;
+  }
+
   [data-farbe='grau'] {
     --accent: #3d4449;
     --accent-hover: #2b3135;
@@ -93,6 +103,7 @@
     --text-3: #5c6469;
     --line: rgba(40, 48, 53, 0.15);
     --field-line: rgba(40, 48, 53, 0.45);
+    --feldrand: rgba(40, 48, 53, 0.6);
 
     --kpi-mitglieder: #e6e8ea;
     --kpi-beitraege: #e6e8ea;
@@ -150,8 +161,9 @@
   --radius-innen: 10px;
   /* Höhe der Leiste unten, die es nur am Handy gibt */
   --tab-leiste: 0px;
-  /* So weit über dem unteren Rand stehen kurze Meldungen wie „Termin gespeichert“ */
+  /* So weit über dem unteren Rand stehen kurze Meldungen wie „Gespeichert“ */
   --meldung-abstand: 24px;
+  --meldung-lage: auto 16px calc(var(--tab-leiste) + var(--meldung-abstand));
   --kurve: cubic-bezier(0.22, 1, 0.36, 1);
   --schatten: 0 1px 3px rgba(23, 52, 58, 0.06);
   --schatten-hoch: 0 8px 24px rgba(23, 52, 58, 0.16);
@@ -181,6 +193,11 @@
 /* In den Nachrichten steht unten das Eingabefeld. Eine Meldung soll es nicht verdecken. */
 :root:has(app-nachrichten) {
   --meldung-abstand: 96px;
+}
+
+/* Unten im Fenster sind die Knöpfe, dort steht die Meldung deshalb oben. */
+:root:has(.dialog-fenster) {
+  --meldung-lage: 16px 16px auto;
 }
 
 /* Eine offene Unterhaltung nutzt am Handy den ganzen Schirm, auch den Platz der Tab-Leiste. */
@@ -259,7 +276,7 @@ svg {
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent-bright);
+  outline: 3px solid var(--fokus);
   outline-offset: 2px;
 }
 
@@ -317,19 +334,10 @@ a.knopf {
   color: var(--text);
 }
 
-.knopf:hover {
-  background: var(--raised);
-}
-
 .knopf.primaer {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
-}
-
-.knopf.primaer:hover {
-  border-color: var(--accent-hover);
-  background: var(--accent-hover);
 }
 
 .knopf.gefahr {
@@ -338,17 +346,44 @@ a.knopf {
   color: #fff;
 }
 
-.knopf.gefahr:hover {
-  background: #97302a;
-}
-
 .knopf.still {
   border-color: transparent;
   background: transparent;
 }
 
-.knopf.still:hover {
+/* Nur mit einer Maus, sonst bleibt der Knopf am Handy nach dem Antippen gefärbt. */
+@media (hover: hover) {
+  .knopf:hover {
+    background: var(--raised);
+  }
+
+  .knopf.primaer:hover {
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+  }
+
+  .knopf.gefahr:hover {
+    background: #97302a;
+  }
+}
+
+/* Solange man drückt. Muss unter den Regeln für die Maus stehen. */
+.knopf:active {
   background: var(--raised);
+}
+
+.knopf.primaer:active {
+  background: color-mix(in srgb, var(--accent-hover) 85%, black);
+}
+
+.knopf.gefahr:active {
+  background: #7f2823;
+}
+
+/* Während gespeichert wird. Nicht „disabled“, sonst ginge der Fokus verloren. */
+.knopf[aria-disabled='true'] {
+  opacity: 0.7;
+  cursor: default;
 }
 
 /* Für lange Beschriftungen, die am Handy sonst nicht hineinpassen. */
@@ -397,7 +432,7 @@ a.knopf {
   min-width: 0;
   min-height: 48px;
   padding: 10px 16px;
-  border: 1px solid var(--field-line);
+  border: 1px solid var(--feldrand);
   border-radius: var(--radius-feld);
   background: var(--card);
 }
@@ -480,11 +515,19 @@ textarea.eingabe {
   min-height: 40px;
   padding: 0 12px;
   border-radius: var(--radius-innen);
+  text-align: center;
   color: var(--text-2);
 }
 
-.segment input:hover + span {
-  color: var(--text);
+/* In Formularen sind alle Knöpfe einer Auswahl gleich breit. */
+.feld .segment label {
+  flex: 1 1 0;
+}
+
+@media (hover: hover) {
+  .segment input:hover + span {
+    color: var(--text);
+  }
 }
 
 .segment input:checked + span {
@@ -495,7 +538,7 @@ textarea.eingabe {
 }
 
 .segment input:focus-visible + span {
-  outline: 3px solid var(--accent-bright);
+  outline: 3px solid var(--fokus);
   outline-offset: 2px;
 }
 
@@ -625,7 +668,12 @@ textarea.eingabe {
   text-align: left;
 }
 
-.menue-liste button:hover,
+@media (hover: hover) {
+  .menue-liste button:hover {
+    background: var(--raised);
+  }
+}
+
 .menue-liste button:focus-visible {
   background: var(--raised);
 }
@@ -650,6 +698,10 @@ textarea.eingabe {
 
   .feld-raster {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .segment span {
+    min-height: 44px;
   }
 
   /* Die Knöpfe der Seite bilden mit der oberen Leiste eine weiße Fläche und füllen die Breite. */
@@ -713,6 +765,12 @@ textarea.eingabe {
   .tabelle.als-karten td.kartentitel {
     justify-content: flex-start;
     text-align: left;
+  }
+}
+
+@media (max-width: 359px) {
+  .segment span {
+    padding: 0 8px;
   }
 }
 

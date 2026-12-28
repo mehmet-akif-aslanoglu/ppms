@@ -7,7 +7,8 @@
   position: relative;
   align-content: start;
   min-height: 60dvh;
-  max-width: 960px;
+  /* 960 px für den Inhalt, dazu der Abstand am Rand. So breit wie „Aufgaben“ und „Leistungen“. */
+  max-width: 1008px;
 }
 
 header {
@@ -16,6 +17,11 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+header > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 ol {
@@ -43,38 +49,38 @@ ol a {
   font-weight: 600;
 }
 
-.liste li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .liste li + li {
   border-top: 1px solid var(--line);
 }
 
-.eintrag {
+.zeile {
+  /* Der Link auf dem Namen deckt die ganze Zeile ab. */
+  position: relative;
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 12px;
-  min-width: 0;
   min-height: 64px;
+  margin-inline: -12px;
+  padding-left: 12px;
+  border-radius: var(--radius-innen);
+}
+
+@media (hover: hover) {
+  .zeile:hover {
+    background: var(--raised);
+  }
+}
+
+.zeile > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.inhalt {
+  flex: 1;
+  min-width: 0;
   padding: 8px 0;
   overflow-wrap: anywhere;
-}
-
-.eintrag > div {
-  min-width: 0;
-}
-
-a.eintrag {
-  color: var(--text);
-  text-decoration: none;
-}
-
-.eintrag > svg {
-  color: var(--accent);
 }
 
 .name,
@@ -85,7 +91,34 @@ a.eintrag {
   font-weight: 600;
 }
 
-@media (max-width: 767px) {
+.name {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-innen);
+}
+
+.name:focus-visible {
+  outline: none;
+}
+
+.name:focus-visible::after {
+  outline: 3px solid var(--fokus);
+  outline-offset: -3px;
+}
+
+.ort,
+.zeile > .knopf {
+  position: relative;
+  z-index: 1;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
   .name,
   .ort {
     min-height: 44px;
@@ -95,17 +128,51 @@ a.eintrag {
 .abgelehnt {
   display: flex;
   justify-content: space-between;
-  align-items: start;
+  align-items: center;
   gap: 8px;
   color: var(--negative);
   overflow-wrap: anywhere;
 }
 
-.liste li.leer {
-  justify-content: center;
+.liste .leer {
   padding: 24px 0;
   text-align: center;
   color: var(--text-2);
+}
+
+/* Mit dem Finger lässt sich nichts hierher ziehen. */
+@media not (hover: hover) {
+  .mit-maus {
+    display: none;
+  }
+}
+
+/* Alle drei Knöpfe in einer Reihe, damit die Liste weiter oben beginnt. */
+@media (max-width: 767px) {
+  .seitenknoepfe .knopf {
+    padding: 0 8px;
+  }
+
+  .seitenknoepfe .papierkorb {
+    flex: none;
+    width: 48px;
+    padding: 0;
+  }
+
+  .papierkorb span {
+    display: none;
+  }
+}
+
+@media (max-width: 389px) {
+  .seitenknoepfe .knopf:not(.papierkorb) svg {
+    display: none;
+  }
+}
+
+/* Steht nur beim Hochladen etwas darin. Sonst bliebe über der Liste der doppelte Abstand. */
+.hochladen:empty {
+  position: absolute;
 }
 
 /* Zeigt beim Ziehen, wo man loslassen kann. */
@@ -119,4 +186,9 @@ a.eintrag {
   background: color-mix(in srgb, var(--accent-soft) 90%, transparent);
   font-weight: 700;
   pointer-events: none;
+}
+
+/* Das blaue X des Browsers passt nicht dazu. */
+#datei-suche::-webkit-search-cancel-button {
+  display: none;
 }

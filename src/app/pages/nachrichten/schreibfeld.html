@@ -52,7 +52,7 @@
     aria-autocomplete="list"
     aria-haspopup="listbox"
     aria-describedby="bedienung"
-    enterkeyhint="send"
+    [attr.enterkeyhint]="amHandy() ? 'enter' : 'send'"
     spellcheck="true"
     [attr.aria-label]="'Nachricht schreiben' | t"
     [attr.aria-controls]="auswahl()?.treffer?.length ? 'treffer' : null"

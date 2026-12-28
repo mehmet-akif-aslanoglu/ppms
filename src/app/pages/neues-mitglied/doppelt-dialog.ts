@@ -21,12 +21,15 @@ export interface Doppelt {
     <app-dialog-rahmen
       titel="Diese SVN gibt es schon"
       [knopf]="passiv ? 'Wieder aktivieren' : 'Akte öffnen'"
+      abbrechenText="SVN ändern"
+      [speichert]="einmal.laeuft()"
       (speichern)="weiter()"
     >
       <p>
         <strong>{{ name }}</strong>
       </p>
       <p>{{ 'Mitgliedsnr.' | t }} {{ nummer }}</p>
+      <p>{{ 'Geburtsdatum' | t }} {{ member.geburt || '–' }}</p>
       <p><app-status-label [status]="member.status" /></p>
     </app-dialog-rahmen>
   `,
@@ -34,7 +37,7 @@ export interface Doppelt {
 export class DoppeltDialog {
   private readonly ref = inject<DialogRef<boolean>>(DialogRef);
   private readonly daten = inject<Doppelt>(DIALOG_DATA);
-  private readonly einmal = speicherer();
+  protected readonly einmal = speicherer();
   protected readonly member = this.daten.member;
   protected readonly name = memberName(this.member);
   protected readonly nummer = memberNr(this.member);

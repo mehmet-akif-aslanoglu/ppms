@@ -1,11 +1,12 @@
-import { Component, OnDestroy, inject, signal } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { Component, ElementRef, Injector, OnDestroy, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn } from '@angular/forms';
 import { Router } from '@angular/router';
-import { LucideCalendarX, LucideUser, LucideX } from '@lucide/angular';
+import { LucideCalendarX, LucideTriangleAlert, LucideUser, LucideX } from '@lucide/angular';
 import {
   Observable,
+  catchError,
   defaultIfEmpty,
   defer,
   filter,
@@ -17,7 +18,7 @@ import {
   tap,
 } from 'rxjs';
 import { formatDatum, parseDatum, sortierwert } from '../../core/datum';
-import { heute } from '../../core/heute';
+import { heute, jetzt } from '../../core/heute';
 import {
   Berater,
   Leistung,
@@ -27,26 +28,35 @@ import {
   Termin,
   memberKey,
   memberName,
-  memberNr,
+  nurImDienstplan,
 } from '../../core/models';
 import { AuthService, MemberService, TerminService, DienstplanService } from '../../core/services';
 import { einfach } from '../../core/suche';
 import {
   DAUERN,
+  ZU_OFT,
   endeVon,
   freieZeiten,
   ganztags,
+  hatBegonnen,
   inOeffnungszeit,
+  istOeffnungstag,
   letzterTermintag,
+  nichtErschienen,
+  oeffnungszeit,
   ueberschneidenSich,
 } from '../../core/termine';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
+import { AnwesenheitWahl } from '../../shared/anwesenheit';
 import { DIALOG, DialogRahmen, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
+import { fokusAuf } from '../../shared/fokus';
 import { MeldungService } from '../../shared/meldung';
+import { MitgliedSuche } from '../../shared/mitglied-suche';
 import { datumGueltig, fehler, pflicht } from '../../shared/pruefungen';
 import { speicherer } from '../../shared/speicherer';
 import { Textfeld } from '../../shared/textfeld';
+import { tagText } from './tagtext';
 import { TerminEntwurf, fuelleAus, passtZu } from './termin-entwurf';
 
 export interface TerminDialogDaten {
@@ -58,9 +68,13 @@ export interface TerminDialogDaten {
 }
 
 /** Der gespeicherte Termin, oder „absagen“, wenn der Termin abgesagt werden soll. */
-export type TerminDialogErgebnis = Termin | 'absagen';
-
-const AUSSERHALB = 'Außerhalb der Öffnungszeiten';
+export type TerminDialogErgebnis =
+  | {
+      termin: Termin;
+      /** Im Fenster wurde eingetragen, ob die Person gekommen ist. */
+      anwesenheitGeaendert: boolean;
+    }
+  | 'absagen';
 
 /** Bei Mitgliedern zählen Name und Telefon nicht, die setzt der Server. */
 function istDerselbe(t: Termin, neu: NeuerTermin): boolean {
@@ -87,11 +101,14 @@ const istDieselbePerson = (t: Termin, neu: NeuerTermin): boolean =>
   selector: 'app-termin-dialog',
   imports: [
     ReactiveFormsModule,
+    AnwesenheitWahl,
     DialogRahmen,
+    MitgliedSuche,
     Textfeld,
     TPipe,
     SatzPipe,
     LucideCalendarX,
+    LucideTriangleAlert,
     LucideUser,
     LucideX,
   ],
@@ -107,9 +124,12 @@ export class TerminDialog implements OnDestroy {
   private readonly meldung = inject(MeldungService);
   private readonly dialog = inject(Dialog);
   private readonly sprache = inject(SpracheService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly daten = inject<TerminDialogDaten>(DIALOG_DATA);
 
   protected readonly termin = this.daten.termin;
+  protected anwesenheitGeaendert = false;
 
   private readonly sitzung = inject(AuthService).sitzung;
   /** Wer diese Eingaben macht. */
@@ -131,11 +151,28 @@ export class TerminDialog implements OnDestroy {
     (l) => l.aktiv || l.id === this.termin?.leistungId,
   );
   protected readonly dauern = DAUERN;
-  protected readonly nr = memberNr;
-  protected readonly mitgliedName = memberName;
 
   /** Das gewählte Mitglied, oder "" bei einer Person ohne Mitgliedschaft. */
   protected readonly mitglied = signal(this.start.mitgliedNr ?? '');
+
+  /** Nur beim Anlegen: Das spricht gegen einen Termin, möglich bleibt er trotzdem. */
+  protected readonly warnung = toSignal(
+    toObservable(this.mitglied).pipe(
+      switchMap((nr) =>
+        nr && !this.termin
+          ? forkJoin({
+              gesperrt: this.members.istGesperrt(nr),
+              gefehlt: this.termine.vonMitglied(nr).pipe(map(nichtErschienen)),
+            }).pipe(
+              catchError(() => of(null)),
+              startWith(null),
+            )
+          : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+  protected readonly zuOft = ZU_OFT;
 
   /** Alle Felder des Formulars, was fehlt, bekommt seinen üblichen Wert. */
   private werte(start: Partial<NeuerTermin>) {
@@ -178,23 +215,22 @@ export class TerminDialog implements OnDestroy {
   private readonly bisher: Berater[] = this.termin?.beraterId
     ? [{ id: this.termin.beraterId, name: this.termin.berater }]
     : [];
-  /** Eine inzwischen inaktive Person bleibt bei ihrem Termin wählbar. */
+  /** Wer nicht mehr im Dienstplan steht, bleibt beim bisherigen Termin wählbar. */
   protected readonly personen = toSignal(
-    this.members
-      .berater()
-      .pipe(
-        map((alle) => [
-          ...alle,
-          ...this.bisher.filter((p) => !alle.some((andere) => andere.id === p.id)),
-        ]),
-      ),
+    this.members.berater().pipe(
+      map(nurImDienstplan),
+      map((alle) => [
+        ...alle,
+        ...this.bisher.filter((p) => !alle.some((andere) => andere.id === p.id)),
+      ]),
+    ),
     // Bis die Liste da ist, steht schon die gewählte Person darin.
     { initialValue: this.bisher },
   );
 
   /** Freie Anfangszeiten für Person, Tag und Dauer, oder null, solange kein gültiger Tag da ist. */
   protected readonly zeiten = signal<string[] | null>(null);
-  /** Dieselben Zeiten für die Auswahl: zuerst in der Öffnungszeit, dann außerhalb. */
+  /** Dieselben Zeiten für die Auswahl, in der Reihenfolge des Tages. Vergangene stehen ganz hinten. */
   protected readonly zeitgruppen = signal<{ titel: string; zeiten: string[] }[]>([]);
   /** Der Dienstplan des gewählten Tages, für passende Fehlertexte. */
   private readonly plan = signal<Tagesplan | null>(null);
@@ -204,19 +240,14 @@ export class TerminDialog implements OnDestroy {
   private geladenFuer: string | null = null;
   /** Die gewählte Zeit passt nach einer Änderung nicht mehr. */
   protected readonly zeitVerfallen = signal(false);
+  /** Die Zeit, mit der das Fenster aufging, ist nicht frei. Das ist noch kein Fehler. */
+  private readonly schonVoll = signal<{ zeit: string; naechste?: string } | null>(null);
+  /** Bis die Zeiten zum ersten Mal da sind. */
+  private ersteZeiten = true;
 
-  private readonly einmal = speicherer();
+  protected readonly einmal = speicherer();
   /** Beim letzten Anlegen kam keine Antwort. Vielleicht ist der Termin trotzdem gespeichert. */
   private ohneAntwort = this.eigener?.ohneAntwort ?? false;
-
-  protected readonly treffer = toSignal(
-    this.form.controls.name.valueChanges.pipe(
-      switchMap((text) =>
-        this.mitglied() || text.trim().length < 2 ? of([]) : this.members.search(text),
-      ),
-    ),
-    { initialValue: [] as Member[] },
-  );
 
   constructor() {
     const { leistungId, dauer, von } = this.form.controls;
@@ -224,6 +255,7 @@ export class TerminDialog implements OnDestroy {
     von.valueChanges.pipe(takeUntilDestroyed()).subscribe((zeit) => {
       this.wunschzeit = zeit;
       this.zeitVerfallen.set(false);
+      this.schonVoll.set(null);
     });
     leistungId.valueChanges.pipe(takeUntilDestroyed()).subscribe((id) => {
       const leistung = this.leistungen.find((l) => l.id === id);
@@ -272,6 +304,41 @@ export class TerminDialog implements OnDestroy {
     this.wiederDa.set(false);
     this.mitglied.set(this.anfang.mitgliedNr ?? '');
     this.form.reset(this.werte(this.anfang));
+    this.ersteZeiten = true;
+    this.ladeNeu();
+  }
+
+  /** Das Datum im Feld in der üblichen Schreibweise, oder "", solange es keines ist. */
+  private get tag(): string {
+    const tag = parseDatum(this.form.controls.datum.value);
+    return tag ? formatDatum(tag) : '';
+  }
+
+  /** Steht unter dem Datum: „Donnerstag“ oder „Sonntag, geschlossen“. */
+  protected get wochentag(): string | null {
+    const { tag } = this;
+    if (!tag) return null;
+    const wochentag = this.sprache.wochentag(tag);
+    return istOeffnungstag(tag)
+      ? wochentag
+      : this.sprache.satz('tagGeschlossen', { tag: wochentag });
+  }
+
+  /** Im kleinen Kalender. Wählen lassen sich auch diese Tage. */
+  protected readonly tagHinweis = (datum: string): string | null => {
+    if (sortierwert(datum) < sortierwert(heute())) return 'Vorbei';
+    return istOeffnungstag(datum) ? null : 'Geschlossen';
+  };
+
+  /**
+   * Dann lässt sich eintragen, ob jemand gekommen ist. Nicht mehr, sobald der Termin im Formular auf
+   * später verschoben ist.
+   */
+  protected begonnen(): boolean {
+    const { termin, tag } = this;
+    // Während die freien Zeiten laden, ist das Feld kurz leer.
+    const von = this.form.controls.von.value || this.wunschzeit;
+    return !!termin && hatBegonnen(termin) && !!tag && hatBegonnen({ datum: tag, von });
   }
 
   /** Wovon die freien Zeiten abhängen, als vergleichbarer Text. */
@@ -282,18 +349,14 @@ export class TerminDialog implements OnDestroy {
 
   private ladeZeiten(): Observable<string[] | null> {
     this.geladenFuer = this.zeitwunsch();
-    const { beraterId, datum, dauer } = this.form.getRawValue();
-    const tag = parseDatum(datum);
+    const { beraterId, dauer } = this.form.getRawValue();
+    const { tag } = this;
     if (!tag || this.form.controls.datum.invalid) return of(null);
-    const tagText = formatDatum(tag);
     // Seine eigene Zeit behält der Termin auch dann, wenn sich der Dienstplan geändert hat.
     const alt = this.termin;
     const eigene =
-      alt?.datum === tagText && alt.dauer === dauer && alt.beraterId === beraterId ? [alt.von] : [];
-    return forkJoin([
-      this.termine.list(tagText, tagText),
-      this.dienstplan.list(tagText, tagText),
-    ]).pipe(
+      alt?.datum === tag && alt.dauer === dauer && alt.beraterId === beraterId ? [alt.von] : [];
+    return forkJoin([this.termine.list(tag, tag), this.dienstplan.list(tag, tag)]).pipe(
       map(([termine, [plan]]) => {
         this.plan.set(plan);
         const andere = termine.filter((t) => t.id !== this.termin?.id);
@@ -315,30 +378,61 @@ export class TerminDialog implements OnDestroy {
     const { von } = this.form.controls;
     this.zeiten.set(zeiten);
     this.zeitgruppen.set(this.gruppiere(zeiten ?? []));
+    this.schonVoll.set(null);
     // Ohne Zeiten zur Auswahl ist auch nichts gewählt. Die Wunschzeit kommt später zurück.
     if (!zeiten) return von.setValue('', { emitEvent: false });
+    const { ersteZeiten } = this;
+    this.ersteZeiten = false;
     if (!this.wunschzeit) return;
     const passt = zeiten.includes(this.wunschzeit);
-    this.zeitVerfallen.set(!passt);
+    this.zeitVerfallen.set(!passt && !ersteZeiten);
+    const naechste = zeiten.find((zeit) => zeit > this.wunschzeit && !this.istVorbei(zeit));
+    if (!passt && ersteZeiten) this.schonVoll.set({ zeit: this.wunschzeit, naechste });
     von.setValue(passt ? this.wunschzeit : '', { emitEvent: false });
   }
 
-  private gruppiere(zeiten: string[]) {
-    const { datum, dauer } = this.form.getRawValue();
-    const offen = (von: string) => inOeffnungszeit(datum, { von, dauer });
-    return [
-      { titel: 'Öffnungszeit', zeiten: zeiten.filter(offen) },
-      { titel: AUSSERHALB, zeiten: zeiten.filter((von) => !offen(von)) },
-    ].filter((gruppe) => gruppe.zeiten.length > 0);
+  private istVorbei(zeit: string): boolean {
+    return this.tag === heute() && zeit < jetzt();
   }
 
-  /** Die Zeit ist erlaubt, aber eine Ausnahme. */
+  private gruppiere(zeiten: string[]) {
+    const offen = this.tag ? oeffnungszeit(this.tag) : null;
+    const titel = (zeit: string): string => {
+      if (this.istVorbei(zeit)) return 'Schon vorbei';
+      if (!offen) return 'Außerhalb der Öffnungszeiten';
+      if (this.istOffen(zeit)) return 'Öffnungszeit';
+      return zeit < offen.von ? 'Vor der Öffnungszeit' : 'Nach der Öffnungszeit';
+    };
+    return [
+      'Vor der Öffnungszeit',
+      'Öffnungszeit',
+      'Nach der Öffnungszeit',
+      'Außerhalb der Öffnungszeiten',
+      'Schon vorbei',
+    ]
+      .map((name) => ({ titel: name, zeiten: zeiten.filter((zeit) => titel(zeit) === name) }))
+      .filter((gruppe) => gruppe.zeiten.length > 0);
+  }
+
+  private istOffen(von: string): boolean {
+    return inOeffnungszeit(this.tag, { von, dauer: this.form.controls.dauer.value });
+  }
+
+  /** Die Zeit ist erlaubt, aber eine Ausnahme. Oder die vorgegebene Zeit ist schon voll. */
   protected get zeitHinweis(): string | null {
     const { value } = this.form.controls.von;
-    if (value && this.personFehlt) return this.personFehlt;
-    return this.zeitgruppen().some((g) => g.titel === AUSSERHALB && g.zeiten.includes(value))
-      ? 'Außerhalb der Öffnungszeiten, nur durch Mitarbeiter:innen möglich'
-      : null;
+    const voll = this.schonVoll();
+    if (voll) {
+      const { zeit, naechste } = voll;
+      return naechste
+        ? this.sprache.satz('zeitVollNaechste', { zeit, naechste })
+        : this.sprache.satz('zeitVoll', { zeit });
+    }
+    if (!value || !this.tag) return null;
+    if (this.personFehlt) return this.personFehlt;
+    return this.istOffen(value)
+      ? null
+      : 'Außerhalb der Öffnungszeiten, nur durch Mitarbeiter:innen möglich';
   }
 
   /** Warum die gewählte Person an dem Tag nicht berät. */
@@ -356,10 +450,14 @@ export class TerminDialog implements OnDestroy {
     const { von } = this.form.controls;
     const plan = this.plan();
     if (this.zeiten()?.length === 0 && plan) {
-      if (ganztags(plan)) return 'An diesem Tag sind keine Termine möglich';
+      const sperre = ganztags(plan);
+      if (sperre) {
+        const texte = [sperre.grund, sperre.notiz].filter(Boolean).map((t) => this.sprache.t(t));
+        return this.sprache.satz('tagGesperrt', { grund: texte.join(', ') });
+      }
       return this.personFehlt ?? 'An diesem Tag ist keine passende Zeit mehr frei';
     }
-    if (von.value) return null;
+    if (von.value || this.schonVoll()) return null;
     if (this.zeitVerfallen()) return 'Die gewählte Zeit ist nicht frei. Bitte eine andere wählen';
     return von.touched ? 'Bitte eine Zeit wählen' : null;
   }
@@ -368,7 +466,9 @@ export class TerminDialog implements OnDestroy {
 
   protected waehle(m: Member): void {
     this.mitglied.set(memberKey(m));
-    this.form.patchValue({ name: memberName(m), telefon: '' });
+    // Ohne Ereignis, sonst suchte das Namensfeld noch einmal.
+    this.form.patchValue({ name: memberName(m), telefon: '' }, { emitEvent: false });
+    fokusAuf(this.injector, () => this.host.querySelector<HTMLElement>('#leistung'));
   }
 
   /** Wie „2019 200716“: Zwei Mitglieder können gleich heißen. */
@@ -380,6 +480,7 @@ export class TerminDialog implements OnDestroy {
     this.mitglied.set('');
     this.form.controls.name.reset('');
     this.form.markAsDirty();
+    fokusAuf(this.injector, () => this.host.querySelector('input'));
   }
 
   protected oeffneMitglied(): void {
@@ -396,6 +497,10 @@ export class TerminDialog implements OnDestroy {
   protected speichern(): void {
     // Nach einem Ausfall fehlen die Zeiten noch.
     if (this.geladenFuer === null) this.form.updateValueAndValidity();
+    if (this.schonVoll()) {
+      this.schonVoll.set(null);
+      this.zeitVerfallen.set(true);
+    }
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const werte = this.form.getRawValue();
@@ -415,7 +520,7 @@ export class TerminDialog implements OnDestroy {
       (termin) => {
         // Auch wenn das Fenster beim Speichern schon zu war.
         this.vergiss();
-        this.ref.close(termin);
+        this.ref.close({ termin, anwesenheitGeaendert: this.anwesenheitGeaendert });
       },
     );
   }
@@ -447,9 +552,16 @@ export class TerminDialog implements OnDestroy {
       titel: 'Termin schon vorhanden',
       text: {
         satz: 'terminDoppelt',
-        werte: { name: t.name, datum: t.datum, von: t.von, bis: endeVon(t) },
+        werte: {
+          name: t.name,
+          datum: tagText(this.sprache, t.datum),
+          von: t.von,
+          bis: endeVon(t),
+        },
       },
       knopf: 'Trotzdem anlegen',
+      abbrechen: 'Zurück',
+      gefahr: false,
     };
     return this.dialog
       .open<boolean>(RueckfrageDialog, {
@@ -467,8 +579,13 @@ export class TerminDialog implements OnDestroy {
   private gespeichert(termin: Termin | null): boolean {
     if (termin) return true;
     this.meldung.zeige('Diese Zeit wurde gerade vergeben', 'hinweis');
+    this.ladeNeu();
+    return false;
+  }
+
+  /** Lädt die freien Zeiten, auch wenn sich am Wunsch nichts geändert hat. */
+  private ladeNeu(): void {
     this.geladenFuer = null;
     this.form.updateValueAndValidity();
-    return false;
   }
 }

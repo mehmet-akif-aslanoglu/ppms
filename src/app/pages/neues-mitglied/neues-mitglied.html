@@ -10,38 +10,45 @@
     <p class="nur-vorlesen" role="status">
       {{ 'schritt' | satz: { n: schritt(), gesamt: 3, titel: (schritte[schritt() - 1] | t) } }}
     </p>
-    <ol class="schritte" aria-hidden="true">
+    <ol class="schritte">
       @for (titel of schritte; track titel; let i = $index) {
-        <li [class.jetzt]="schritt() === i + 1">
-          <span>
+        <li
+          [class.jetzt]="schritt() === i + 1"
+          [attr.aria-current]="schritt() === i + 1 ? 'step' : null"
+        >
+          <span class="kreis">
             @if (schritt() > i + 1) {
               <svg lucideCheck></svg>
             } @else {
               {{ i + 1 }}
             }
           </span>
-          {{ titel | t }}
+          <span class="titel">{{ titel | t }}</span>
         </li>
       }
     </ol>
     @if (schritt() < 3) {
       <div class="seitenknoepfe">
-        @if (eingegeben()) {
-          <button type="button" class="knopf" (click)="alleLoeschen()">
-            <svg lucideTrash2></svg>
-            {{ 'Alles löschen' | t }}
-          </button>
-        }
-        <a class="knopf" routerLink="/mitglieder">
+        <button
+          type="button"
+          class="knopf"
+          [attr.aria-disabled]="legeAn.laeuft() ? true : null"
+          (click)="abbrechen()"
+        >
           <svg lucideX></svg>
           {{ 'Abbrechen' | t }}
-        </a>
+        </button>
       </div>
     }
   </header>
 
   @if (wiederDa() && schritt() < 3) {
-    <p class="klein wieder-da" role="status">{{ 'Die Eingaben von vorher sind noch da.' | t }}</p>
+    <div class="wieder-da">
+      <p class="klein" role="status">{{ 'Die Eingaben von vorher sind noch da.' | t }}</p>
+      <button type="button" class="knopf still" (click)="verwerfen()">
+        {{ 'Verwerfen' | t }}
+      </button>
+    </div>
   }
 
   <div class="spalten">
@@ -52,27 +59,50 @@
         <section>
           <h2>{{ 'Person' | t }}</h2>
           <div class="raster">
-            <app-textfeld
-              class="drittel"
-              label="Titel"
-              platzhalter="Optional"
-              [control]="s.titel"
-            />
+            <app-textfeld class="drittel" label="Titel" [control]="s.titel" />
             <fieldset class="feld zwei-drittel">
               <legend>{{ 'Geschlecht' | t }}</legend>
               <div class="segment">
                 @for (g of geschlechter; track g) {
                   <label>
-                    <input type="radio" formControlName="geschlecht" [value]="g" />
+                    <input
+                      type="radio"
+                      name="geschlecht"
+                      formControlName="geschlecht"
+                      [value]="g"
+                    />
                     <span>{{ g | t }}</span>
                   </label>
                 }
               </div>
             </fieldset>
-            <app-textfeld label="Vorname" [hoechstens]="100" [control]="s.vorname" />
-            <app-textfeld label="Nachname" [hoechstens]="100" [control]="s.nachname" />
-            <app-textfeld label="Geburtsdatum" art="datum" [control]="s.geburt" />
-            <app-textfeld label="SVN" art="svn" [control]="s.svn" [warnung]="svnWarnung()" />
+            <app-textfeld
+              class="vorname"
+              label="Vorname"
+              gross="words"
+              [hoechstens]="100"
+              [control]="s.vorname"
+            />
+            <app-textfeld
+              label="Nachname"
+              gross="words"
+              [hoechstens]="100"
+              [control]="s.nachname"
+            />
+            <app-textfeld
+              label="Geburtsdatum"
+              art="datum"
+              [kalender]="false"
+              ergaenzeJahr="vergangenes"
+              [control]="s.geburt"
+            />
+            <app-textfeld
+              class="svn"
+              label="SVN"
+              art="svn"
+              [control]="s.svn"
+              [warnung]="svnWarnung()"
+            />
             <app-laenderwahl
               label="Staatsangehörigkeit"
               [zusatz]="['', 'Staatenlos']"
@@ -88,6 +118,7 @@
             <app-textfeld
               class="zwei-drittel"
               label="Straße und Hausnummer"
+              gross="words"
               [control]="s.strasse"
             />
             <app-textfeld class="drittel" label="Stiege/Tür" [control]="s.tuer" />
@@ -97,7 +128,7 @@
               [ziffern]="s.land.value === 'Österreich'"
               [control]="s.plz"
             />
-            <app-textfeld class="drittel" label="Ort" [control]="s.ort" />
+            <app-textfeld class="drittel" label="Ort" gross="words" [control]="s.ort" />
             <app-laenderwahl class="drittel" label="Land" [haeufige]="['AT']" [control]="s.land" />
           </div>
         </section>
@@ -117,8 +148,11 @@
                 [type]="eingabeTyp(zeile.controls.art.value)"
                 [attr.inputmode]="zeile.controls.art.value === 'E-Mail' ? 'email' : null"
                 autocomplete="off"
+                spellcheck="false"
+                autocorrect="off"
+                autocapitalize="none"
                 formControlName="wert"
-                [attr.aria-label]="'Wert' | t"
+                [attr.aria-label]="zeile.controls.art.value | t"
                 [attr.aria-invalid]="kontaktFehler ? true : null"
                 [attr.aria-describedby]="kontaktFehler ? 'kontakt-fehler-' + i : null"
               />
@@ -146,7 +180,12 @@
         <section>
           <h2>{{ 'Dienstgeber' | t }}</h2>
           <div class="raster">
-            <app-textfeld label="Firmenname" [hoechstens]="200" [control]="s.dienstgeber" />
+            <app-textfeld
+              label="Firmenname"
+              gross="words"
+              [hoechstens]="200"
+              [control]="s.dienstgeber"
+            />
             <app-textfeld
               label="Telefon des Dienstgebers"
               art="tel"
@@ -170,6 +209,7 @@
         <section>
           <h2 id="quelle">{{ 'Wie haben Sie von uns erfahren?' | t }}</h2>
           <select class="eingabe" formControlName="quelle" aria-labelledby="quelle">
+            <option value="">{{ 'Keine Angabe' | t }}</option>
             @for (q of quellen; track q) {
               <option [value]="q">{{ q | t }}</option>
             }
@@ -177,6 +217,15 @@
         </section>
 
         <footer>
+          @let n = zuPruefen();
+          @let pruefen =
+            n ? ((n === 1 ? 'angabenPruefenEins' : 'angabenPruefen') | satz: { n }) : '';
+          <p class="nur-vorlesen" role="status">{{ pruefen }}</p>
+          @if (pruefen) {
+            <button type="button" class="knopf still" (click)="naechsterFehler()">
+              {{ pruefen }}
+            </button>
+          }
           <button type="submit" class="knopf primaer">
             {{ 'Weiter' | t }}
             <svg lucideChevronRight></svg>
@@ -208,14 +257,14 @@
                 }
               </select>
             </div>
-            <app-textfeld class="drittel" label="Betrag" art="betrag" [control]="v.betrag" />
+            <app-textfeld class="drittel" label="Betrag in €" art="betrag" [control]="v.betrag" />
             <app-textfeld class="drittel" label="Zahlungsdatum" art="datum" [control]="v.datum" />
             <fieldset class="feld ganz">
               <legend>{{ 'Zahlungsart' | t }}</legend>
               <div class="segment">
                 @for (art of zahlungsarten; track art) {
                   <label>
-                    <input type="radio" formControlName="art" [value]="art" />
+                    <input type="radio" name="art" formControlName="art" [value]="art" />
                     <span>{{ art | t }}</span>
                   </label>
                 }
@@ -232,9 +281,13 @@
           <span class="klein">
             {{ 'angelegtVon' | satz: { name: sitzung()?.name ?? '' } }}
           </span>
-          <button type="submit" class="knopf primaer">
+          <button
+            type="submit"
+            class="knopf primaer"
+            [attr.aria-disabled]="legeAn.laeuft() ? true : null"
+          >
             <svg lucideCheck></svg>
-            {{ 'Mitglied anlegen' | t }}
+            {{ (dauertLaenger() ? 'Wird gespeichert …' : 'Mitglied anlegen') | t }}
           </button>
         </footer>
       </form>
@@ -243,7 +296,16 @@
         <section>
           <h2>{{ 'Mitgliedsantrag' | t }}</h2>
           <p class="klein">{{ 'Ausdrucken, unterschreiben lassen und hier ablegen' | t }}</p>
-          <button type="button" class="knopf drucken" (click)="druck.drucke()">
+          <p class="angelegt">
+            <strong>{{ antrag().vorname }} {{ antrag().nachname }}</strong> ·
+            {{ 'Mitgliedsnr.' | t }} <span class="nowrap">{{ antrag().nr }}</span>
+          </p>
+          <button
+            type="button"
+            class="knopf drucken"
+            [class.primaer]="!gedruckt()"
+            (click)="drucken()"
+          >
             <svg lucidePrinter></svg>
             {{ 'Antrag drucken' | t }}
           </button>
@@ -288,15 +350,20 @@
         </section>
 
         <footer>
-          <button type="submit" class="knopf primaer">
+          <button
+            type="submit"
+            class="knopf"
+            [class.primaer]="gedruckt()"
+            [attr.aria-disabled]="legeAb.laeuft() ? true : null"
+          >
             <svg lucideCheck></svg>
-            {{ 'Fertig' | t }}
+            {{ (dauertLaenger() ? 'Wird gespeichert …' : 'Fertig') | t }}
           </button>
         </footer>
       </form>
     }
 
-    <section class="vorschau">
+    <section class="vorschau" [class.nur-breit]="schritt() < 3">
       <div class="vorschau-kopf">
         <div>
           <h2>{{ 'Vorschau Mitgliedsantrag' | t }}</h2>

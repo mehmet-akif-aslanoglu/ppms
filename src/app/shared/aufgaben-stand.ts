@@ -2,9 +2,9 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   BehaviorSubject,
-  EMPTY,
   Observable,
   catchError,
+  defaultIfEmpty,
   interval,
   map,
   merge,
@@ -39,6 +39,9 @@ export class AufgabenStand {
   private readonly _offene = signal<Aufgabe[] | undefined>(undefined);
   /** undefined, solange geladen wird. */
   readonly offene = this._offene.asReadonly();
+  private readonly _fehlt = signal(false);
+  /** Es ließ sich noch nie laden. */
+  readonly fehlt = computed(() => this._fehlt() && !this.offene());
 
   /** Heute fällig oder überfällig, für mich oder für alle. */
   readonly faellig = computed(() => {
@@ -58,14 +61,32 @@ export class AufgabenStand {
                 this.stand.pipe(map(() => false)),
                 interval(JEDE_MINUTE).pipe(map(() => true)),
               ).pipe(
-                // Bei einem Ausfall bleiben die alten Daten stehen, bis es wieder klappt.
-                switchMap((leise) => this.aufgaben.offene(leise).pipe(catchError(() => EMPTY))),
+                switchMap((leise) =>
+                  this.aufgaben.offene(leise).pipe(
+                    // Ein fehlgeschlagener Aufruf endet ohne Wert.
+                    defaultIfEmpty(null),
+                    catchError(() => of(null)),
+                  ),
+                ),
               )
             : of(undefined),
         ),
         takeUntilDestroyed(),
       )
-      .subscribe((alle) => this._offene.set(alle));
+      .subscribe((alle) => {
+        this._fehlt.set(alle === null);
+        // Bei einem Ausfall bleiben die alten Daten stehen, bis es wieder klappt.
+        if (alle !== null) this._offene.set(alle);
+      });
+  }
+
+  /** Eigene Aufgaben und mit dem Recht „fremdes_loeschen“ alle. Der Server prüft es noch einmal. */
+  darfLoeschen(aufgabe: Aufgabe): boolean {
+    const sitzung = this.sitzung();
+    return (
+      !!sitzung &&
+      (aufgabe.angelegtVonId === sitzung.id || sitzung.rechte.includes('fremdes_loeschen'))
+    );
   }
 
   /** Abhaken oder wieder öffnen. Nach dem Abhaken lässt es sich gleich zurücknehmen. */

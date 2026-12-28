@@ -25,6 +25,15 @@ describe('NachrichtenStand', () => {
     expect(stand.unterhaltungen()?.[0].letzte?.text).toBe('hallo');
   });
 
+  it('merkt sich Entwürfe, aber keine leeren', () => {
+    stand.merkeEntwurf('u1', inhalt);
+    stand.merkeEntwurf('u2', inhalt);
+    expect(stand.entwuerfe().get('u1')).toEqual(inhalt);
+    stand.merkeEntwurf('u1', null);
+    stand.merkeEntwurf('u2', { text: '', verweise: [] });
+    expect(stand.entwuerfe().size).toBe(0);
+  });
+
   it('hebt auf, was nicht gesendet werden konnte, aber nicht nach dem Abmelden', async () => {
     const antwort = new Subject<Nachricht>();
     TestBed.inject(NachrichtenService).senden = () => antwort;
@@ -35,12 +44,12 @@ describe('NachrichtenStand', () => {
     const spaet = new Subject<Nachricht>();
     TestBed.inject(NachrichtenService).senden = () => spaet;
     stand.senden('u1', inhalt).subscribe();
-    stand.entwuerfe.set('u1', inhalt);
+    stand.merkeEntwurf('u1', inhalt);
     await firstValueFrom(auth.logout());
     TestBed.tick();
     spaet.error(new Error('abgemeldet'));
     expect(stand.gescheitert()).toEqual([]);
-    expect(stand.entwuerfe.size).toBe(0);
+    expect(stand.entwuerfe().size).toBe(0);
     expect(stand.unterhaltungen()).toBeUndefined();
   });
 });

@@ -93,7 +93,8 @@ button.nummer:hover,
   background: var(--raised);
 }
 
-.anderer-monat {
+.anderer-monat,
+.vorbei .nummer {
   color: var(--text-3);
 }
 
@@ -224,6 +225,12 @@ button.nummer:hover,
     gap: 0 2px;
     font-size: 15px;
     line-height: 20px;
+  }
+
+  /* Immer unter den Punkten, zweistellig passte sie nicht daneben */
+  .kompakt [aria-hidden] {
+    width: 100%;
+    text-align: center;
   }
 
   .kompakt .punkt {

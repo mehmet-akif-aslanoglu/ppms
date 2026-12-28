@@ -1,12 +1,12 @@
-@if (akte(); as a) {
-  <app-kopfleiste
-    [icon]="icon"
-    [oberseite]="{ text: 'Mitglieder', link: '/mitglieder' }"
-    [titel]="name(a.member)"
-    [terminVorgabe]="terminVorgabe()"
-    (terminAngelegt)="zeigeTermine()"
-  />
+<app-kopfleiste
+  [icon]="icon"
+  [oberseite]="{ text: 'Mitglieder', link: '/mitglieder' }"
+  [titel]="titel()"
+  [terminVorgabe]="terminVorgabe()"
+  (terminAngelegt)="zeigeTermine()"
+/>
 
+@if (akte(); as a) {
   <ng-template #weitere>
     <div class="menue-liste" cdkMenu>
       <button type="button" cdkMenuItem (cdkMenuItemTriggered)="statusWechseln(a)">
@@ -90,36 +90,33 @@
       </ul>
     </header>
 
-    @if (a.detail.datenPruefen) {
-      <app-daten-hinweis (pruefen)="datenPruefen(a)" />
-    }
+    <app-akten-hinweise
+      [sperren]="sperren()"
+      [gefehlt]="gefehlt()"
+      [notiz]="a.detail.notes[0]"
+      (alleNotizen)="zeigeNotizen()"
+      (aufheben)="sperreAufheben($event)"
+    >
+      @if (a.detail.datenPruefen) {
+        <app-daten-hinweis (pruefen)="datenPruefen(a)" />
+      }
+    </app-akten-hinweise>
 
-    <section class="karte beitraege">
-      <div class="beitragszeile">
-        <h2>{{ 'Beiträge' | t }}</h2>
-        <ul class="marken">
-          @for (jahr of jahre(a.member); track jahr) {
-            <li [class]="marke(a.member, jahr)">
-              {{ jahr }}
-              <span class="nur-vorlesen">{{ markenText(a.member, jahr) | t }}</span>
-            </li>
-          }
-        </ul>
-        <p>
-          @for (satz of beitragsSaetze(a); track $index) {
-            <span class="satz">{{ satz | t }}</span>
-          }
-        </p>
-      </div>
-      <ul class="zahlen">
-        @for (k of kennzahlen(a); track k.titel) {
-          <li>
-            <span class="klein">{{ k.titel | t }}</span>
-            <strong>{{ k.wert | t }}</strong>
-            <span class="klein">{{ k.info | t }}</span>
+    <section class="karte beitragszeile">
+      <h2>{{ 'Beiträge' | t }}</h2>
+      <ul class="marken">
+        @for (jahr of jahre(a.member); track jahr) {
+          <li [class]="marke(a.member, jahr)">
+            {{ jahr }}
+            <span class="nur-vorlesen">{{ markenText(a.member, jahr) | t }}</span>
           </li>
         }
       </ul>
+      <p>
+        @for (satz of beitragsSaetze(a); track $index) {
+          <span class="satz">{{ satz | t }}</span>
+        }
+      </p>
     </section>
 
     <div class="spalten">
@@ -196,15 +193,15 @@
                 </table>
                 @if (a.detail.beratungen.length > beratungen().length) {
                   <p class="mehr">
+                    <button type="button" class="knopf" (click)="alleZeigen.set(true)">
+                      {{ 'Alle anzeigen' | t }}
+                    </button>
                     <span class="klein">
                       {{
                         'anzahlBeratungen'
                           | satz: { n: beratungen().length, gesamt: a.detail.beratungen.length }
                       }}
                     </span>
-                    <button type="button" class="knopf" (click)="alleZeigen.set(true)">
-                      {{ 'Alle anzeigen' | t }}
-                    </button>
                   </p>
                 }
               } @else {
@@ -213,6 +210,7 @@
             }
             @case ('Termine') {
               @if (termine().length) {
+                <p class="mehr allein">{{ 'terminZahlen' | satz: terminZahlen() }}</p>
                 <table class="tabelle als-karten">
                   <thead>
                     <tr>
@@ -266,16 +264,15 @@
               }
               @if (termineFehlen()) {
                 <app-ladefehler (nochmal)="ladeTermine()" />
+              } @else if (!termine().length) {
+                <p class="nichts">{{ 'Keine Termine' | t }}</p>
               }
-              <p class="mehr" [class.allein]="!termine().length">
-                <span class="klein">
-                  {{ termine().length || termineFehlen() ? '' : ('Keine Termine' | t) }}
-                </span>
+              <div class="mehr">
                 <button type="button" class="knopf" (click)="terminAnlegen()">
                   <svg lucideCalendarPlus></svg>
                   {{ 'Termin anlegen' | t }}
                 </button>
-              </p>
+              </div>
             }
             @case ('Zahlungen') {
               <table class="tabelle als-karten">
@@ -318,22 +315,52 @@
                   }
                 </tbody>
               </table>
+              <div class="mehr">
+                <button type="button" class="knopf" (click)="zahlungErfassen(a)">
+                  <svg lucidePlus></svg>
+                  {{ 'Zahlung erfassen' | t }}
+                </button>
+              </div>
             }
             @case ('Notizen') {
               <ul class="liste">
-                @for (n of a.detail.notes; track $index) {
+                @for (n of a.detail.notes; track n.id) {
                   <li>
-                    <span class="klein">{{ n.datum }} · {{ n.autor }}</span>
-                    <p>{{ n.text }}</p>
+                    <app-eintrag [eintrag]="n">
+                      <button
+                        type="button"
+                        class="knopf still nur-icon"
+                        [attr.aria-label]="'Notiz bearbeiten' | t"
+                        [title]="'Notiz bearbeiten' | t"
+                        (click)="notizBearbeiten(n)"
+                      >
+                        <svg lucidePencil></svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="knopf still nur-icon"
+                        [attr.aria-label]="'Notiz löschen' | t"
+                        [title]="'Notiz löschen' | t"
+                        (click)="notizLoeschen(n)"
+                      >
+                        <svg lucideTrash2></svg>
+                      </button>
+                    </app-eintrag>
                   </li>
                 } @empty {
                   <li class="nichts">{{ 'Keine Einträge' | t }}</li>
                 }
               </ul>
+              <div class="mehr">
+                <button type="button" class="knopf" (click)="notizAnlegen()">
+                  <svg lucidePlus></svg>
+                  {{ 'Notiz anlegen' | t }}
+                </button>
+              </div>
             }
             @case ('Dokumente') {
               <ul class="liste">
-                @for (d of a.detail.docs; track $index) {
+                @for (d of dokumente(); track $index) {
                   <li class="dokument">
                     <svg lucidePaperclip></svg>
                     @if (adresse(d.id); as link) {
@@ -352,7 +379,7 @@
                   <li class="nichts">{{ 'Keine Einträge' | t }}</li>
                 }
               </ul>
-              <div class="mehr hochladen">
+              <div class="mehr">
                 <button
                   type="button"
                   class="knopf umbruch"
@@ -371,12 +398,12 @@
                 />
                 <button
                   type="button"
-                  class="knopf umbruch"
+                  class="knopf still umbruch"
                   [disabled]="laedtHoch()"
                   (click)="auswahl.click()"
                 >
                   <svg lucideUpload></svg>
-                  {{ 'Unterschriebenen Antrag hochladen' | t }}
+                  {{ 'Antrag hochladen' | t }}
                 </button>
                 <input
                   #auswahl
@@ -385,8 +412,9 @@
                   [accept]="antragDateien"
                   (change)="antragHochladen(auswahl)"
                 />
-                <!-- In eigener Zeile, unter beiden Knöpfen. -->
-                <p class="klein" style="width: 100%">{{ 'PDF, Foto oder Word, bis 10 MB' | t }}</p>
+                <p class="klein">
+                  {{ 'Dokument: PDF, Foto oder Word. Antrag: nur PDF oder Foto.' | t }}
+                </p>
                 @if (dateiFehler(); as text) {
                   <p class="feld-fehler" role="alert">{{ text | t }}</p>
                 }
@@ -394,23 +422,34 @@
             }
             @case ('Sperrliste') {
               <ul class="liste">
-                @for (s of a.detail.sperrliste; track $index) {
+                @for (s of a.detail.sperrliste; track s.id) {
                   <li>
-                    <span class="klein">{{ s.datum }} · {{ s.autor }}</span>
-                    <p>{{ s.text }}</p>
+                    <app-eintrag [eintrag]="s">
+                      @if (s.aufgehobenAm) {
+                        <span zusatz class="klein">
+                          {{
+                            'aufgehoben' | satz: { datum: s.aufgehobenAm, name: s.aufgehobenVon }
+                          }}
+                        </span>
+                      } @else {
+                        <button type="button" class="knopf" (click)="sperreAufheben(s)">
+                          {{ 'Aufheben' | t }}
+                        </button>
+                      }
+                    </app-eintrag>
                   </li>
                 } @empty {
                   <li class="nichts">{{ 'Keine Einträge' | t }}</li>
                 }
               </ul>
-            }
-            @case ('Umfrage') {
-              <ul class="liste">
-                <li>
-                  <span class="klein">{{ 'Wie haben Sie von uns erfahren?' | t }}</span>
-                  <p>{{ a.detail.survey || '–' | t }}</p>
-                </li>
-              </ul>
+              @if (!sperren().length) {
+                <div class="mehr">
+                  <button type="button" class="knopf umbruch" (click)="sperreSetzen()">
+                    <svg lucideBan></svg>
+                    {{ 'Auf die Sperrliste setzen' | t }}
+                  </button>
+                </div>
+              }
             }
           }
         </div>
@@ -428,7 +467,16 @@
           @for (f of stammdaten(a.detail); track f.label) {
             <div>
               <dt class="klein">{{ f.label | t }}</dt>
-              <dd>{{ f.wert }}</dd>
+              <dd>
+                @for (teil of f.teile; track $index) {
+                  {{ $first ? '' : ', ' }}
+                  @if (teil.link) {
+                    <a [href]="teil.link">{{ teil.text }}</a>
+                  } @else {
+                    {{ teil.text }}
+                  }
+                }
+              </dd>
             </div>
           }
         </dl>
@@ -439,13 +487,14 @@
     </div>
   </div>
 } @else if (akte() === null) {
-  <app-kopfleiste titel="Mitglieder" [icon]="icon" />
   <div class="seite">
     <section class="karte nichts">
-      <p>
-        {{ 'Niemanden gefunden. Versuch es mit dem Nachnamen oder der Mitgliedsnummer.' | t }}
-      </p>
+      <p>{{ 'Dieses Mitglied gibt es nicht. Vielleicht wurde es gelöscht.' | t }}</p>
       <a class="knopf primaer" routerLink="/mitglieder">{{ 'Alle Mitglieder' | t }}</a>
     </section>
   </div>
+} @else if (ausfall()) {
+  <app-ladefehler (nochmal)="nochmalLaden()" />
+} @else {
+  <app-laedt />
 }

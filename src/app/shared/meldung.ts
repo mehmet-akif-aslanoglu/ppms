@@ -1,7 +1,8 @@
-import { Component, ElementRef, Injectable, effect, inject, signal } from '@angular/core';
-import { LucideCircleCheck, LucideInfo } from '@lucide/angular';
+import { Component, ElementRef, Injectable, Injector, effect, inject, signal } from '@angular/core';
+import { LucideCircleCheck, LucideInfo, LucideX } from '@lucide/angular';
 import { TPipe } from '../i18n/pipes';
 import { Text } from '../i18n/sprache.service';
+import { fokusAuf } from './fokus';
 
 type MeldungsArt = 'erfolg' | 'hinweis';
 
@@ -15,38 +16,79 @@ interface MeldungsKnopf {
 export class MeldungService {
   readonly meldung = signal<{ text: Text; art: MeldungsArt; knopf?: MeldungsKnopf } | null>(null);
   private uhr?: ReturnType<typeof setTimeout>;
+  /** Solange der Zeiger oder der Fokus auf der Meldung ist, bleibt sie stehen. */
+  private readonly gehalten = new Set<'zeiger' | 'fokus'>();
 
-  /** Zeigt unten kurz eine Meldung. Eine neue Meldung ersetzt die alte. */
+  /** Zeigt unten, bei einem offenen Fenster oben, kurz eine Meldung. Eine neue Meldung ersetzt die alte. */
   zeige(text: Text, art: MeldungsArt = 'erfolg', knopf?: MeldungsKnopf): void {
-    clearTimeout(this.uhr);
     this.meldung.set({ text, art, knopf });
-    // Mit Knopf bleibt sie länger, damit man ihn noch erreicht.
-    this.uhr = setTimeout(() => this.meldung.set(null), knopf ? 8000 : 4500);
+    this.starteUhr();
   }
 
   drueckeKnopf(): void {
     const knopf = this.meldung()?.knopf;
-    clearTimeout(this.uhr);
-    this.meldung.set(null);
+    this.schliesse();
     knopf?.tun();
+  }
+
+  schliesse(): void {
+    clearTimeout(this.uhr);
+    this.gehalten.clear();
+    this.meldung.set(null);
+  }
+
+  halte(wodurch: 'zeiger' | 'fokus'): void {
+    this.gehalten.add(wodurch);
+    clearTimeout(this.uhr);
+  }
+
+  /** Danach läuft die volle Zeit noch einmal. */
+  lasse(wodurch: 'zeiger' | 'fokus'): void {
+    if (this.gehalten.delete(wodurch)) this.starteUhr();
+  }
+
+  private starteUhr(): void {
+    clearTimeout(this.uhr);
+    const meldung = this.meldung();
+    if (!meldung || this.gehalten.size) return;
+    // Ein Hinweis ist länger zu lesen, und einen Knopf muss man noch erreichen.
+    const dauer = Math.max(meldung.art === 'hinweis' ? 10_000 : 4500, meldung.knopf ? 8000 : 0);
+    this.uhr = setTimeout(() => this.schliesse(), dauer);
   }
 }
 
 @Component({
   selector: 'app-meldung',
-  imports: [TPipe, LucideCircleCheck, LucideInfo],
+  imports: [TPipe, LucideCircleCheck, LucideInfo, LucideX],
   template: `
     <div role="status" popover="manual">
       @if (service.meldung(); as m) {
-        <p>
+        <p
+          (pointerenter)="service.halte('zeiger')"
+          (pointerleave)="service.lasse('zeiger')"
+          (focusin)="service.halte('fokus')"
+          (focusout)="service.lasse('fokus')"
+        >
           @if (m.art === 'erfolg') {
             <svg lucideCircleCheck></svg>
           } @else {
             <svg lucideInfo></svg>
           }
-          {{ m.text | t }}
+          <span>{{ m.text | t }}</span>
           @if (m.knopf; as k) {
-            <button type="button" (click)="service.drueckeKnopf()">{{ k.text | t }}</button>
+            <button type="button" (click)="service.drueckeKnopf(); fokusAufSeite()">
+              {{ k.text | t }}
+            </button>
+          }
+          @if (m.art === 'hinweis') {
+            <button
+              type="button"
+              class="zu"
+              [attr.aria-label]="'Schließen' | t"
+              (click)="service.schliesse(); fokusAufSeite()"
+            >
+              <svg lucideX></svg>
+            </button>
           }
         </p>
       }
@@ -55,7 +97,7 @@ export class MeldungService {
   styles: `
     div {
       position: fixed;
-      inset: auto 16px calc(var(--tab-leiste) + var(--meldung-abstand));
+      inset: var(--meldung-lage);
       z-index: 50;
       display: flex;
       justify-content: center;
@@ -73,17 +115,24 @@ export class MeldungService {
       display: flex;
       align-items: center;
       gap: 8px;
+      max-width: 100%;
       padding: 12px 20px;
       border-radius: var(--radius-feld);
       background: var(--text);
       box-shadow: var(--schatten-hoch);
       font-weight: 600;
       color: #fff;
+      pointer-events: auto;
+    }
+    span {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     svg {
       color: var(--accent-bright);
     }
     button {
+      flex: none;
       min-height: 44px;
       margin: -10px -12px -10px 0;
       padding: 0 12px;
@@ -93,13 +142,26 @@ export class MeldungService {
       font-weight: 700;
       text-decoration: underline;
       color: var(--accent-bright);
-      pointer-events: auto;
+    }
+    button:focus-visible {
+      outline-color: var(--accent-bright);
+      outline-offset: -3px;
+    }
+    .zu {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      padding: 0;
+    }
+    .zu svg {
+      color: inherit;
     }
   `,
 })
 export class MeldungAnzeige {
   protected readonly service = inject(MeldungService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   constructor() {
     // Dialoge liegen in der obersten Ebene des Browsers. Als zuletzt geöffnetes Popover
@@ -109,6 +171,18 @@ export class MeldungAnzeige {
       if (!this.service.meldung() || !leiste?.showPopover) return;
       if (leiste.matches(':popover-open')) leiste.hidePopover();
       leiste.showPopover();
+    });
+  }
+
+  /** Mit der Meldung verschwindet der gedrückte Knopf. Weiter geht es im Fenster oder oben auf der Seite. */
+  protected fokusAufSeite(): void {
+    fokusAuf(this.injector, () => {
+      const fenster = [...document.querySelectorAll<HTMLElement>('cdk-dialog-container')].at(-1);
+      if (fenster) return fenster;
+      const titel = document.querySelector<HTMLElement>('main h1');
+      const knopf = titel?.querySelector('button');
+      if (titel && !knopf) titel.tabIndex = -1;
+      return knopf ?? titel;
     });
   }
 }

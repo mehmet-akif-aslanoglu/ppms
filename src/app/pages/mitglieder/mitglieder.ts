@@ -5,6 +5,7 @@ import {
   computed,
   effect,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -16,13 +17,28 @@ import {
   Router,
   RouterLink,
 } from '@angular/router';
-import { LucideUsers, LucideX } from '@lucide/angular';
-import { BehaviorSubject, filter, map, switchMap, tap } from 'rxjs';
+import {
+  LucideArrowDown,
+  LucideArrowUp,
+  LucideChevronsUpDown,
+  LucideUsers,
+  LucideX,
+} from '@lucide/angular';
+import {
+  BehaviorSubject,
+  EMPTY,
+  catchError,
+  defaultIfEmpty,
+  filter,
+  map,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { letzteVierJahre } from '../../core/beitraege';
 import { IST_DEMO } from '../../core/demo';
 import { Member, memberKey, memberName } from '../../core/models';
 import { AuthService, MemberService, PRO_SEITE } from '../../core/services';
-import { MemberFilter } from '../../core/suche';
+import { MemberFilter, NEUESTE_NUMMER, Sortierfeld, Sortierung } from '../../core/suche';
 import { nurZiffern } from '../../core/svn';
 import { formatZahl } from '../../core/zahlen';
 import { SatzPipe, TPipe, ZahlPipe } from '../../i18n/pipes';
@@ -30,6 +46,8 @@ import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { Avatar } from '../../shared/avatar';
 import { Blaettern } from '../../shared/blaettern';
+import { Ladefehler } from '../../shared/ladefehler';
+import { Laedt } from '../../shared/laedt';
 import { Marken } from '../../shared/marken';
 import { StatusLabel } from '../../shared/status-label';
 import { Textfeld } from '../../shared/textfeld';
@@ -42,8 +60,27 @@ const FELDER = [
   { name: 'nr', label: 'Mitgliedsnr.', art: 'text', platzhalter: 'JJJJ 000000' },
 ] as const;
 
+const JAHRE = {
+  von: String(letzteVierJahre()[0]).slice(2),
+  bis: String(letzteVierJahre()[3]).slice(2),
+};
+
+/** Mit `feld` lässt sich danach sortieren. Bei der SVN geht das nicht, sie ist am Server verschlüsselt. */
+const SPALTEN: { titel: Text; feld?: Sortierfeld; klasse?: string }[] = [
+  { titel: 'Mitgliedsnr.', feld: 'nr' },
+  { titel: 'Nachname', feld: 'nachname', klasse: 'nachname' },
+  { titel: 'Vorname', feld: 'vorname', klasse: 'vorname' },
+  { titel: 'Geburtsdatum', feld: 'geburt', klasse: 'geburt' },
+  { titel: 'SVN' },
+  { titel: 'Wohnort', feld: 'ort', klasse: 'ort' },
+  { titel: { satz: 'beitraegeSpanne', werte: JAHRE } },
+  { titel: 'Status', feld: 'status' },
+];
+
 /** Kennzeichnet Seitenwechsel, die nur die Filter in die Adresse schreiben. */
 const VOM_FILTER = 'vom-filter';
+/** So schickt die obere Leiste aus der Akte hierher, wenn es im Verlauf nicht zurückgeht. */
+const ZURUECK = 'zurueck';
 
 /**
  * Was mit Backend in der Adresse stehen darf: nur die ganze Nummer eines Mitglieds aus der Liste.
@@ -57,12 +94,13 @@ export function nummerFuerAdresse(eingabe: string, treffer: Member[]): string {
 /** Was die Liste gerade zeigt. */
 interface Wahl {
   filter: MemberFilter;
+  sortierung: Sortierung;
   seite: number;
 }
 
 /**
- * Der letzte Filter mit seiner Seite, nur im Speicher. „Zurück“ braucht die Seite, mit Backend auch den
- * Filter, denn beides steht dort nicht in der Adresse.
+ * Der letzte Filter mit Sortierung und Seite, nur im Speicher. „Zurück“ braucht beides, mit Backend auch
+ * den Filter, denn das steht dort nicht in der Adresse.
  */
 @Injectable({ providedIn: 'root' })
 export class LetzterFilter {
@@ -86,12 +124,17 @@ export class LetzterFilter {
     Textfeld,
     Avatar,
     Blaettern,
+    Ladefehler,
+    Laedt,
     Marken,
     StatusLabel,
     Treffer,
     TPipe,
     SatzPipe,
     ZahlPipe,
+    LucideArrowDown,
+    LucideArrowUp,
+    LucideChevronsUpDown,
     LucideX,
   ],
   templateUrl: './mitglieder.html',
@@ -108,33 +151,46 @@ export class Mitglieder {
   protected readonly felder = FELDER;
   protected readonly key = memberKey;
   protected readonly name = memberName;
-  protected readonly jahre = {
-    von: String(letzteVierJahre()[0]).slice(2),
-    bis: String(letzteVierJahre()[3]).slice(2),
-  };
+  protected readonly jahre = JAHRE;
+  protected readonly spalten = SPALTEN;
 
   private readonly wahl = new BehaviorSubject<Wahl>(this.zurSeite());
 
   protected readonly form = inject(NonNullableFormBuilder).group(this.wahl.value.filter);
 
-  /** Immer zusammen mit ihrem Filter: Antwortet der Server nicht, bleibt die alte Liste stehen. */
+  /** Das Laden ist gescheitert. Zu sehen ist das nur, solange es noch keine Liste gibt. */
+  protected readonly ausfall = signal(false);
+
+  /** Immer zusammen mit Filter und Sortierung: Antwortet der Server nicht, bleibt die alte Liste stehen. */
   protected readonly liste = toSignal(
     this.wahl.pipe(
-      switchMap(({ filter, seite }) =>
-        this.members.list(filter, seite).pipe(map((liste) => ({ ...liste, filter }))),
+      switchMap(({ filter, sortierung, seite }) =>
+        this.members.list(filter, seite, sortierung).pipe(
+          map((liste) => ({ ...liste, filter, sortierung })),
+          // Bei einem Ausfall endet das Laden ohne Wert.
+          catchError(() => EMPTY),
+          defaultIfEmpty(null),
+        ),
       ),
+      tap((liste) => this.ausfall.set(!liste)),
+      filter((liste) => liste !== null),
       tap(({ filter, treffer }) => this.schreibeInAdresse(filter, treffer)),
     ),
   );
   protected readonly seiten = computed(() => Math.ceil((this.liste()?.anzahl ?? 0) / PRO_SEITE));
+  private readonly formular = viewChild<ElementRef<HTMLElement>>('formular');
   private readonly anfang = viewChild<ElementRef<HTMLElement>>('anfang');
+
+  /** Die ausgefüllten Felder, zu denen die Liste gehört. */
+  protected readonly gesetzt = computed(() =>
+    FELDER.filter((f) => this.liste()?.filter[f.name].trim()),
+  );
 
   /** „Alle Mitglieder“ oder „4 Treffer für Nachname „Kırdal““ */
   protected readonly ueberschrift = computed((): Text => {
     const liste = this.liste();
-    const gesetzt = FELDER.filter((f) => liste?.filter[f.name].trim());
-    if (!liste || !gesetzt.length) return 'Alle Mitglieder';
-    const teile = gesetzt.map((f) =>
+    if (!liste || !this.gesetzt().length) return 'Alle Mitglieder';
+    const teile = this.gesetzt().map((f) =>
       this.sprache.satz('filterTeil', {
         feld: this.sprache.t(f.label),
         wert: liste.filter[f.name].trim(),
@@ -146,12 +202,24 @@ export class Mitglieder {
     };
   });
 
+  /** „Sortiert nach Nachname, aufsteigend“ */
+  protected readonly sortiertNach = computed((): Text => {
+    const { feld, absteigend } = this.liste()?.sortierung ?? NEUESTE_NUMMER;
+    const titel = SPALTEN.find((s) => s.feld === feld)!.titel;
+    return {
+      satz: absteigend ? 'sortiertAb' : 'sortiertAuf',
+      werte: { feld: this.sprache.t(titel) },
+    };
+  });
+
   constructor() {
     this.wahl.pipe(takeUntilDestroyed()).subscribe((wahl) => (this.letzter.wert = wahl));
     // Ein geänderter Filter beginnt wieder bei Seite 1.
     this.form.valueChanges
       .pipe(takeUntilDestroyed())
-      .subscribe(() => this.wahl.next({ filter: this.form.getRawValue(), seite: 1 }));
+      .subscribe(() =>
+        this.wahl.next({ ...this.wahl.value, filter: this.form.getRawValue(), seite: 1 }),
+      );
     // Umgekehrt: Klick auf „Mitglieder“ im Menü oder „Zurück“ im Browser ändert die Filter.
     this.router.events
       .pipe(
@@ -168,14 +236,31 @@ export class Mitglieder {
       });
   }
 
+  protected nochmalLaden(): void {
+    this.ausfall.set(false);
+    this.wahl.next(this.wahl.value);
+  }
+
   protected blaettere(seite: number): void {
-    this.wahl.next({ filter: this.wahl.value.filter, seite });
+    this.wahl.next({ ...this.wahl.value, seite });
     this.anfang()?.nativeElement.scrollIntoView?.();
+  }
+
+  /** Dasselbe Feld noch einmal dreht die Reihenfolge um. Bei der Nummer kommt zuerst die neueste. */
+  protected sortiere(feld: Sortierfeld, bisher: Sortierung): void {
+    const absteigend = feld === bisher.feld ? !bisher.absteigend : feld === 'nr';
+    this.wahl.next({ ...this.wahl.value, sortierung: { feld, absteigend }, seite: 1 });
+  }
+
+  protected richtung(feld: Sortierfeld, { feld: jetzt, absteigend }: Sortierung) {
+    if (feld !== jetzt) return null;
+    return absteigend ? 'descending' : 'ascending';
   }
 
   /** Nicht form.reset(), das würde die Filter aus einem geöffneten Lesezeichen wiederherstellen. */
   protected zuruecksetzen(): void {
     this.form.setValue({ vorname: '', nachname: '', svn: '', nr: '' });
+    this.formular()?.nativeElement.querySelector('input')?.focus();
   }
 
   /**
@@ -185,7 +270,10 @@ export class Mitglieder {
   private schreibeInAdresse(filter: MemberFilter, treffer: Member[]): void {
     // Wechselt gerade jemand die Seite, würde das den Wechsel abbrechen.
     const wechsel = this.router.currentNavigation();
-    if (wechsel && wechsel.extras.info !== VOM_FILTER) return;
+    const info = wechsel?.extras.info;
+    // Nach „Zurück“ über die obere Leiste fehlt der Filter noch in der Adresse. Dieser Wechsel ist dann schon fertig.
+    const fertig = info === ZURUECK && wechsel?.id === this.router.lastSuccessfulNavigation()?.id;
+    if (wechsel && info !== VOM_FILTER && !fertig) return;
     const werte = Object.entries(IST_DEMO ? filter : { nr: nummerFuerAdresse(filter.nr, treffer) });
     this.router.navigate([], {
       relativeTo: this.route,
@@ -197,8 +285,10 @@ export class Mitglieder {
   }
 
   private zurSeite(): Wahl {
-    // „Zurück“ und „Vor“ im Browser stellen die Seite und mit Backend auch den Filter wieder her.
-    const zurueck = this.router.currentNavigation()?.trigger === 'popstate';
+    const wechsel = this.router.currentNavigation();
+    if (wechsel?.extras.info === ZURUECK && this.letzter.wert) return this.letzter.wert;
+    // „Zurück“ und „Vor“ im Browser stellen Sortierung und Seite und mit Backend auch den Filter wieder her.
+    const zurueck = wechsel?.trigger === 'popstate';
     const letzte = zurueck ? this.letzter.wert : null;
     if (!IST_DEMO && letzte) return letzte;
     const adresse = this.route.snapshot.queryParamMap;
@@ -208,8 +298,10 @@ export class Mitglieder {
       svn: adresse.get('svn') ?? '',
       nr: adresse.get('nr') ?? '',
     };
-    // In der Demo steht der Filter in der Adresse, die Seite aber nicht.
+    // In der Demo steht nur der Filter in der Adresse.
     const derselbe = FELDER.every((f) => letzte?.filter[f.name].trim() === filter[f.name]);
-    return { filter, seite: letzte && derselbe ? letzte.seite : 1 };
+    return letzte && derselbe
+      ? { ...letzte, filter }
+      : { filter, sortierung: NEUESTE_NUMMER, seite: 1 };
   }
 }

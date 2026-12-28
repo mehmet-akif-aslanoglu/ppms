@@ -1,27 +1,33 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { Dialog } from '@angular/cdk/dialog';
-import { LucideClipboardList, LucideGlobe, LucidePencil, LucidePlus } from '@lucide/angular';
-import { tap } from 'rxjs';
+import { LucideClipboardList, LucidePencil, LucidePlus } from '@lucide/angular';
+import { BehaviorSubject, catchError, defaultIfEmpty, of, switchMap, tap } from 'rxjs';
 import { LEISTUNGSGRUPPEN, Leistung, topicColor } from '../../core/models';
 import { AuthService, LeistungService } from '../../core/services';
 import { SatzPipe, TPipe, ZahlPipe } from '../../i18n/pipes';
 import { SpracheService } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { DIALOG } from '../../shared/dialoge';
+import { Ladefehler } from '../../shared/ladefehler';
+import { Laedt } from '../../shared/laedt';
 import { MeldungService } from '../../shared/meldung';
 import { LeistungDialog, LeistungDialogDaten } from './leistung-dialog';
 
 /** Übersicht der Leistungen: was der Verein anbietet und wie lange es dauert. */
 @Component({
   selector: 'app-leistungen',
-  imports: [Kopfleiste, TPipe, SatzPipe, ZahlPipe, LucideGlobe, LucidePencil, LucidePlus],
+  imports: [Kopfleiste, Ladefehler, Laedt, TPipe, SatzPipe, ZahlPipe, LucidePencil, LucidePlus],
   template: `
     <app-kopfleiste titel="Leistungen" [icon]="icon" />
 
     <div class="seite">
       <header>
         <h1>
-          {{ 'Leistungen' | t }} <span class="anzahl">{{ leistungen().length | zahl }}</span>
+          {{ 'Leistungen' | t }}
+          @if (leistungen(); as alle) {
+            <span class="anzahl">{{ alle.length | zahl }}</span>
+          }
         </h1>
         @if (darfAendern()) {
           <div class="seitenknoepfe">
@@ -45,22 +51,18 @@ import { LeistungDialog, LeistungDialogDaten } from './leistung-dialog';
                 ></span>
                 <div class="name">
                   <strong>{{ l.name | t }}</strong>
-                  <span class="nur-vorlesen">, {{ l.topic | t }}</span>
-                  @if (!l.aktiv) {
-                    <div class="klein">{{ 'Ausgeblendet' | t }}</div>
-                  }
+                  <div class="klein">
+                    @if (l.aktiv) {
+                      {{ l.topic | t }}
+                      @if (!l.online) {
+                        · {{ 'Nur intern' | t }}
+                      }
+                    } @else {
+                      {{ 'Ausgeblendet' | t }}
+                    }
+                  </div>
                 </div>
                 <span class="dauer">{{ 'minuten' | satz: { n: l.dauer } }}</span>
-                <span class="online" [title]="(l.online ? 'Online buchbar' : 'Nur intern') | t">
-                  @if (l.online) {
-                    <svg lucideGlobe aria-hidden="true"></svg>
-                  } @else {
-                    <span aria-hidden="true">–</span>
-                  }
-                  <span class="nur-vorlesen">
-                    {{ (l.online ? 'Online buchbar' : 'Nur intern') | t }}
-                  </span>
-                </span>
                 @if (darfAendern()) {
                   <button
                     type="button"
@@ -76,6 +78,11 @@ import { LeistungDialog, LeistungDialogDaten } from './leistung-dialog';
             }
           </ul>
         </section>
+      }
+      @if (leistungen() === null) {
+        <app-ladefehler class="karte" (nochmal)="stand.next()" />
+      } @else if (!leistungen()) {
+        <app-laedt />
       }
     </div>
   `,
@@ -102,7 +109,7 @@ import { LeistungDialog, LeistungDialogDaten } from './leistung-dialog';
     /* Feste Breiten rechts vom Namen, damit die Spalten aller Gruppen untereinander stehen. */
     li {
       display: grid;
-      grid-template-columns: 12px minmax(0, 1fr) 72px 24px 48px;
+      grid-template-columns: 12px minmax(0, 1fr) 72px 48px;
       align-items: center;
       column-gap: 12px;
       min-height: 56px;
@@ -121,11 +128,6 @@ import { LeistungDialog, LeistungDialogDaten } from './leistung-dialog';
       text-align: right;
       white-space: nowrap;
     }
-    .online {
-      display: grid;
-      place-items: center;
-      color: var(--text-3);
-    }
     li .knopf {
       color: var(--accent);
     }
@@ -142,7 +144,7 @@ import { LeistungDialog, LeistungDialogDaten } from './leistung-dialog';
         padding: 12px 16px;
       }
       li {
-        grid-template-columns: 12px minmax(0, 1fr) 24px 48px;
+        grid-template-columns: 12px minmax(0, 1fr) 48px;
         column-gap: 8px;
         padding: 8px 4px 8px 16px;
       }
@@ -151,11 +153,8 @@ import { LeistungDialog, LeistungDialogDaten } from './leistung-dialog';
         text-align: left;
         color: var(--text-3);
       }
-      .online {
-        grid-area: 1 / 3 / span 2;
-      }
       li .knopf {
-        grid-area: 1 / 4 / span 2;
+        grid-area: 1 / 3 / span 2;
       }
     }
   `,
@@ -174,24 +173,29 @@ export class Leistungen {
   protected readonly icon = LucideClipboardList;
   protected readonly themenfarbe = topicColor;
 
-  protected readonly leistungen = signal<Leistung[]>([]);
+  /** Nach jedem Dialog wird neu geladen. */
+  protected readonly stand = new BehaviorSubject<void>(undefined);
+  /** undefined, solange zum ersten Mal geladen wird, und null, wenn das nicht geklappt hat. */
+  protected readonly leistungen = toSignal(
+    this.stand.pipe(
+      switchMap(() =>
+        this.service.list().pipe(
+          // Bei einem Ausfall endet das Laden ohne Wert.
+          defaultIfEmpty(null),
+          catchError(() => of(null)),
+        ),
+      ),
+    ),
+  );
   /** Nur Gruppen mit Leistungen. Ausgeblendete stehen am Ende ihrer Gruppe. */
   protected readonly gruppen = computed(() =>
     LEISTUNGSGRUPPEN.map((name) => ({
       name,
-      leistungen: this.leistungen()
+      leistungen: (this.leistungen() ?? [])
         .filter((l) => l.gruppe === name)
         .sort((a, b) => Number(b.aktiv) - Number(a.aktiv)),
     })).filter((gruppe) => gruppe.leistungen.length > 0),
   );
-
-  constructor() {
-    this.lade();
-  }
-
-  private lade(): void {
-    this.service.list().subscribe((alle) => this.leistungen.set(alle));
-  }
 
   protected bearbeiten(leistung: Leistung | null): void {
     const data: LeistungDialogDaten = {
@@ -208,6 +212,6 @@ export class Leistungen {
         ariaLabel: this.sprache.t(leistung ? 'Leistung bearbeiten' : 'Leistung anlegen'),
       })
       // Auch nach „Abbrechen“ neu laden: Wurde etwas abgelehnt, steht danach der neue Stand da.
-      .closed.subscribe(() => this.lade());
+      .closed.subscribe(() => this.stand.next());
   }
 }

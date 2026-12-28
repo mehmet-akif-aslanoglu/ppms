@@ -21,11 +21,6 @@
   margin: 0 auto 12px;
 }
 
-.loeschen {
-  flex: none;
-  color: var(--text-3);
-}
-
 .leer {
   padding: 24px 0;
   text-align: center;
@@ -75,16 +70,101 @@ ul {
   border: 1px solid var(--line);
   border-radius: 16px 16px 16px 4px;
   background: var(--page);
-  line-height: 32px;
+  line-height: 26px;
   overflow-wrap: anywhere;
+}
+
+.blase .verweis {
+  margin-block: 2px;
 }
 
 .blase .text {
   white-space: pre-wrap;
 }
 
+/* Rückt an die Nachricht davor heran, links bleibt der Platz für das Bild frei. */
+.folge {
+  margin-top: -8px;
+}
+
+.folge:not(.eigene) {
+  padding-left: 48px;
+}
+
 .eigene {
+  position: relative;
   justify-self: end;
+}
+
+/* Löschen braucht man selten. Zu sehen ist es erst, wenn man bei der Nachricht ist. */
+.loeschen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--radius-innen);
+  background: transparent;
+  color: var(--text-2);
+}
+
+@media (hover: hover) {
+  /* Links neben der eigenen Nachricht ist dafür immer Platz. */
+  .eigene {
+    padding-left: 44px;
+  }
+
+  .loeschen {
+    position: absolute;
+    bottom: 3px;
+    left: 0;
+    width: 36px;
+    height: 36px;
+    opacity: 0;
+  }
+
+  .loeschen span {
+    display: none;
+  }
+
+  .eigene:hover .loeschen,
+  .gewaehlt .loeschen,
+  .loeschen:focus-visible {
+    opacity: 1;
+  }
+
+  .loeschen:hover {
+    background: var(--raised);
+    color: var(--negative);
+  }
+}
+
+@media (hover: none) {
+  .eigene {
+    display: grid;
+    gap: 0;
+  }
+
+  .loeschen {
+    justify-self: end;
+    min-height: 44px;
+    padding: 0 12px;
+    font-weight: 600;
+    color: var(--negative);
+  }
+
+  /* Vorleseprogramme erreichen den Knopf trotzdem. */
+  .eigene:not(.gewaehlt) .loeschen:not(:focus-visible) {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    min-height: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .eigene .wer {

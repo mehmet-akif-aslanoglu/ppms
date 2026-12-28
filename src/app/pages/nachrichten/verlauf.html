@@ -13,27 +13,22 @@
       @if (n.neuerTag) {
         <li class="tag">{{ tag(n.datum) }}</li>
       }
-      <li class="nachricht" [class.eigene]="n.eigene">
-        @if (n.eigene) {
-          @let loesche = 'Nachricht löschen' | t;
-          <button
-            type="button"
-            class="knopf still nur-icon loeschen"
-            [title]="loesche"
-            (click)="loeschen(n)"
-          >
-            <span class="nur-vorlesen">{{ loesche }}: {{ n.zeit }}</span>
-            <svg lucideTrash2></svg>
-          </button>
-        } @else {
+      <li
+        class="nachricht"
+        [class.eigene]="n.eigene"
+        [class.folge]="n.folge"
+        [class.gewaehlt]="gewaehlt() === n.id"
+      >
+        @if (!n.eigene && !n.folge) {
           <app-avatar [name]="n.von" />
         }
         <div>
-          <p class="klein wer">
+          <!-- Bei mehreren hintereinander steht der Name nur einmal, vorgelesen wird er immer. -->
+          <p class="klein wer" [class.nur-vorlesen]="n.folge">
             <strong>{{ n.eigene ? ('Du' | t) : n.von }}</strong>
             <span>{{ n.zeit }}</span>
           </p>
-          <div class="blase">
+          <div class="blase" (click)="tippeAn($event, n)">
             @for (teil of n.teile; track $index) {
               @if (teil.text !== undefined) {
                 <span class="text">{{ teil.text }}</span>
@@ -65,6 +60,19 @@
             }
           </div>
         </div>
+        @if (n.eigene) {
+          <!-- Am Computer beim Darüberfahren, am Handy nach dem Antippen der Nachricht. -->
+          <button
+            type="button"
+            class="loeschen"
+            [title]="'Nachricht löschen' | t"
+            [attr.aria-label]="('Nachricht löschen' | t) + ': ' + n.zeit"
+            (click)="loeschen(n)"
+          >
+            <svg lucideTrash2 size="18"></svg>
+            <span>{{ 'Löschen' | t }}</span>
+          </button>
+        }
       </li>
     }
   </ul>

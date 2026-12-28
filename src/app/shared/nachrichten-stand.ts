@@ -44,8 +44,9 @@ export class NachrichtenStand {
     (this.unterhaltungen() ?? []).reduce((summe, u) => summe + u.ungelesen, 0),
   );
 
-  /** Angefangene Nachrichten, nach Unterhaltung. */
-  readonly entwuerfe = new Map<string, NachrichtInhalt>();
+  private readonly _entwuerfe = signal<ReadonlyMap<string, NachrichtInhalt>>(new Map());
+  /** Angefangene Nachrichten, nach Unterhaltung. Leere sind nicht dabei. */
+  readonly entwuerfe = this._entwuerfe.asReadonly();
   /** Konnten nicht gesendet werden. Das Eingabefeld der Unterhaltung nimmt sie wieder auf. */
   readonly gescheitert = signal<{ unterhaltung: string; inhalt: NachrichtInhalt }[]>([]);
   /** Zuletzt im Chat kopiert. So bleiben Termine und Mitglieder beim Einfügen erhalten. */
@@ -86,10 +87,20 @@ export class NachrichtenStand {
 
     effect(() => {
       if (this.sitzung()) return;
-      this.entwuerfe.clear();
+      this._entwuerfe.set(new Map());
       this.kopiert = null;
       this.gescheitert.set([]);
       this.listeAusgeblendet.set(false);
+    });
+  }
+
+  /** Ohne Text oder mit null ist der Entwurf weg. */
+  merkeEntwurf(unterhaltung: string, inhalt: NachrichtInhalt | null): void {
+    this._entwuerfe.update((alle) => {
+      const neu = new Map(alle);
+      if (inhalt?.text) neu.set(unterhaltung, inhalt);
+      else neu.delete(unterhaltung);
+      return neu;
     });
   }
 

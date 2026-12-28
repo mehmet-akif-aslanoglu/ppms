@@ -1,4 +1,16 @@
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Dialog } from '@angular/cdk/dialog';
 import { Router, RouterLink } from '@angular/router';
@@ -8,6 +20,7 @@ import {
   LucideChevronLeft,
   LucideChevronRight,
   LucideCircleAlert,
+  LucideCopy,
   LucideFileDown,
   LucidePencil,
   LucidePlus,
@@ -27,7 +40,7 @@ import {
 } from 'rxjs';
 import { sortierwert } from '../../core/datum';
 import { heute } from '../../core/heute';
-import { Berater, Dienst, Sperre, Tagesplan, Termin } from '../../core/models';
+import { Berater, Dienst, Sperre, Tagesplan, Termin, nurImDienstplan } from '../../core/models';
 import { DienstplanService, MemberService, TerminService } from '../../core/services';
 import {
   ganztags,
@@ -44,8 +57,11 @@ import { MenueZustand } from '../../layout/menue-zustand';
 import { Avatar } from '../../shared/avatar';
 import { DIALOG } from '../../shared/dialoge';
 import { DruckService } from '../../shared/druck.service';
+import { fokusAuf } from '../../shared/fokus';
 import { Ladefehler } from '../../shared/ladefehler';
 import { MeldungService } from '../../shared/meldung';
+import { TermineGeaendert } from '../../shared/termine-geaendert';
+import { BetroffeneDaten, BetroffeneDialog } from './betroffene-dialog';
 import { Dienstplanblatt } from './dienstplanblatt';
 import { SperreDialog, SperreDialogDaten, letzterSperrtag } from './sperre-dialog';
 import { VerlassenDialog, VerlassenErgebnis } from './verlassen-dialog';
@@ -88,6 +104,7 @@ type Ergebnis = 'gespeichert' | 'abgelehnt' | 'ausfall';
     LucideChevronLeft,
     LucideChevronRight,
     LucideCircleAlert,
+    LucideCopy,
     LucideFileDown,
     LucidePencil,
     LucidePlus,
@@ -106,6 +123,10 @@ export class Dienstplan {
   private readonly dienstplan = inject(DienstplanService);
   private readonly termine = inject(TerminService);
   private readonly members = inject(MemberService);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly ueberschrift = viewChild<ElementRef<HTMLElement>>('ueberschrift');
+  private readonly speicherknopf = viewChild<ElementRef<HTMLElement>>('speicherknopf');
 
   // Aus der Adresse, z. B. /dienstplan?datum=10.12.2026
   readonly datum = input<string>();
@@ -145,7 +166,7 @@ export class Dienstplan {
           return forkJoin({
             plaene: this.dienstplan.list(von, bis),
             termine: this.termine.list(von, bis),
-            aktive: this.members.berater(),
+            aktive: this.members.berater().pipe(map(nurImDienstplan)),
             // Nach einem Ausfall soll das nächste Laden wieder funktionieren.
           }).pipe(
             // Bei einem Ausfall endet das Laden ohne Wert.
@@ -159,6 +180,19 @@ export class Dienstplan {
         if (daten) this.geladen.set(daten);
         this.fehler.set(!daten);
       });
+    inject(TermineGeaendert)
+      .aenderungen.pipe(takeUntilDestroyed())
+      .subscribe(() => this.neuLaden());
+
+    // Wie in den Dialogen: Geht es schnell, bleibt der Knopf, wie er ist.
+    effect((aufraeumen) => {
+      if (!this.vorgang()) return this.breite.set(null);
+      const uhr = setTimeout(
+        () => this.breite.set(this.speicherknopf()?.nativeElement.offsetWidth || null),
+        400,
+      );
+      aufraeumen(() => clearTimeout(uhr));
+    });
   }
 
   /**
@@ -167,8 +201,25 @@ export class Dienstplan {
    */
   private readonly entwurf = signal<Record<string, Aenderung>>({});
   protected readonly ungespeichert = computed(() => Object.keys(this.entwurf()).length);
+  /** Bis 3 Tage einzeln, darüber nur die Anzahl. */
+  protected readonly offeneTage = computed((): Text => {
+    const tage = Object.keys(this.entwurf()).sort((a, b) =>
+      sortierwert(a).localeCompare(sortierwert(b)),
+    );
+    return tage.length > 3
+      ? { satz: 'vieleTageOffen', werte: { n: tage.length } }
+      : {
+          satz: 'tageOffen',
+          // Geschützte Leerzeichen, damit der Wochentag bei seinem Datum bleibt.
+          werte: {
+            tage: tage.map((tag) => this.sprache.tagKurz(tag).replace(' ', '\u00a0')).join(', '),
+          },
+        };
+  });
   /** Das laufende Speichern. Ergibt true, wenn alles gespeichert wurde. */
   protected readonly vorgang = signal<Promise<boolean> | null>(null);
+  /** So breit war der Speichern-Knopf, bevor dort „Wird gespeichert …“ steht. Sonst null. */
+  protected readonly breite = signal<number | null>(null);
   /** Das letzte Speichern ist fehlgeschlagen. Gilt, bis sich am Entwurf etwas ändert. */
   protected readonly fehlgeschlagen = linkedSignal({
     source: this.entwurf,
@@ -179,7 +230,7 @@ export class Dienstplan {
     this.stand.update((n) => n + 1);
   }
 
-  /** Die Zeilen: alle Aktiven, dazu wer in der Woche eingetragen war und nicht mehr aktiv ist. */
+  /** Die Zeilen: alle im Dienstplan, dazu wer in der Woche eingetragen war und es nicht mehr ist. */
   protected readonly zeilen = computed(() => {
     const { plaene, aktive } = this.geladen();
     return mitAnwesenden(aktive, plaene);
@@ -197,6 +248,7 @@ export class Dienstplan {
       const { eingetragen, rezeptionId } = plan;
       const vorbei = sortierwert(datum) < sortierwert(heute());
       const amTag = termine.filter((t) => t.datum === datum);
+      const rezeption = plan.anwesend.find((p) => p.id === rezeptionId)?.name ?? '';
       return {
         datum,
         /** null heißt noch nicht eingetragen. */
@@ -205,6 +257,16 @@ export class Dienstplan {
         /** Wie viele da sein können. */
         gesamt: mitAnwesenden(aktive, [plan]).length,
         rezeptionId,
+        rezeption,
+        rezeptionFehlt: eingetragen && plan.anwesend.length > 0 && !rezeptionId && !vorbei,
+        /** Für vergangene Tage am Handy: alle Namen in einer Zeile. */
+        namen: eingetragen
+          ? plan.anwesend
+              .map((p) =>
+                p.id === rezeptionId ? `${p.name} (${this.sprache.t('Rezeption')})` : p.name,
+              )
+              .join(', ')
+          : '',
         geaendert,
         vorbei,
         titel: this.sprache.tagKurz(datum),
@@ -212,7 +274,7 @@ export class Dienstplan {
         istHeute: datum === heute(),
         zu: ganztags(plan),
         teilweise: sperren.filter((s) => s.zeit),
-        unpassend: vorbei ? 0 : unpassende(amTag, plan).length,
+        unpassend: vorbei ? [] : unpassende(amTag, plan),
       };
     });
   });
@@ -229,6 +291,15 @@ export class Dienstplan {
   /** Beim Blättern stehen bis zum Ende des Ladens noch die Tage der vorigen Woche da. */
   protected readonly laedt = computed(() => this.spalten()[0]?.datum !== this.tage()[0]);
 
+  /** Tage der gezeigten Woche, an denen noch niemand eingetragen ist. */
+  protected readonly leereTage = computed(() =>
+    this.laedt()
+      ? []
+      : this.spalten()
+          .filter((s) => !s.vorbei && !s.zu && !s.anwesend)
+          .map((s) => s.datum),
+  );
+
   /** Alle Sperren ab heute, die nächste zuerst. */
   protected readonly sperren = toSignal(
     toObservable(this.stand).pipe(
@@ -243,6 +314,10 @@ export class Dienstplan {
       }),
     ),
   );
+
+  protected wochentag(datum: string): string {
+    return this.sprache.wochentag(datum, 'short');
+  }
 
   // ---------- Woche ----------
 
@@ -321,8 +396,50 @@ export class Dienstplan {
     );
   }
 
-  /** Speichert alle geänderten Tage, auch die aus anderen Wochen. */
+  /**
+   * Füllt leere Tage mit den Personen vom selben Wochentag der Woche davor, gespeichert wird erst mit
+   * „Änderungen speichern“. Die Rezeption bleibt leer, weil sie sich abwechselt.
+   */
+  protected uebernimmVorwoche(): void {
+    const woche = this.tage();
+    this.dienstplan
+      .list(plusTage(woche[0], -7), plusTage(woche.at(-1)!, -7))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((plaene) => {
+        // Inzwischen wurde geblättert oder gespeichert.
+        if (this.tage()[0] !== woche[0] || this.vorgang()) return;
+        const aktive = this.aktiveIds();
+        const gefuellt = this.leereTage().filter((datum) => {
+          const davor = plusTage(datum, -7);
+          const plan = plaene.find((p) => p.datum === davor);
+          const aenderung = this.entwurf()[davor];
+          const dienst = aenderung ? aenderung.neu : plan && dienstVon(plan);
+          const anwesend = dienst?.anwesend.filter((id) => aktive.includes(id)) ?? [];
+          if (anwesend.length) this.setze(datum, anwesend, '');
+          return anwesend.length > 0;
+        });
+        if (!gefuellt.length) {
+          this.meldung.zeige('In der vorigen Woche ist nichts eingetragen', 'hinweis');
+          return;
+        }
+        this.fokusAufWoche();
+      });
+  }
+
+  /** Vor dem Speichern führt der Hinweis nicht zum Kalender, dort gilt der Tag noch wie bisher. */
+  protected zeigeBetroffene(tag: string, termine: Termin[]): void {
+    const data: BetroffeneDaten = { tag, termine };
+    this.dialog.open(BetroffeneDialog, {
+      ...DIALOG,
+      data,
+      ariaLabel: this.sprache.t('Diese Termine passen nicht mehr'),
+    });
+  }
+
+  /** Speichert alle geänderten Tage, auch die aus anderen Wochen. Ein zweiter Klick wartet mit. */
   protected speichern(): Promise<boolean> {
+    const laufend = this.vorgang();
+    if (laufend) return laufend;
     const vorgang = this.speichereEntwurf();
     this.vorgang.set(vorgang);
     return vorgang;
@@ -349,6 +466,7 @@ export class Dienstplan {
     this.entwurf.set(Object.fromEntries(offen));
     this.vorgang.set(null);
     this.neuLaden();
+    this.fokusAufWoche();
     if (offen.length) this.fehlgeschlagen.set(true);
     if (abgelehnt.length) {
       const werte = { datum: abgelehnt.join(', ') };
@@ -378,7 +496,24 @@ export class Dienstplan {
   }
 
   protected zuruecknehmen(): void {
+    const bisher = this.entwurf();
     this.entwurf.set({});
+    this.fokusAufWoche();
+    this.meldung.zeige('Änderungen zurückgenommen', 'erfolg', {
+      text: 'Rückgängig',
+      tun: () => {
+        // Nur solange die Seite noch da ist und niemand neu begonnen hat.
+        if (this.destroyRef.destroyed || this.ungespeichert()) return;
+        this.entwurf.set(bisher);
+        this.fokusAufWoche();
+      },
+    });
+  }
+
+  /** Verschwindet die Leiste mit dem Knopf, ginge es mit der Tastatur sonst ganz oben weiter. */
+  private fokusAufWoche(): void {
+    if (this.destroyRef.destroyed) return;
+    fokusAuf(this.injector, () => this.ueberschrift()?.nativeElement);
   }
 
   /**
@@ -402,11 +537,12 @@ export class Dienstplan {
     const ergebnis = await firstValueFrom(
       this.dialog.open<VerlassenErgebnis>(VerlassenDialog, {
         ...DIALOG,
+        data: this.ungespeichert(),
         ariaLabel: this.sprache.t('Dienstplan nicht gespeichert'),
       }).closed,
     );
     if (ergebnis === 'speichern') return this.speichern();
-    if (ergebnis === 'zuruecknehmen') this.zuruecknehmen();
+    if (ergebnis === 'zuruecknehmen') this.entwurf.set({});
     return ergebnis === 'zuruecknehmen';
   }
 
@@ -434,6 +570,8 @@ export class Dienstplan {
     this.dialog
       .open(SperreDialog, {
         ...DIALOG,
+        // Auf dem Grund änderte ihn ein Pfeil sofort.
+        autoFocus: sperre ? 'app-textfeld .eingabe' : DIALOG.autoFocus,
         data,
         ariaLabel: this.sprache.t(sperre ? 'Sperre bearbeiten' : 'Sperre anlegen'),
       })

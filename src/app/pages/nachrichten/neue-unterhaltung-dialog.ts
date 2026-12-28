@@ -1,4 +1,12 @@
-import { Component, ElementRef, Injector, afterNextRender, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { FormControl } from '@angular/forms';
@@ -30,18 +38,25 @@ export interface UnterhaltungDaten {
   speichern: (personen: string[], name: string) => Observable<Unterhaltung>;
 }
 
-/** Personen auswählen. Ab zwei wird es eine Gruppe, die einen Namen braucht. Auch zum Ändern. */
+export const dialogTitel = (gruppe?: Unterhaltung): string =>
+  !gruppe ? 'Neue Unterhaltung' : gruppe.darfAendern ? 'Gruppe ändern' : 'Personen hinzufügen';
+
+/**
+ * Personen auswählen. Ab zwei wird es eine Gruppe, die einen Namen braucht. Auch zum Ändern.
+ * Wer die Gruppe nicht ändern darf, kann nur Personen hinzufügen.
+ */
 @Component({
   selector: 'app-neue-unterhaltung-dialog',
   imports: [DialogRahmen, Textfeld, Avatar, Ladefehler, TPipe],
   template: `
     <app-dialog-rahmen
-      [titel]="daten.gruppe ? 'Gruppe ändern' : 'Neue Unterhaltung'"
-      [knopf]="daten.gruppe ? 'Speichern' : 'Beginnen'"
+      [titel]="titel"
+      [knopf]="alleDabei() ? '' : daten.gruppe ? 'Speichern' : 'Beginnen'"
+      [speichert]="einmal.laeuft()"
       (speichern)="speichern()"
     >
       <fieldset class="feld" aria-describedby="fehler-personen">
-        <legend>{{ 'Mit wem?' | t }}</legend>
+        <legend>{{ (daten.gruppe ? 'Personen' : 'Mit wem?') | t }}</legend>
         @if (team() === null) {
           <app-ladefehler (nochmal)="nochmal.next()" />
         }
@@ -51,6 +66,7 @@ export interface UnterhaltungDaten {
               <input
                 type="checkbox"
                 [checked]="gewaehlt().includes(person.id)"
+                [disabled]="fest.includes(person.id)"
                 (change)="wechsle(person.id)"
               />
               <app-avatar [name]="person.name" />
@@ -58,11 +74,14 @@ export interface UnterhaltungDaten {
             </label>
           }
         </div>
+        @if (alleDabei()) {
+          <p class="klein">{{ 'Es sind schon alle dabei.' | t }}</p>
+        }
         <p id="fehler-personen" class="feld-fehler" role="alert">
           {{ niemand() ? ('Bitte mindestens eine Person auswählen' | t) : '' }}
         </p>
       </fieldset>
-      @if (daten.gruppe || gewaehlt().length > 1) {
+      @if (daten.gruppe ? daten.gruppe.darfAendern : gewaehlt().length > 1) {
         <app-textfeld label="Name der Gruppe" [control]="name" />
       }
     </app-dialog-rahmen>
@@ -79,6 +98,9 @@ export interface UnterhaltungDaten {
       padding: 4px 12px;
       border-radius: var(--radius-feld);
       cursor: pointer;
+    }
+    label:has(:disabled) {
+      cursor: default;
     }
     label:has(:checked) {
       background: var(--accent-soft);
@@ -103,7 +125,7 @@ export class NeueUnterhaltungDialog {
   private readonly injector = inject(Injector);
   private readonly members = inject(MemberService);
   private readonly ich = inject(AuthService).sitzung()?.id;
-  private readonly einmal = speicherer();
+  protected readonly einmal = speicherer();
 
   protected readonly nochmal = new Subject<void>();
   /** Alle anderen. undefined, solange geladen wird, null, wenn das nicht geht. */
@@ -119,9 +141,17 @@ export class NeueUnterhaltungDialog {
       ),
     ),
   );
+  /** Die ids der anderen, die schon dabei sind. */
+  private readonly dabei =
+    this.daten.gruppe?.personen.map((p) => p.id).filter((id) => id !== this.ich) ?? [];
+  protected readonly titel = dialogTitel(this.daten.gruppe);
+  /** Entfernen darf nur, wer die Gruppe ändern darf. */
+  protected readonly fest = this.daten.gruppe?.darfAendern === false ? this.dabei : [];
   /** Die ids. */
-  protected readonly gewaehlt = signal<string[]>(
-    this.daten.gruppe?.personen.map((p) => p.id).filter((id) => id !== this.ich) ?? [],
+  protected readonly gewaehlt = signal<string[]>(this.dabei);
+  /** Dann gibt es niemanden zum Hinzufügen. */
+  protected readonly alleDabei = computed(
+    () => !!this.fest.length && !!this.team()?.every((p) => this.fest.includes(p.id)),
   );
   /** Ohne Auswahl auf den Knopf gedrückt. */
   protected readonly niemand = signal(false);
@@ -154,9 +184,10 @@ export class NeueUnterhaltungDialog {
     if (!this.team()) return;
     const personen = this.gewaehlt();
     const gruppe = !!this.daten.gruppe || personen.length > 1;
-    this.niemand.set(!personen.length);
+    // Wer nur hinzufügen darf, muss dafür jemanden neu ausgewählt haben.
+    this.niemand.set(personen.length === this.fest.length);
     if (gruppe) this.name.markAsTouched();
-    if (!personen.length) return;
+    if (this.niemand()) return;
     if (gruppe && this.name.invalid) return this.zeigeName();
     this.einmal(
       () => this.daten.speichern(personen, gruppe ? this.name.value.trim() : ''),

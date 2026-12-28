@@ -15,11 +15,22 @@ import {
   PAY_METHODS,
   Payment,
   SOURCES,
+  Sperreintrag,
   Topic,
 } from '../models';
 import { BERATER } from './beispielpersonen';
 
 const YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
+/** Ein Beispiel für die Sperrliste. */
+const GESPERRT = 204127;
+const SPERRE: Sperreintrag = {
+  id: 's1',
+  datum: '20.11.2026',
+  autor: 'Kerem Öztepe',
+  text: 'Erfundenes Beispiel: hat mehrmals ohne Absage gefehlt.',
+  aufgehobenAm: '',
+  aufgehobenVon: '',
+};
 export const TOTAL_MEMBERS = 8742;
 
 type Row = [number, number, string, string, string, string, string, string, string, MemberStatus];
@@ -105,9 +116,9 @@ const musterakte: Detail = {
     { jahr: 2019, datum: "21.05.2019", betrag: 20, art: "Bar" },
   ],
   notes: [
-    { datum: "03.12.2026", autor: "Taner Kumsal", text: "Fehlende Unterlagen werden beim nächsten Termin mitgebracht." },
-    { datum: "12.11.2026", autor: "Selin Arıkol", text: "Termine am liebsten am Vormittag, Gespräche auf Türkisch." },
-    { datum: "22.04.2026", autor: "Defne Duru", text: "Unterlagen für 2025 vollständig, Bescheid abwarten." },
+    { id: "n1", datum: "03.12.2026", autor: "Taner Kumsal", text: "Fehlende Unterlagen werden beim nächsten Termin mitgebracht." },
+    { id: "n2", datum: "12.11.2026", autor: "Selin Arıkol", text: "Termine am liebsten am Vormittag, Gespräche auf Türkisch." },
+    { id: "n3", datum: "22.04.2026", autor: "Defne Duru", text: "Unterlagen für 2025 vollständig, Bescheid abwarten." },
   ],
   docs: [
     { name: "Mitgliedsantrag_2019.pdf", datum: "21.05.2019" },
@@ -244,13 +255,14 @@ export function generateDetail(m: Member): Detail {
     payments,
     notes: [
       {
+        id: 'n1',
         datum: beratungen[0].datum,
         autor: beratungen[0].berater,
         text: 'Unterlagen vollständig, Rückmeldung telefonisch vereinbart.',
       },
     ],
     docs: [{ name: `Mitgliedsantrag_${m.year}.pdf`, datum: m.seit }],
-    sperrliste: [],
+    sperrliste: m.num === GESPERRT ? [SPERRE] : [],
     survey: SOURCES[s % SOURCES.length],
     titel: '',
     geschlecht: '',

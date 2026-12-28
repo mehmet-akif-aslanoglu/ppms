@@ -40,6 +40,7 @@ export interface PasswortAendern {
 export const MENUE: Menuepunkt[] = [
   { text: 'Übersicht', inTabLeiste: true, link: '/', icon: LucideLayoutDashboard },
   { text: 'Kalender', inTabLeiste: true, link: '/kalender', icon: LucideCalendarDays },
+  { text: 'Mitglieder', inTabLeiste: true, link: '/mitglieder', icon: LucideUsers },
   {
     text: 'Aufgaben',
     inTabLeiste: false,
@@ -47,10 +48,9 @@ export const MENUE: Menuepunkt[] = [
     icon: LucideListTodo,
     recht: 'aufgaben',
   },
-  { text: 'Mitglieder', inTabLeiste: true, link: '/mitglieder', icon: LucideUsers },
-  { text: 'Dateien', inTabLeiste: false, link: '/dateien', icon: LucideFolder, recht: 'dateien' },
   { text: 'Nachrichten', inTabLeiste: true, link: '/nachrichten', icon: LucideMessageSquare },
   { text: 'Dienstplan', inTabLeiste: false, link: '/dienstplan', icon: LucideCalendarClock },
+  { text: 'Dateien', inTabLeiste: false, link: '/dateien', icon: LucideFolder, recht: 'dateien' },
   { text: 'Leistungen', inTabLeiste: false, link: '/leistungen', icon: LucideClipboardList },
   { text: 'Berichte', inTabLeiste: false, link: '/berichte', icon: LucideFileText },
   ...ZUSATZ_MENUE,

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { liegtZwischen } from '../datum';
 import { heute } from '../heute';
-import { NeuerTermin } from '../models';
+import { NeuerTermin, Termin } from '../models';
 import { MeldungService } from '../../shared/meldung';
 import { DienstplanService, LeistungService, MemberService, TerminService } from '../services';
 import { OEFFNET, SCHLIESST, endeVon, istFrei, istOeffnungstag, ganzeWoche } from '../termine';
@@ -172,5 +172,20 @@ describe('Mock-Termine', () => {
     const alle = await firstValueFrom(service.list());
     expect(alle).toHaveLength(LEISTUNGEN.length + 1);
     expect(alle.at(-1)).toMatchObject({ id, name: 'Test', aktiv: false });
+  });
+
+  it('trägt die Anwesenheit erst ab dem Beginn ein und nie bei abgesagten', async () => {
+    const [vorbei, spaeter, abgesagt] = ['t10', 't17', 't18'].map((id) =>
+      TERMINE.find((t) => t.id === id)!,
+    );
+    const trage = (t: Termin, wert: Termin['anwesenheit']) =>
+      firstValueFrom(termine.setAnwesenheit(t, wert));
+    expect((await trage(vorbei, 'Nicht erschienen'))?.anwesenheit).toBe('Nicht erschienen');
+    expect((await trage(vorbei, ''))?.anwesenheit).toBe('');
+    expect(await trage(spaeter, 'Erschienen')).toBeNull();
+    expect(await trage(abgesagt, 'Erschienen')).toBeNull();
+
+    await trage(vorbei, 'Erschienen');
+    expect((await firstValueFrom(termine.update(vorbei, neu)))?.anwesenheit).toBe('');
   });
 });

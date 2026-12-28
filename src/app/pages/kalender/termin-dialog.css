@@ -32,52 +32,35 @@
 
 .wer {
   display: grid;
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
   padding: 4px 0;
   overflow-wrap: anywhere;
+}
+
+.wer .klein {
+  white-space: nowrap;
 }
 
 .gewaehlt .knopf {
   padding: 0 12px;
 }
 
-.person {
-  display: grid;
-  gap: 8px;
-}
-
-.person ul {
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-feld);
-}
-
-.person li button {
+.warnung {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--radius-innen);
-  background: transparent;
-  text-align: left;
+  gap: 8px;
+  margin-top: 8px;
+  font-weight: 600;
+  color: var(--pending);
 }
 
-.person li strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.person li span {
+.warnung svg {
   flex: none;
+  margin-top: 3px;
 }
 
-.person li button:hover {
-  background: var(--raised);
+.gesperrt {
+  color: var(--negative);
 }
 
 .absagen {

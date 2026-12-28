@@ -1,16 +1,28 @@
+import { jahrVon } from '../../core/datum';
+import { heute } from '../../core/heute';
 import { NachrichtInhalt, Verweis } from '../../core/models';
 import { teile } from '../../core/nachrichten';
+import { SpracheService } from '../../i18n/sprache.service';
 
 /** Der Schlüssel „2019-200716“ enthält schon die Mitgliedsnummer. */
 const nummer = (key: string): string => key.replace('-', ' ');
 
-/** „15.12.2026, 10:00 · Erdal Kırsoy“ oder „Erdal Kırsoy · 2019 200716“. Wörterbuch-Eintrag, wenn gelöscht. */
-export function verweisText(v: Verweis): string {
+/** Im laufenden Jahr „Di., 15.12.“, sonst das ganze Datum. */
+export const kurzesDatum = (datum: string, sprache: SpracheService): string =>
+  jahrVon(datum) === jahrVon(heute()) ? sprache.tagKurz(datum) : datum;
+
+/**
+ * „Di., 15.12., 10:00 · Erdal Kırsoy“ oder „Erdal Kırsoy · 2019 200716“. Wörterbuch-Eintrag, wenn
+ * gelöscht. Ohne `sprache` mit dem ganzen Datum, z. B. zum Kopieren.
+ */
+export function verweisText(v: Verweis, sprache?: SpracheService): string {
   if (v.art === 'mitglied') {
     if (v.name === null) return 'Gelöschtes Mitglied';
     return `${v.name} · ${nummer(v.id)}`;
   }
-  return v.termin ? `${v.termin.datum}, ${v.termin.von} · ${v.termin.name}` : 'Gelöschter Termin';
+  if (!v.termin) return 'Gelöschter Termin';
+  const { datum, von, name } = v.termin;
+  return `${sprache ? kurzesDatum(datum, sprache) : datum}, ${von} · ${name}`;
 }
 
 /** Kurz für die Liste der Unterhaltungen: nur, wer gemeint ist. */

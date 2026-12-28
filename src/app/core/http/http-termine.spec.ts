@@ -150,8 +150,8 @@ describe('HTTP: Leistungen, Dienstplan und Termine', () => {
     expect(await pruefe(dienst.create(TERMIN), 'POST', '/api/termine', TERMIN, einer)).toEqual([
       einer,
     ]);
-    // id, Name der Person und Status gehen nicht mit.
-    const alt: Termin = { ...einer, berater: '', status: 'Geplant' };
+    // id, Name der Person, Status und Anwesenheit gehen nicht mit.
+    const alt: Termin = { ...einer, berater: '', status: 'Geplant', anwesenheit: '' };
     const neu = { ...TERMIN, von: '10:00' };
     // Ist niemand mehr frei, kommt null als Wert.
     expect(
@@ -159,6 +159,15 @@ describe('HTTP: Leistungen, Dienstplan und Termine', () => {
     ).toEqual([null]);
     const absagen = '/api/termine/5/absagen';
     await pruefe(dienst.absagen(alt), 'POST', absagen, { vorher: TERMIN }, einer);
+
+    const da = { vorher: TERMIN, anwesenheit: 'Erschienen' };
+    await pruefe(
+      dienst.setAnwesenheit(alt, 'Erschienen'),
+      'PUT',
+      '/api/termine/5/anwesenheit',
+      da,
+      einer,
+    );
 
     // Inzwischen geändert: null statt der allgemeinen Meldung.
     const werte = lastValueFrom(dienst.absagen(alt).pipe(toArray()));

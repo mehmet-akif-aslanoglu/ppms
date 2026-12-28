@@ -14,7 +14,7 @@ export class TPipe implements PipeTransform {
   }
 }
 
-/** Übersetzt einen ganzen Satz: {{ 'seitJahr' | satz: { jahr: 2019 } }} */
+/** Übersetzt einen ganzen Satz: {{ 'beitraegeSpanne' | satz: jahre }} */
 @Pipe({ name: 'satz', pure: false })
 export class SatzPipe implements PipeTransform {
   private readonly sprache = inject(SpracheService);

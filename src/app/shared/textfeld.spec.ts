@@ -9,12 +9,14 @@ describe('Textfeld', () => {
     wert: string,
     ereignis: Event,
     eingabe: Event = new InputEvent('input'),
+    eingaben: Record<string, unknown> = {},
   ): Promise<string> {
     const control = new FormControl('', { nonNullable: true });
     const fixture = TestBed.createComponent(Textfeld);
     fixture.componentRef.setInput('label', 'Datum');
     fixture.componentRef.setInput('art', art);
     fixture.componentRef.setInput('control', control);
+    for (const [name, w] of Object.entries(eingaben)) fixture.componentRef.setInput(name, w);
     await fixture.whenStable();
 
     const feld: HTMLInputElement = fixture.nativeElement.querySelector('input');
@@ -60,6 +62,83 @@ describe('Textfeld', () => {
     expect(fixture.nativeElement.querySelector('label').textContent).toContain('*');
     expect(feld.getAttribute('aria-required')).toBe('true');
     expect(feld.type).toBe('tel');
+  });
+
+  it('ergänzt das Jahr nur auf Wunsch', async () => {
+    const mit = (wert: string, ergaenzeJahr: string) =>
+      tippe('datum', wert, new Event('blur'), undefined, { ergaenzeJahr });
+    expect(await mit('17.12', 'naechstes')).toBe('17.12.2026');
+    expect(await mit('1.3.80', 'vergangenes')).toBe('01.03.1980');
+    expect(await mit('1.3.80', '')).toBe('1.3.80');
+  });
+
+  async function zeige(eingaben: Record<string, unknown>) {
+    const fixture = TestBed.createComponent(Textfeld);
+    fixture.componentRef.setInput('label', 'Feld');
+    fixture.componentRef.setInput('control', new FormControl('20,00', [pflicht]));
+    for (const [name, wert] of Object.entries(eingaben)) fixture.componentRef.setInput(name, wert);
+    await fixture.whenStable();
+    const seite: HTMLElement = fixture.nativeElement;
+    return { fixture, seite, feld: seite.querySelector('input')! };
+  }
+
+  it('zeigt das Passwort auf Wunsch, der Text bleibt', async () => {
+    const { fixture, seite, feld } = await zeige({ art: 'passwort' });
+    const auge = seite.querySelector('button')!;
+    expect([feld.type, auge.getAttribute('aria-pressed')]).toEqual(['password', 'false']);
+    auge.click();
+    await fixture.whenStable();
+    expect([feld.type, auge.getAttribute('aria-pressed')]).toEqual(['text', 'true']);
+    expect(feld.value).toBe('20,00');
+    expect(feld.getAttribute('autocapitalize')).toBe('none');
+  });
+
+  it('korrigiert von sich aus nichts', async () => {
+    const attribute = ({ feld }: { feld: HTMLInputElement }) =>
+      ['spellcheck', 'autocorrect', 'autocapitalize'].map((name) => feld.getAttribute(name));
+    expect(attribute(await zeige({}))).toEqual(['false', 'off', null]);
+    expect(attribute(await zeige({ rechtschreibung: true, gross: 'words' }))).toEqual([
+      'true',
+      'on',
+      'words',
+    ]);
+  });
+
+  it('zeigt unter dem Feld nur eines: Fehler, Warnung oder Hinweis', async () => {
+    const { fixture, seite, feld } = await zeige({ hinweis: 'Donnerstag' });
+    const text = () => {
+      const absaetze = seite.querySelectorAll('p');
+      expect(absaetze).toHaveLength(1);
+      expect(feld.getAttribute('aria-describedby')).toBe(absaetze[0].id);
+      return absaetze[0].textContent;
+    };
+    expect(text()).toBe('Donnerstag');
+    fixture.componentRef.setInput('warnung', 'Bitte prüfen');
+    await fixture.whenStable();
+    expect(text()).toBe('Bitte prüfen');
+    feld.value = '';
+    feld.dispatchEvent(new Event('input'));
+    feld.dispatchEvent(new Event('blur'));
+    await fixture.whenStable();
+    expect(text()).toBe('Bitte ausfüllen');
+  });
+
+  it('markiert beim Betrag alles, auch nach einem Klick', async () => {
+    const { feld } = await zeige({ art: 'betrag' });
+    document.body.append(feld);
+    const markiert = () => feld.value.slice(feld.selectionStart!, feld.selectionEnd!);
+    feld.dispatchEvent(new MouseEvent('mousedown'));
+    feld.focus();
+    expect(markiert()).toBe('20,00');
+    feld.setSelectionRange(1, 1);
+    feld.dispatchEvent(new MouseEvent('mouseup'));
+    expect(markiert()).toBe('20,00');
+    // Ein zweiter Klick setzt den Cursor.
+    feld.dispatchEvent(new MouseEvent('mousedown'));
+    feld.setSelectionRange(1, 1);
+    feld.dispatchEvent(new MouseEvent('mouseup'));
+    expect(markiert()).toBe('');
+    feld.remove();
   });
 
   it('lässt unvollständige Eingaben, wie sie sind', async () => {

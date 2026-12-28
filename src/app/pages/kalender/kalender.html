@@ -8,22 +8,16 @@
 <div class="seite">
   <header>
     <div class="titel">
-      <h1>{{ zeitraum() }}</h1>
+      <h1>
+        <button #datumsKnopf type="button" aria-haspopup="dialog" (click)="waehleDatum()">
+          <span>{{ zeitraum() }}</span>
+          <span class="nur-vorlesen">, {{ 'Datum wählen' | t }}</span>
+          <svg lucideChevronDown></svg>
+        </button>
+      </h1>
       <p role="status">{{ fehler() ? '' : (anzahl() | t) }}</p>
     </div>
     <div class="steuerung">
-      @if (modus() !== 'tag') {
-        <select
-          class="eingabe"
-          [attr.aria-label]="'Berater:in' | t"
-          (change)="zeige({ berater: $any($event.target).value || null })"
-        >
-          <option value="" [selected]="!person()">{{ 'Allgemein' | t }}</option>
-          @for (p of alleBerater(); track p.id) {
-            <option [value]="p.id" [selected]="p.id === person()?.id">{{ p.name }}</option>
-          }
-        </select>
-      }
       <fieldset class="segment">
         <legend class="nur-vorlesen">{{ 'Ansicht' | t }}</legend>
         @for (a of ansichten; track a.wert) {
@@ -32,7 +26,7 @@
               type="radio"
               name="ansicht"
               [checked]="modus() === a.wert"
-              (change)="zeige({ ansicht: a.wert })"
+              (change)="waehleAnsicht(a.wert)"
             />
             <span>{{ a.text | t }}</span>
           </label>
@@ -57,15 +51,28 @@
           <svg lucideChevronRight></svg>
         </button>
       </div>
+      @if (modus() !== 'tag') {
+        <select
+          class="eingabe"
+          [attr.aria-label]="'Berater:in' | t"
+          (change)="zeige({ berater: $any($event.target).value || null })"
+        >
+          <option value="" [selected]="!person()">{{ 'Allgemein' | t }}</option>
+          @for (p of alleBerater(); track p.id) {
+            <option [value]="p.id" [selected]="p.id === person()?.id">{{ p.name }}</option>
+          }
+        </select>
+      }
       <button
         type="button"
         class="knopf pdf"
         [attr.aria-label]="'Termine als PDF' | t"
+        [title]="'Termine als PDF' | t"
         [disabled]="laedt() || fehler()"
         (click)="alsPdf()"
       >
         <svg lucideFileDown></svg>
-        PDF
+        <span>PDF</span>
       </button>
     </div>
   </header>
@@ -87,9 +94,30 @@
         />
       }
       @case ('liste') {
+        <div class="feld suche">
+          <label class="nur-vorlesen" for="namenssuche">{{ 'Name suchen' | t }}</label>
+          <svg lucideSearch></svg>
+          <input
+            #namenssuche
+            id="namenssuche"
+            class="eingabe"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            [placeholder]="'Name suchen' | t"
+            [value]="suche()"
+            (input)="suche.set(namenssuche.value)"
+          />
+        </div>
+        <!-- Beim Suchen nach einem Namen stören die Sperren. -->
         <app-termin-liste
           [termine]="alleTermine()"
-          [plaene]="plaene()"
+          [plaene]="gesucht() ? [] : plaene()"
+          [leer]="
+            gesucht()
+              ? 'Niemanden gefunden. Mit „Weiter“ kommen die nächsten 60 Tage.'
+              : 'Keine Termine'
+          "
           [leistungen]="leistungen()"
           (bearbeiten)="bearbeiten($event)"
           (oeffneTag)="oeffneTag($event)"

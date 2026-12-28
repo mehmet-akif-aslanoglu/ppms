@@ -7,7 +7,7 @@ import { MockStore } from '../../core/mock/mock-store';
 import { Termin } from '../../core/models';
 import { AuthService, LeistungService, MemberService, TerminService } from '../../core/services';
 import { MeldungService } from '../../shared/meldung';
-import { Kalender } from './kalender';
+import { Kalender, LetzteAnsicht } from './kalender';
 import { TerminEntwurf } from './termin-entwurf';
 
 /** Heute ist der 10.12.2026. */
@@ -30,7 +30,7 @@ describe('Kalender', () => {
 
   async function setze(feld: Element, wert: string, ereignis = 'change'): Promise<void> {
     (feld as HTMLInputElement).value = wert;
-    feld.dispatchEvent(new Event(ereignis));
+    feld.dispatchEvent(new Event(ereignis, { bubbles: true }));
     await fixture.whenStable();
   }
 
@@ -182,7 +182,7 @@ describe('Kalender', () => {
     await absenden();
     expect(warnung()!.textContent).toContain('schon einen Termin von 16:00 bis');
     expect(anzahl()).toBe(1);
-    await klicke(knopf(warnung()!, 'Abbrechen'));
+    await klicke(knopf(warnung()!, 'Zurück'));
     expect(dialog()).not.toBeNull();
     expect(anzahl()).toBe(1);
     await absenden();
@@ -354,10 +354,50 @@ describe('Kalender', () => {
     const alle = Array.from({ length: 8 }, (_, i) => ({ ...einer, num: einer.num + i }));
     vi.spyOn(members, 'search').mockReturnValue(of(alle));
     await neuerTermin('Erdal');
-    const treffer = dialog()!.querySelectorAll('.person li button');
+    const treffer = dialog()!.querySelectorAll('app-mitglied-suche li');
     expect(treffer).toHaveLength(8);
     await klicke(treffer[7]);
     expect(feld('.gewaehlt').textContent).toContain(`${einer.year} ${einer.num + 7}`);
+  });
+
+  it('warnt beim Anlegen vor einer Sperre und vor vielen versäumten Terminen, mehr nicht', async () => {
+    await oeffne();
+    const waehleMitglied = async (name: string) => {
+      await neuerTermin(name);
+      await klicke(dialog()!.querySelector('app-mitglied-suche li'));
+    };
+    const hinweise = () => [...dialog()!.querySelectorAll('.warnung')].map((h) => h.textContent);
+    await waehleMitglied('Gizem');
+    expect(hinweise()).toHaveLength(1);
+    expect(hinweise()[0]).toContain('Auf der Sperrliste');
+    await absenden();
+    expect(termin('Gizem Kırdal')).toBeDefined();
+    expect(dialog()).toBeNull();
+
+    await waehleMitglied('Cenk');
+    expect(hinweise()).toHaveLength(1);
+    expect(hinweise()[0]).toContain('3-mal');
+    await klicke(knopf(dialog()!, 'Abbrechen'));
+    await waehleMitglied('Erdal');
+    expect(hinweise()).toEqual([]);
+  });
+
+  it('lässt im Termin-Fenster eintragen, ob jemand gekommen ist, sobald er begonnen hat', async () => {
+    await oeffne();
+    await klicke(block('Mert Probe')); // 10:20
+    await klicke(knopf(dialog()!, 'Nicht erschienen'));
+    expect(termin('Mert Probe').anwesenheit).toBe('Nicht erschienen');
+    // Danach lässt sich der Termin noch ganz normal speichern.
+    await setze(feld('#notiz'), 'Angerufen', 'input');
+    await absenden();
+    expect(termin('Mert Probe')).toMatchObject({
+      notiz: 'Angerufen',
+      anwesenheit: 'Nicht erschienen',
+    });
+
+    const spaeter = store.termine().find((t) => t.datum === '10.12.2026' && t.von === '15:00')!;
+    await klicke(block(spaeter.name));
+    expect(dialog()!.querySelector('app-anwesenheit')).toBeNull();
   });
 
   it('filtert nach der id in der Adresse, auch bei zwei gleichen Namen', async () => {
@@ -414,5 +454,240 @@ describe('Kalender', () => {
     fixture.componentRef.setInput('ansicht', 'liste');
     await fixture.whenStable();
     expect(block('Mert Probe')).toBeDefined();
+  });
+
+  const taste = async (key: string) => {
+    feld('input').dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+    );
+    await fixture.whenStable();
+  };
+  const datumsfeld = () =>
+    [...dialog()!.querySelectorAll('input')].find((i) => /\d{4}$/.test(i.value))!;
+  const zeitgruppen = () =>
+    [...dialog()!.querySelectorAll('#von optgroup')].map((g) => ({
+      titel: (g as HTMLOptGroupElement).label,
+      zeiten: [...g.children].map((o) => o.textContent!.trim()),
+    }));
+  const meldung = () => TestBed.inject(MeldungService).meldung();
+
+  it('speichert mit Enter im Namensfeld nichts und wählt mit Pfeil und Enter ein Mitglied', async () => {
+    await oeffne();
+    const create = vi.spyOn(TestBed.inject(TerminService), 'create');
+    await neuerTermin('kir');
+    await taste('Enter');
+    expect(dialog()).not.toBeNull();
+    expect(create).not.toHaveBeenCalled();
+
+    await taste('ArrowDown');
+    await taste('Enter');
+    expect(feld('.gewaehlt').textContent).toContain('K');
+    expect(document.activeElement).toBe(feld('#leistung'));
+    expect(create).not.toHaveBeenCalled();
+
+    const loesen = feld<HTMLButtonElement>('[aria-label="Andere Person wählen"]');
+    loesen.focus();
+    await klicke(loesen);
+    expect(document.activeElement).toBe(feld('app-mitglied-suche input'));
+  });
+
+  it('sagt, wenn der Name kein Mitglied ist', async () => {
+    await oeffne();
+    await neuerTermin('Test Muster');
+    expect(dialog()!.textContent).toContain('Kein Mitglied gefunden.');
+  });
+
+  it('beginnt beim Bearbeiten auf dem Namen, nicht auf der Leistung', async () => {
+    await oeffne();
+    const mitglied = store.termine().find((t) => t.datum === '10.12.2026' && t.mitgliedNr)!;
+    await klicke(block(mitglied.name));
+    await vi.waitFor(() => expect(document.activeElement).toBe(feld('.wer')));
+  });
+
+  it('ordnet die Uhrzeiten nach dem Tag, vergangene stehen ganz hinten', async () => {
+    await oeffne();
+    await neuerTermin('Test Muster');
+    const heute = zeitgruppen();
+    expect(heute.map((g) => g.titel)).toEqual([
+      'Öffnungszeit',
+      'Nach der Öffnungszeit',
+      'Schon vorbei',
+    ]);
+    expect(heute[2].zeiten).toContain('09:20');
+    const alle = heute.flatMap((g) => g.zeiten);
+    expect(alle.indexOf('14:00')).toBeGreaterThan(alle.indexOf('12:40'));
+
+    await setze(datumsfeld(), '17.12.2026', 'input');
+    expect(zeitgruppen().map((g) => g.titel)).toEqual([
+      'Vor der Öffnungszeit',
+      'Öffnungszeit',
+      'Nach der Öffnungszeit',
+    ]);
+    await setze(datumsfeld(), '14.12.2026', 'input');
+    expect(zeitgruppen().map((g) => g.titel)).toEqual(['Außerhalb der Öffnungszeiten']);
+  });
+
+  it('nennt den Wochentag und den Grund einer Sperre', async () => {
+    await oeffne();
+    await neuerTermin('Test Muster');
+    expect(dialog()!.textContent).toContain('Donnerstag');
+    await setze(datumsfeld(), '13.12.2026', 'input');
+    expect(dialog()!.textContent).toContain('Sonntag, geschlossen');
+    await setze(datumsfeld(), '25.12.2026', 'input');
+    expect(feld('#von-fehler').textContent).toBe(
+      'Feiertag, Christtag: An diesem Tag sind keine Termine möglich',
+    );
+  });
+
+  it('meldet eine volle Zeit zuerst ruhig und erst nach „Speichern“ als Fehler', async () => {
+    await oeffne();
+    const frei = [...seite.querySelector('.spalte')!.querySelectorAll('button.frei')];
+    await klicke(frei.find((b) => b.textContent.trim() === '10:00'));
+    expect(feld('#von-hinweis').textContent).toContain(
+      '10:00 ist schon voll. Nächste freie Zeit: 10:30',
+    );
+    expect(feld('#von').getAttribute('aria-invalid')).toBeNull();
+    await absenden();
+    expect(feld('#von-fehler').textContent).toContain('Die gewählte Zeit ist nicht frei');
+  });
+
+  it('fragt nicht mehr, ob jemand gekommen ist, wenn der Termin auf später verschoben ist', async () => {
+    await oeffne();
+    await klicke(block('Mert Probe')); // 10:20
+    expect(dialog()!.querySelector('app-anwesenheit')).not.toBeNull();
+    await setze(datumsfeld(), '18.12.2026', 'input');
+    expect(dialog()!.querySelector('app-anwesenheit')).toBeNull();
+  });
+
+  it('nennt nach dem Verschieben Tag und Zeit und nimmt es auf Wunsch zurück', async () => {
+    await oeffne();
+    await neuerTermin('Test Muster');
+    await absenden();
+    expect(meldung()).toMatchObject({
+      text: { werte: { tag: 'Do., 10.12.', zeit: '16:00', name: 'Test Muster' } },
+    });
+    expect(meldung()!.knopf).toBeUndefined();
+
+    await klicke(block('Test Muster'));
+    await setze(datumsfeld(), '17.12.2026', 'input');
+    await waehle('von', '15:00');
+    await absenden();
+    expect(termin('Test Muster')).toMatchObject({ datum: '17.12.2026', von: '15:00' });
+    expect(block('Test Muster')).toBeUndefined();
+    expect(meldung()!.knopf!.text).toBe('Rückgängig');
+
+    TestBed.inject(MeldungService).drueckeKnopf();
+    await fixture.whenStable();
+    expect(termin('Test Muster')).toMatchObject({ datum: '10.12.2026', von: '16:00' });
+    expect(meldung()!.text).toBe('Änderung zurückgenommen');
+    // Der Kalender hat von selbst neu geladen.
+    expect(block('Test Muster')).toBeDefined();
+  });
+
+  it('bietet „Rückgängig“ nicht an, wenn nur die Notiz neu ist oder „Erschienen“ verloren ginge', async () => {
+    await oeffne();
+    await klicke(block('Mert Probe'));
+    await setze(feld('#notiz'), 'Angerufen', 'input');
+    await absenden();
+    expect(meldung()!.knopf).toBeUndefined();
+
+    await klicke(block('Mert Probe'));
+    await klicke(knopf(dialog()!, 'Nicht erschienen'));
+    await setze(datumsfeld(), '17.12.2026', 'input');
+    await waehle('von', '15:00');
+    await absenden();
+    expect(termin('Mert Probe').datum).toBe('17.12.2026');
+    expect(meldung()!.knopf).toBeUndefined();
+  });
+
+  it('setzt den Fokus nach dem Absagen auf das Datum in der Überschrift', async () => {
+    await oeffne();
+    await klicke(block('Mert Probe'));
+    await klicke(feld('.absagen'));
+    expect(warnung()!.textContent).toContain('am Do., 10.12. um 10:20');
+    await klicke(warnung()!.querySelector('button[type=submit]'));
+    expect(document.activeElement).toBe(seite.querySelector('h1 button'));
+  });
+
+  it('springt über die Überschrift zu einem Datum und lässt die Ansicht stehen', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await oeffne({ ansicht: 'woche' });
+    await klicke(seite.querySelector('h1 button'));
+    const tag = await vi.waitFor(() => {
+      const gefunden = document.querySelector('[data-tag="17.12.2026"]');
+      expect(gefunden).not.toBeNull();
+      return gefunden;
+    });
+    await klicke(tag);
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(navigate.mock.calls[0][1]?.queryParams).toEqual({
+      datum: '17.12.2026',
+      ansicht: 'woche',
+    });
+  });
+
+  it('bleibt beim Blättern in der gemerkten Ansicht', async () => {
+    await melde();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await oeffne();
+    const woche = [...seite.querySelectorAll('.segment label')].find((l) =>
+      l.textContent.includes('Woche'),
+    )!;
+    await klicke(woche.querySelector('input'));
+    await oeffne();
+    await klicke(seite.querySelector('.blaettern [aria-label="Weiter"]'));
+    expect(navigate.mock.lastCall![1]?.queryParams).toEqual({
+      datum: '17.12.2026',
+      ansicht: 'woche',
+    });
+  });
+
+  it('findet in der Liste einen Namen, auch ohne Mitgliedschaft und ohne Sperren', async () => {
+    const gehe = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await oeffne({ ansicht: 'liste' });
+    const suche = seite.querySelector<HTMLInputElement>('input[type=search]')!;
+    await setze(suche, 'probe MERT', 'input');
+    const namen = [...seite.querySelectorAll('app-termin-liste .name')].map((n) => n.textContent);
+    expect(namen).toEqual(['Mert Probe']);
+    expect(seite.querySelector('header [role=status]')!.textContent).toBe('1 Termin');
+
+    await setze(suche, 'gibtesnicht', 'input');
+    expect(seite.querySelector('app-termin-liste')!.textContent).toContain('Niemanden gefunden');
+    expect(gehe).not.toHaveBeenCalled();
+  });
+
+  it('merkt sich die gewählte Ansicht bis zum Abmelden, ein Link mit Datum meint den Tag', async () => {
+    await melde();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await oeffne();
+    const monat = [...seite.querySelectorAll('.segment label')].find((l) =>
+      l.textContent.includes('Monat'),
+    )!;
+    await klicke(monat.querySelector('input'));
+    expect(navigate.mock.calls[0][1]?.queryParams).toEqual({ ansicht: 'monat' });
+
+    await oeffne();
+    expect(seite.querySelector('app-monat')).not.toBeNull();
+    // Nur der Tag aus dem Monat kommt neu in den Verlauf.
+    await klicke(seite.querySelector('button.nummer'));
+    expect(navigate.mock.lastCall![1]?.replaceUrl).toBe(false);
+
+    await oeffne({ datum: '15.12.2026' });
+    expect(seite.querySelector('app-monat')).toBeNull();
+    await klicke(knopf(seite, 'Heute'));
+    expect(navigate.mock.lastCall![1]?.queryParams).toEqual({ datum: null, ansicht: 'tag' });
+
+    await firstValueFrom(TestBed.inject(AuthService).logout(), { defaultValue: null });
+    await fixture.whenStable();
+    expect(TestBed.inject(LetzteAnsicht).wert()).toBeNull();
+  });
+
+  it('zeigt die Linie für „jetzt“ nur, wenn heute zu sehen ist', async () => {
+    await oeffne({ ansicht: 'woche' });
+    expect(seite.querySelectorAll('.jetzt')).toHaveLength(1);
+    expect(seite.querySelector('.uhr-jetzt')!.textContent).toBe('10:30');
+    fixture.componentRef.setInput('datum', '17.12.2026');
+    await fixture.whenStable();
+    expect(seite.querySelector('.jetzt, .uhr-jetzt')).toBeNull();
   });
 });

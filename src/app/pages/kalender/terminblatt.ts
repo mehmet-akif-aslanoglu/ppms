@@ -11,6 +11,8 @@ export interface Terminauszug {
   zeitraum: string;
   /** Gefiltert nach dieser Person, null heißt alle Termine. */
   person: string | null;
+  /** Wonach in der Liste gesucht wurde, sonst leer. */
+  name: string;
   tage: string[];
   /** Lässt Tage ohne Termine und Sperren weg. */
   nurBelegte: boolean;

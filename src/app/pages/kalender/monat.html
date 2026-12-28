@@ -26,6 +26,7 @@
             <td
               [class.ruhig]="z.ruhig"
               [class.anderer-monat]="!z.imMonat"
+              [class.vorbei]="z.vorbei"
               [class.heute]="z.istHeute"
               [attr.aria-current]="z.istHeute ? 'date' : null"
             >

@@ -1,6 +1,6 @@
 import { AbstractControl, FormControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { tap } from 'rxjs';
-import { formatDatum, parseDatum, sortierwert } from '../core/datum';
+import { formatDatum, gibtEsNicht, parseDatum, sortierwert } from '../core/datum';
 import { heute } from '../core/heute';
 import { pruefeKontakt } from '../core/kontakte';
 import { KontaktArt } from '../core/models';
@@ -14,8 +14,10 @@ export const fehler = (meldung: Text): ValidationErrors => ({ meldung });
 export const pflicht: ValidatorFn = ({ value }) =>
   String(value ?? '').trim() ? null : fehler('Bitte ausfüllen');
 
-export const datumGueltig: ValidatorFn = ({ value }) =>
-  parseDatum(value) ? null : fehler('Bitte als TT.MM.JJJJ eingeben, z. B. 23.05.1974');
+export const datumGueltig: ValidatorFn = ({ value }) => {
+  if (parseDatum(value)) return null;
+  return fehler(gibtEsNicht(value) ? 'Diesen Tag gibt es nicht' : 'Bitte als TT.MM.JJJJ eingeben');
+};
 
 /** Gültiges Datum, das nicht in der Zukunft liegt. */
 export const datumBisHeute: ValidatorFn = (control) => {

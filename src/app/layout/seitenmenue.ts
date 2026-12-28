@@ -2,7 +2,13 @@ import { Component, computed, inject, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Dialog } from '@angular/cdk/dialog';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { LucideDynamicIcon, LucideLogOut, LucidePalette, LucideSearch } from '@lucide/angular';
+import {
+  LucideDynamicIcon,
+  LucideLogOut,
+  LucidePalette,
+  LucideSearch,
+  LucideX,
+} from '@lucide/angular';
 import { filter, startWith, switchMap } from 'rxjs';
 import { AuthService, MemberService } from '../core/services';
 import { TPipe, ZahlPipe } from '../i18n/pipes';
@@ -31,6 +37,7 @@ import { aktiverMenuepunkt, MENUE } from './menuepunkte';
     LucideSearch,
     LucideLogOut,
     LucidePalette,
+    LucideX,
   ],
   templateUrl: './seitenmenue.html',
   styleUrl: './seitenmenue.css',
@@ -41,7 +48,7 @@ export class Seitenmenue {
   private readonly members = inject(MemberService);
   private readonly dialog = inject(Dialog);
   private readonly sprache = inject(SpracheService);
-  private readonly menueZustand = inject(MenueZustand);
+  protected readonly menueZustand = inject(MenueZustand);
 
   /** Jemand hat auf „Mitglied suchen“ geklickt. */
   readonly suchen = output();
@@ -69,8 +76,12 @@ export class Seitenmenue {
   /** Nur mit Backend, der Dialog wird erst jetzt geladen. */
   protected async passwortAendern(): Promise<void> {
     const dialog = await this.passwort!.dialog();
-    this.menueZustand.schliesse();
-    this.dialog.open(dialog, { ...DIALOG, ariaLabel: this.sprache.t('Passwort ändern') });
+    const menueKnopf = this.menueZustand.schliesse(false);
+    this.dialog.open(dialog, {
+      ...DIALOG,
+      restoreFocus: menueKnopf ?? DIALOG.restoreFocus,
+      ariaLabel: this.sprache.t('Passwort ändern'),
+    });
   }
 
   /** Erst die Seite verlassen: Bei ungespeicherten Änderungen kann man dort noch abbrechen. */

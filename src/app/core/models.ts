@@ -20,6 +20,8 @@ export type Art =
   | 'Sonstige Beratung'
   | 'Gegenäußerung';
 export type TerminStatus = 'Geplant' | 'Abgesagt';
+/** Ob jemand zum Termin gekommen ist. */
+export type Anwesenheit = 'Erschienen' | 'Nicht erschienen';
 export type PayMethod = 'Bar' | 'Bankomatkarte' | 'Überweisung';
 export type Geschlecht = 'weiblich' | 'männlich' | 'divers';
 export type KontaktArt = 'Mobil' | 'Festnetz' | 'Arbeit' | 'E-Mail' | 'Sprache';
@@ -91,9 +93,17 @@ export interface Payment {
 }
 
 export interface Note {
+  id: string;
   datum: string;
   autor: string;
   text: string;
+}
+
+/** Ein Eintrag der Sperrliste, der Text ist der Grund. Aufgehobene bleiben stehen. */
+export interface Sperreintrag extends Note {
+  /** Beide "", solange der Eintrag gilt. */
+  aufgehobenAm: string;
+  aufgehobenVon: string;
 }
 
 export interface Doc {
@@ -129,7 +139,7 @@ export interface Detail extends Stammdaten {
   payments: Payment[];
   notes: Note[];
   docs: Doc[];
-  sperrliste: Note[];
+  sperrliste: Sperreintrag[];
   survey: string;
   partnerLabel: string;
   angelegtVon: string;
@@ -146,6 +156,9 @@ export interface Aufnahmedaten {
 
 /** Was beim Prüfen der Daten bestätigt wird. */
 export type Personenangaben = Pick<Member, 'vorname' | 'nachname' | 'geburt'>;
+
+/** Name und Geburtsdatum sind nur dabei, wenn man sie ändern darf. */
+export type StammdatenAenderung = Stammdaten & Partial<Personenangaben>;
 
 /** Ein Mitglied mit allen Einzelheiten, so wie es die Detailseite braucht. */
 export interface MemberAkte {
@@ -256,6 +269,8 @@ export interface Termin {
   telefon: string;
   notiz: string;
   status: TerminStatus;
+  /** "" = noch nichts eingetragen. Möglich ab dem Beginn und nie bei abgesagten. */
+  anwesenheit: Anwesenheit | '';
 }
 
 /**
@@ -296,7 +311,7 @@ export interface Unterhaltung {
   name: string;
   /** Alle, die mitlesen, auch man selbst. */
   personen: Berater[];
-  /** Nur bei Gruppen: wer sie angelegt hat, und Admins. */
+  /** Nur bei Gruppen: umbenennen und Personen entfernen. Hinzufügen dürfen alle, die dabei sind. */
   darfAendern: boolean;
   ungelesen: number;
   letzte: Nachricht | null;
@@ -315,7 +330,7 @@ export interface GruppenAngaben {
 }
 
 export type NeueLeistung = Omit<Leistung, 'id'>;
-export type NeuerTermin = Omit<Termin, 'id' | 'berater' | 'status'>;
+export type NeuerTermin = Omit<Termin, 'id' | 'berater' | 'status' | 'anwesenheit'>;
 
 export const ROLLEN = ['Mitarbeiter:in', 'Admin'];
 
@@ -328,8 +343,9 @@ export interface ProtokollEintrag {
   zeit: string;
   person: string;
   aktion: string;
-  year: number;
-  num: number;
+  /** Beide null, wenn der Eintrag zu keinem Mitglied gehört, z. B. beim Export des Protokolls. */
+  year: number | null;
+  num: number | null;
   /** Leer, wenn es das Mitglied nicht mehr gibt. */
   mitglied: string;
 }
@@ -344,13 +360,25 @@ export interface Zugang {
   /** Beide freiwillig, ohne Angabe `''`. Gedacht für eine spätere Anmeldung mit Code. */
   email: string;
   telefon: string;
+  /** Steht im Dienstplan und kann Termine und Beratungen übernehmen. */
+  imDienstplan: boolean;
 }
 
 export type NeuerZugang = Omit<Zugang, 'id' | 'aktiv'> & { passwort: string };
 
-/** Nur die Felder, die sich ändern sollen. Der Benutzername bleibt immer gleich. */
+/** Nur die Felder, die sich ändern sollen. */
 export type ZugangAenderung = Partial<
-  Pick<Zugang, 'vorname' | 'nachname' | 'rolle' | 'aktiv' | 'email' | 'telefon'> & {
+  Pick<
+    Zugang,
+    | 'vorname'
+    | 'nachname'
+    | 'benutzername'
+    | 'rolle'
+    | 'aktiv'
+    | 'email'
+    | 'telefon'
+    | 'imDienstplan'
+  > & {
     passwort: string;
   }
 >;
@@ -360,6 +388,15 @@ export interface Berater {
   id: string;
   name: string;
 }
+
+/** Alle aktiven Personen. Ohne `imDienstplan` berät jemand nicht, bekommt aber Aufgaben und Nachrichten. */
+export interface Teammitglied extends Berater {
+  imDienstplan: boolean;
+}
+
+/** Wer Dienste, Termine und Beratungen übernehmen kann. */
+export const nurImDienstplan = (alle: Teammitglied[]): Teammitglied[] =>
+  alle.filter((p) => p.imDienstplan);
 
 export type NeueBeratung = Pick<Beratung, 'topic' | 'art' | 'note' | 'status'> & {
   beraterId: string;

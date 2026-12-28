@@ -1,5 +1,7 @@
 <app-dialog-rahmen
   [titel]="termin ? 'Termin bearbeiten' : 'Termin anlegen'"
+  [fragtVorVerwerfen]="false"
+  [speichert]="einmal.laeuft()"
   (speichern)="speichern()"
   (abbrechen)="vergiss()"
 >
@@ -16,7 +18,8 @@
       <div class="feld breit">
         <span class="beschriftung">{{ 'Mitglied' | t }}</span>
         <div class="gewaehlt">
-          <div class="wer">
+          <!-- Beim Bearbeiten beginnt der Fokus hier: Auf der Leistung änderte sie ein Pfeil sofort. -->
+          <div class="wer" [attr.tabindex]="termin ? -1 : null" [attr.data-fokus]="termin && ''">
             <strong>{{ form.controls.name.value }}</strong>
             <span class="klein">{{ mitgliedNummer }}</span>
           </div>
@@ -36,35 +39,37 @@
             <svg lucideX></svg>
           </button>
         </div>
+        <div role="status">
+          @if (warnung(); as w) {
+            @if (w.gesperrt) {
+              <p class="warnung gesperrt">
+                <svg lucideTriangleAlert size="20"></svg>
+                {{ 'Auf der Sperrliste. Der Grund steht in der Akte.' | t }}
+              </p>
+            }
+            @if (w.gefehlt >= zuOft) {
+              <p class="warnung">
+                <svg lucideTriangleAlert size="20"></svg>
+                {{ 'nichtErschienen' | satz: { n: w.gefehlt } }}
+              </p>
+            }
+          }
+        </div>
       </div>
     } @else {
-      <div class="breit person">
-        <app-textfeld
-          label="Name oder Mitgliedsnr."
-          [control]="form.controls.name"
-          [hoechstens]="200"
-        />
-        @if (treffer().length) {
-          <ul [attr.aria-label]="'Mitglieder' | t">
-            @for (m of treffer(); track m.year + '-' + m.num) {
-              <li>
-                <button type="button" (click)="waehle(m)">
-                  <strong>{{ mitgliedName(m) }}</strong>
-                  <span class="klein">{{ nr(m) }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-        }
-        <p class="klein">
-          {{
-            'Mitglied aus der Liste wählen oder bei Nichtmitgliedern nur den Namen eintragen' | t
-          }}
-        </p>
-      </div>
+      <app-mitglied-suche
+        class="breit"
+        label="Name oder Mitgliedsnr."
+        [control]="form.controls.name"
+        [hoechstens]="200"
+        hinweis="Mitglied aus der Liste wählen oder bei Nichtmitgliedern nur den Namen eintragen"
+        hinweisNiemand="Kein Mitglied gefunden. Der Termin wird für ein Nichtmitglied eingetragen."
+        (gewaehlt)="waehle($event)"
+      />
       <app-textfeld
         class="breit"
         label="Telefon"
+        art="tel"
         platzhalter="Optional"
         [hoechstens]="100"
         [control]="form.controls.telefon"
@@ -96,13 +101,21 @@
         }
       </select>
     </div>
-    <app-textfeld label="Datum" art="datum" [control]="form.controls.datum" />
+    <app-textfeld
+      label="Datum"
+      art="datum"
+      ergaenzeJahr="naechstes"
+      [control]="form.controls.datum"
+      [hinweis]="wochentag"
+      [tagHinweis]="tagHinweis"
+    />
     <div class="feld">
-      <label for="von">{{ 'Freie Zeiten' | t }}</label>
+      <label for="von">{{ 'Uhrzeit' | t }} <span aria-hidden="true">*</span></label>
       <select
         id="von"
         class="eingabe"
         formControlName="von"
+        aria-required="true"
         [attr.aria-invalid]="zeitFehler ? true : null"
         [attr.aria-describedby]="zeitFehler ? 'von-fehler' : zeitHinweis ? 'von-hinweis' : null"
       >
@@ -125,6 +138,12 @@
       <label for="notiz">{{ 'Notiz' | t }}</label>
       <textarea id="notiz" class="eingabe" maxlength="2000" formControlName="notiz"></textarea>
     </div>
+    @if (termin && begonnen()) {
+      <div class="feld breit">
+        <span class="beschriftung">{{ 'Ist die Person gekommen?' | t }}</span>
+        <app-anwesenheit [termin]="termin" (geaendert)="anwesenheitGeaendert = true" />
+      </div>
+    }
     @if (termin) {
       <button type="button" class="knopf still absagen" (click)="absagen()">
         <svg lucideCalendarX></svg>

@@ -1,0 +1,103 @@
+<!doctype html>
+<meta charset="utf-8" />
+<script>
+  /*
+   * Macht aus Bildern und Ton die beiden Spuren eines Videos und schickt sie an das Skript zurück.
+   * Gerechnet wird Bild für Bild und nicht in Echtzeit: Ein langsamer Rechner braucht nur länger.
+   */
+  const RATE = 48000;
+  const JE_BILD = RATE / 30;
+
+  window.schneide = async () => {
+    const plan = await (await fetch('plan.json')).json();
+    const anzahl = Math.ceil(plan.dauer * 30);
+    const teile = [];
+    const spuren = { bild: [], ton: [] };
+    const angaben = {};
+    let fehler;
+    const nimm = (spur) => ({
+      output(stueck, meta) {
+        const d = new Uint8Array(stueck.byteLength);
+        stueck.copyTo(d);
+        teile.push(d);
+        spuren[spur].push([d.length, stueck.type === 'key' ? 1 : 0]);
+        const b = meta?.decoderConfig?.description;
+        if (b) angaben[spur] = [...new Uint8Array(b.buffer ?? b)];
+      },
+      error: (e) => (fehler = e),
+    });
+
+    // Ton: alle Sätze auf eine Spur mischen
+    const misch = new OfflineAudioContext(1, Math.ceil((anzahl * JE_BILD) / 1024) * 1024, RATE);
+    const lautstaerke = new GainNode(misch, { gain: 0.85 });
+    lautstaerke.connect(misch.destination);
+    for (const [i, zeit] of plan.ton.entries()) {
+      const daten = await (await fetch(`ton/${i}.wav`)).arrayBuffer();
+      const q = new AudioBufferSourceNode(misch, { buffer: await misch.decodeAudioData(daten) });
+      q.connect(lautstaerke);
+      q.start(zeit);
+    }
+    const klang = (await misch.startRendering()).getChannelData(0);
+    const tonspur = new AudioEncoder(nimm('ton'));
+    tonspur.configure({
+      codec: 'mp4a.40.2',
+      sampleRate: RATE,
+      numberOfChannels: 1,
+      bitrate: 128e3,
+    });
+    for (let i = 0; i < klang.length; i += 1024) {
+      const data = klang.slice(i, i + 1024);
+      const stueck = new AudioData({
+        format: 'f32-planar',
+        sampleRate: RATE,
+        numberOfFrames: data.length,
+        numberOfChannels: 1,
+        timestamp: Math.round((i / RATE) * 1e6),
+        data,
+      });
+      tonspur.encode(stueck);
+      stueck.close();
+    }
+    await tonspur.flush();
+
+    // Bild: 30 Bilder in der Sekunde, jedes zeigt den letzten Stand
+    const bildspur = new VideoEncoder(nimm('bild'));
+    bildspur.configure({
+      codec: 'avc1.640028',
+      width: 1920,
+      height: 1080,
+      framerate: 30,
+      bitrate: 4e6,
+      latencyMode: 'realtime',
+      avc: { format: 'avc' },
+    });
+    const lade = async (i) =>
+      createImageBitmap(await (await fetch(`bild/${i}.jpg`)).blob(), {
+        resizeWidth: 1920,
+        resizeHeight: 1080,
+      });
+    let i = 0;
+    let bild = await lade(0);
+    for (let n = 0; n < anzahl && !fehler; n++) {
+      let neu = i;
+      while (neu + 1 < plan.bilder.length && plan.bilder[neu + 1] <= n / 30) neu++;
+      if (neu !== i) {
+        bild.close();
+        bild = await lade((i = neu));
+      }
+      const rahmen = new VideoFrame(bild, { timestamp: Math.round((n / 30) * 1e6) });
+      bildspur.encode(rahmen, { keyFrame: n % 60 === 0 });
+      rahmen.close();
+      while (bildspur.encodeQueueSize > 8 && !fehler) await new Promise((r) => setTimeout(r, 2));
+    }
+    await bildspur.flush();
+    if (fehler) throw fehler;
+    if (spuren.bild.length !== anzahl) {
+      throw new Error(`${anzahl - spuren.bild.length} Bilder fehlen im Video`);
+    }
+    // Zuerst liegt der ganze Ton, dann das ganze Bild
+    const kopf = new TextEncoder().encode(JSON.stringify({ spuren, angaben }));
+    const laenge = new Uint8Array(new Uint32Array([kopf.length]).buffer);
+    await fetch('fertig', { method: 'POST', body: new Blob([laenge, kopf, ...teile]) });
+  };
+</script>

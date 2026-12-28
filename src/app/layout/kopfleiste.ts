@@ -1,6 +1,7 @@
+import { Location } from '@angular/common';
 import { Component, DestroyRef, inject, input, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { Navigation, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import {
   LucideCalendarPlus,
   LucideChevronLeft,
@@ -49,7 +50,7 @@ import { SucheService } from './suche.service';
     <nav [class.mit-oberseite]="oberseite()" [attr.aria-label]="'Du bist hier' | t">
       <svg class="seitensymbol" [lucideIcon]="icon()"></svg>
       @if (oberseite(); as o) {
-        <a [routerLink]="o.link">
+        <a [href]="adresse(o.link)" (click)="zurueck($event, o.link)">
           <svg class="zurueck" lucideChevronLeft></svg>
           {{ o.text | t }}
         </a>
@@ -124,6 +125,16 @@ import { SucheService } from './suche.service';
       font-weight: 600;
       color: var(--text);
     }
+    /* Ein langer Name liefe sonst unter die Knöpfe. Ganz steht er darunter als Überschrift. */
+    .mit-oberseite > * {
+      flex: none;
+    }
+    .mit-oberseite span {
+      flex: 0 1 auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .aktionen {
       display: flex;
       flex: none;
@@ -139,7 +150,8 @@ import { SucheService } from './suche.service';
       display: none;
     }
     @media (max-width: 1023px) {
-      .menue-knopf {
+      .menue-knopf,
+      .such-knopf {
         display: inline-flex;
       }
     }
@@ -153,9 +165,6 @@ import { SucheService } from './suche.service';
       .menue-knopf,
       .aktionen span {
         display: none;
-      }
-      .such-knopf {
-        display: inline-flex;
       }
       .aktionen .knopf {
         width: 48px;
@@ -181,6 +190,8 @@ import { SucheService } from './suche.service';
 export class Kopfleiste {
   private readonly termine = inject(TerminOeffner);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
   protected readonly menue = inject(MenueZustand);
   protected readonly suche = inject(SucheService);
   readonly icon = input.required<LucideIcon>();
@@ -190,6 +201,34 @@ export class Kopfleiste {
   readonly terminVorgabe = input<Partial<NeuerTermin>>({});
   /** Ein neuer Termin ist gespeichert. Seiten, die Termine zeigen, laden dann neu. */
   readonly terminAngelegt = output();
+
+  protected adresse(link: string): string {
+    return this.location.prepareExternalUrl(link);
+  }
+
+  /**
+   * Kam man von dort, geht es im Verlauf zurück: Der Browser stellt Suche und Stelle wieder her.
+   * Mit Strg, Umschalt oder der mittleren Taste bleibt es ein normaler Link.
+   */
+  protected zurueck(e: MouseEvent, link: string): void {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (this.kamVon(link)) this.location.back();
+    else this.router.navigateByUrl(link, { info: 'zurueck' });
+  }
+
+  private kamVon(link: string): boolean {
+    const letzte = this.router.lastSuccessfulNavigation();
+    const pfad = (navigation: Navigation | null | undefined) =>
+      navigation?.finalUrl && this.router.serializeUrl(navigation.finalUrl).split(/[?#]/)[0];
+    // Im Chat liegen Liste und Unterhaltung auf demselben Pfad, davor kann eine andere offen sein.
+    return (
+      letzte?.trigger === 'imperative' &&
+      !letzte.extras.replaceUrl &&
+      pfad(letzte) !== link &&
+      pfad(letzte.previousNavigation) === link
+    );
+  }
 
   protected neuerTermin(): void {
     this.termine

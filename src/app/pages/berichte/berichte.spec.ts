@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { provideMockServices } from '../../core/mock/mock-services';
 import { ARTEN, SOURCES, TOPICS } from '../../core/models';
 import { AuthService, Statistik, StatsService } from '../../core/services';
@@ -60,6 +60,53 @@ describe('Zahlen und Listen', () => {
     expect((await zeige(Berichte)).textContent).toContain('Als CSV exportieren');
   });
 
+  it('zeigt den Export erst mit den Zahlen oder nach einem Ausfall', async () => {
+    richte(NULLEN);
+    const antwort = new Subject<Statistik>();
+    const overview = vi.spyOn(TestBed.inject(StatsService), 'overview').mockReturnValue(antwort);
+    const fixture = TestBed.createComponent(Berichte);
+    const seite: HTMLElement = fixture.nativeElement;
+    await fixture.whenStable();
+    expect(seite.textContent).toContain('Wird geladen …');
+    expect(seite.textContent).not.toContain('Als CSV exportieren');
+
+    antwort.complete(); // Ausfall
+    await fixture.whenStable();
+    expect(seite.textContent).toContain('Das konnte nicht geladen werden.');
+    expect(seite.textContent).toContain('Als CSV exportieren');
+    expect(overview).toHaveBeenCalledTimes(1);
+  });
+
+  it('meldet sofort, wenn „Bis“ vor „Von“ liegt', async () => {
+    richte(NULLEN);
+    const seite = await zeige(Berichte);
+    const von = seite.querySelector<HTMLInputElement>('app-textfeld input')!;
+    von.value = '31.12.2026';
+    von.dispatchEvent(new Event('input'));
+    await new Promise((weiter) => setTimeout(weiter));
+    expect(seite.textContent).toContain('„Bis“ liegt vor „Von“');
+  });
+
+  it('vergleicht überall in Prozent mit dem Vorjahr', async () => {
+    richte({
+      ...NULLEN,
+      beitraege: 107,
+      beitraegeVorjahr: 100,
+      neue: 94,
+      neueVorjahr: 100,
+      beratungen: 5,
+      beratungenVorjahr: 5,
+    });
+    const zusaetze = [...(await zeige(Berichte)).querySelectorAll('app-kennzahlen .zusatz')].map(
+      (z) => z.textContent.trim().replace(/\s/g, ' '),
+    );
+    expect(zusaetze.slice(1)).toEqual([
+      '7 % mehr als am 10.12.2025',
+      '6 % weniger als am 10.12.2025',
+      'Gleich viel wie am 10.12.2025',
+    ]);
+  });
+
   it('kommt in den Berichten mit lauter Nullen zurecht', async () => {
     richte(NULLEN);
     const seite = await zeige(Berichte);
@@ -68,10 +115,25 @@ describe('Zahlen und Listen', () => {
     expect(seite.textContent).toContain('Noch keine Angaben');
   });
 
+  it('zeigt die vier Kennzahlen oben in den Berichten und nicht mehr auf der Übersicht', async () => {
+    richte({ ...NULLEN, mitglieder: 8742 });
+    const overview = vi.spyOn(TestBed.inject(StatsService), 'overview');
+    const uebersicht = await zeige(Uebersicht);
+    expect(uebersicht.querySelector('app-kennzahlen')).toBeNull();
+    expect(overview).not.toHaveBeenCalled();
+
+    const berichte = await zeige(Berichte);
+    expect(overview).toHaveBeenCalledTimes(1);
+    expect(berichte.querySelectorAll('app-kennzahlen li')).toHaveLength(4);
+    expect(berichte.querySelector('app-auswertungen > :first-child')!.textContent).toContain(
+      '8.742',
+    );
+  });
+
   it('nennt ohne Vorjahr keinen Prozentwert', async () => {
     richte({ ...NULLEN, beitraege: 59, beratungen: 1 });
-    const seite = await zeige(Uebersicht);
-    const kacheln = seite.querySelector('.kennzahlen')!.textContent;
+    const seite = await zeige(Berichte);
+    const kacheln = seite.querySelector('app-kennzahlen')!.textContent;
     expect(kacheln).not.toMatch(/NaN|Infinity|%/);
     expect(kacheln).toContain('Bis 10.12.2025 noch nichts');
   });

@@ -14,11 +14,13 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { Dialog } from '@angular/cdk/dialog';
 import { Router } from '@angular/router';
 import {
+  LucideArrowDown,
   LucideMessageSquare,
   LucidePanelLeftClose,
   LucidePanelLeftOpen,
   LucidePencil,
   LucidePlus,
+  LucideUserPlus,
   LucideUsers,
 } from '@lucide/angular';
 import {
@@ -48,10 +50,10 @@ import { Ladefehler } from '../../shared/ladefehler';
 import { MeldungService } from '../../shared/meldung';
 import { NachrichtenStand } from '../../shared/nachrichten-stand';
 import { Ungelesen } from '../../shared/ungelesen';
-import { NeueUnterhaltungDialog, UnterhaltungDaten } from './neue-unterhaltung-dialog';
+import { NeueUnterhaltungDialog, UnterhaltungDaten, dialogTitel } from './neue-unterhaltung-dialog';
 import { Schreibfeld } from './schreibfeld';
 import { Verlauf } from './verlauf';
-import { auszug } from './verweis';
+import { auszug, kurzesDatum } from './verweis';
 
 const vorname = (name: string): string => name.split(' ')[0];
 
@@ -95,10 +97,12 @@ function dazugekommen(
     Verlauf,
     Schreibfeld,
     TPipe,
+    LucideArrowDown,
     LucidePanelLeftClose,
     LucidePanelLeftOpen,
     LucidePencil,
     LucidePlus,
+    LucideUserPlus,
     LucideUsers,
   ],
   host: {
@@ -235,17 +239,22 @@ export class Nachrichten {
   }
 
   protected auszug(u: Unterhaltung): string {
+    const t = (text: string) => this.sprache.t(text);
+    const entwurf = this.stand.entwuerfe().get(u.id);
+    if (entwurf?.text.trim() && u.id !== this.offene()?.id) {
+      return this.sprache.satz('entwurf', { text: auszug(entwurf, t) });
+    }
     if (!u.letzte) return this.sprache.t('Noch keine Nachrichten');
     const { vonId, von } = u.letzte;
     const wer = vonId === this.ich ? this.sprache.t('Du') : u.art === 'direkt' ? '' : vorname(von);
-    return (wer && `${wer}: `) + auszug(u.letzte, (text) => this.sprache.t(text));
+    return (wer && `${wer}: `) + auszug(u.letzte, t);
   }
 
   protected zeit({ letzte }: Unterhaltung): string {
     if (!letzte) return '';
     if (letzte.datum === heute()) return letzte.zeit;
     if (letzte.datum === plusTage(heute(), -1)) return this.sprache.t('Gestern');
-    return letzte.datum.slice(0, 6);
+    return kurzesDatum(letzte.datum, this.sprache);
   }
 
   protected async oeffne(id: string): Promise<void> {
@@ -269,6 +278,7 @@ export class Nachrichten {
     });
   }
 
+  /** Alle in der Gruppe dürfen Personen hinzufügen. Der Dialog zeigt nur, was man darf. */
   protected gruppeAendern(gruppe: Unterhaltung): void {
     const vorher = { name: gruppe.name, personen: gruppe.personen.map((p) => p.id) };
     this.dialogFuer({
@@ -315,7 +325,7 @@ export class Nachrichten {
       .open<Unterhaltung>(NeueUnterhaltungDialog, {
         ...DIALOG,
         autoFocus: 'input',
-        ariaLabel: this.sprache.t(data.gruppe ? 'Gruppe ändern' : 'Neue Unterhaltung'),
+        ariaLabel: this.sprache.t(dialogTitel(data.gruppe)),
         data,
       })
       .closed.pipe(takeUntilDestroyed(this.destroyRef));

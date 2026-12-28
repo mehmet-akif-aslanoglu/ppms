@@ -2,7 +2,10 @@ import { parseDatum } from './datum';
 
 export const nurZiffern = (text: string): string => text.replace(/\D/g, '');
 
-const hatZehnZiffern = (svn: string): boolean => /^\d{10}$/.test(svn.replace(/\s/g, ''));
+/** Was beim Abschreiben oft zwischen den Ziffern steht: Leerzeichen, Punkt, Schräg- und Bindestrich. */
+const ohneTrenner = (svn: string): string => svn.replace(/[\s./-]/g, '');
+
+const hatZehnZiffern = (svn: string): boolean => /^\d{10}$/.test(ohneTrenner(svn));
 
 /**
  * Prüft die Sozialversicherungsnummer: Sie hat 10 Ziffern. Gibt die Fehlermeldung zurück oder null,
@@ -25,17 +28,16 @@ export function passtZumGeburtsdatum(svn: string, geburt: string): boolean {
   return nurZiffern(svn).slice(4) === ttmmjj;
 }
 
-/** „1237010180“ wird zu „1237 010180“. Unvollständige Eingaben bleiben, wie sie sind. */
+/** „1237010180“ und „1237-010180“ werden zu „1237 010180“. Unvollständige Eingaben bleiben, wie sie sind. */
 export function formatSvn(svn: string): string {
-  const ziffern = svn.replace(/\s/g, '');
+  const ziffern = ohneTrenner(svn);
   return /^\d{10}$/.test(ziffern) ? `${ziffern.slice(0, 4)} ${ziffern.slice(4)}` : svn;
 }
 
 /** Setzt beim Tippen das Leerzeichen: Nach vier Ziffern geht es mit dem Geburtsdatum weiter. */
 export const leerzeichenBeimTippen = (svn: string): string =>
-  svn
-    .replace(/\s{2,}/g, ' ') // Wer es selbst tippt, hat es sonst doppelt.
-    .replace(/^(\d{4})(?!\s)/, '$1 ');
+  // Wer es selbst tippt, hat es sonst doppelt.
+  ohneTrenner(svn).replace(/^\d{4}/, '$& ');
 
 /** Gewichte für die Prüfziffer. Sie ist selbst die 4. Ziffer und zählt nicht mit. */
 const GEWICHTE = [3, 7, 9, 0, 5, 8, 4, 2, 1, 6];

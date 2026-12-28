@@ -1,5 +1,5 @@
-import { einJahrSpaeter, formatDatum, liegtZwischen, parseDatum } from './datum';
-import { heute } from './heute';
+import { einJahrSpaeter, formatDatum, liegtZwischen, parseDatum, sortierwert } from './datum';
+import { heute, jetzt } from './heute';
 import { Berater, Sperre, Tagesplan, Termin } from './models';
 
 /** Regeln für Termine: Öffnungszeiten, Dienstplan und freie Zeiten. Uhrzeiten haben das Format HH:MM. */
@@ -143,6 +143,23 @@ export function nebeneinander<T extends Zeitspanne>(termine: T[]): Platz<T>[] {
   abschliessen();
   return fertig;
 }
+
+// ---------- Anwesenheit ----------
+
+/** Ab dem Beginn lässt sich eintragen, ob jemand gekommen ist. */
+export const hatBegonnen = (t: Pick<Termin, 'datum' | 'von'>): boolean =>
+  sortierwert(t.datum) + t.von <= sortierwert(heute()) + jetzt();
+
+/** Ab so vielen steht ein Hinweis in der Akte und beim Anlegen. Gesperrt wird nur von Hand. */
+export const ZU_OFT = 3;
+
+/** Wie oft jemand in den letzten 12 Monaten nicht erschienen ist. */
+export const nichtErschienen = (termine: Pick<Termin, 'datum' | 'anwesenheit'>[]): number =>
+  termine.filter(
+    (t) =>
+      t.anwesenheit === 'Nicht erschienen' &&
+      sortierwert(einJahrSpaeter(t.datum)) >= sortierwert(heute()),
+  ).length;
 
 // ---------- Tage ----------
 

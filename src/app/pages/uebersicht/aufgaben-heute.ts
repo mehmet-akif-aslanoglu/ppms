@@ -1,8 +1,9 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, ElementRef, Injector, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
 import { AufgabeZeile } from '../../shared/aufgabe-zeile';
 import { AufgabenStand } from '../../shared/aufgaben-stand';
+import { fokusAuf } from '../../shared/fokus';
 import { AufgabeOeffner } from '../aufgaben/aufgabe-oeffner';
 
 /** Mehr Zeilen stehen nicht auf der Startseite. */
@@ -15,11 +16,15 @@ const MAX_AUFGABEN = 5;
   template: `
     @if (stand.darf() && stand.offene()) {
       <section class="karte">
-        <h2>{{ 'Aufgaben für heute' | t }}</h2>
+        <h2 tabindex="-1">{{ 'Aufgaben für heute' | t }}</h2>
         <ul>
           @for (a of gezeigt(); track a.id) {
             <li>
-              <app-aufgabe-zeile [aufgabe]="a" (bearbeiten)="oeffner.oeffne({ aufgabe: a })" />
+              <app-aufgabe-zeile
+                [aufgabe]="a"
+                (bearbeiten)="oeffner.oeffne({ aufgabe: a })"
+                (abgehakt)="fokusNach($index)"
+              />
             </li>
           } @empty {
             <li class="leer">{{ 'Heute ist nichts fällig' | t }}</li>
@@ -57,8 +62,18 @@ const MAX_AUFGABEN = 5;
   `,
 })
 export class AufgabenHeute {
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly stand = inject(AufgabenStand);
   protected readonly oeffner = inject(AufgabeOeffner);
   protected readonly gezeigt = computed(() => this.stand.faellig().slice(0, MAX_AUFGABEN));
   protected readonly weitere = computed(() => this.stand.faellig().length - this.gezeigt().length);
+
+  /** Die abgehakte Zeile verschwindet, an ihrer Stelle steht dann die nächste Aufgabe. */
+  protected fokusNach(index: number): void {
+    fokusAuf(this.injector, () => {
+      const haken = [...this.host.querySelectorAll<HTMLElement>('input[type=checkbox]')];
+      return haken[index] ?? haken.at(-1) ?? this.host.querySelector<HTMLElement>('h2');
+    });
+  }
 }

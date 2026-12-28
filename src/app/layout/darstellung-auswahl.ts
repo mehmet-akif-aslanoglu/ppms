@@ -11,7 +11,12 @@ import { MenueZustand } from './menue-zustand';
   selector: 'app-darstellung-dialog',
   imports: [DialogRahmen, TPipe],
   template: `
-    <app-dialog-rahmen titel="Darstellung" (speichern)="ref.close(true)">
+    <!-- Ohne „Speichern“ gilt wieder die bisherige Wahl, es geht nichts Getipptes verloren. -->
+    <app-dialog-rahmen
+      titel="Darstellung"
+      [fragtVorVerwerfen]="false"
+      (speichern)="ref.close(true)"
+    >
       <fieldset class="feld">
         <legend>{{ 'Farbe' | t }}</legend>
         <div class="auswahl farben">
@@ -92,7 +97,7 @@ import { MenueZustand } from './menue-zustand';
       font-weight: 600;
     }
     input:focus-visible + span {
-      outline: 3px solid var(--accent-bright);
+      outline: 3px solid var(--fokus);
       outline-offset: 2px;
     }
     /* Eine kleine Seite in den Farben der Variante */
@@ -143,10 +148,11 @@ export class DarstellungAuswahl {
   oeffne(): void {
     const farbe = this.darstellung.farbe();
     const schrift = this.darstellung.schrift();
-    this.menue.schliesse();
+    const menueKnopf = this.menue.schliesse(false);
     this.dialog
       .open<boolean>(DarstellungDialog, {
         ...DIALOG,
+        restoreFocus: menueKnopf ?? DIALOG.restoreFocus,
         autoFocus: 'input:checked',
         ariaLabel: this.sprache.t('Darstellung'),
       })

@@ -53,12 +53,61 @@ describe('Verlauf', () => {
     // Nur die zwei eigenen haben einen Knopf.
     expect(seite.querySelectorAll('.loeschen')).toHaveLength(2);
 
-    knopf(seite, 'Nachricht löschen').click();
+    seite.querySelector<HTMLButtonElement>('.loeschen')!.click();
     await fixture.whenStable();
     expect(loeschen).not.toHaveBeenCalled();
     knopf(document.querySelector('app-rueckfrage-dialog')!, 'Löschen').click();
     await fixture.whenStable();
     expect(loeschen).toHaveBeenCalledWith('u3-2');
+  });
+
+  it('nennt mehrere Nachrichten hintereinander nur einmal, bis eine Pause dazwischen liegt', async () => {
+    const { fixture, seite } = await zeige('u3');
+    const [vorlage] = (await firstValueFrom(chat.nachrichten('u3', 100))).nachrichten;
+    const n = (id: string, zeit: string, vonId = 'p2', datum = '09.12.2026') => ({
+      ...vorlage,
+      id,
+      zeit,
+      vonId,
+      datum,
+    });
+    fixture.componentRef.setInput('nachrichten', [
+      n('a', '09:00'),
+      n('b', '09:05'),
+      n('c', '09:11'),
+      n('d', '09:12', 'p3'),
+      n('e', '09:12', 'p3', '10.12.2026'),
+    ]);
+    await fixture.whenStable();
+    const zeilen = [...seite.querySelectorAll('.nachricht')];
+    expect(zeilen.map((z) => z.classList.contains('folge'))).toEqual([
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(zeilen.map((z) => !!z.querySelector('app-avatar'))).toEqual([
+      true,
+      false,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it('zeigt „Löschen“ nach dem Antippen der eigenen Nachricht, bei fremden nicht', async () => {
+    const { fixture, seite } = await zeige('u3');
+    const tippeAn = async (wahl: string) => {
+      seite.querySelector<HTMLElement>(`${wahl} .blase`)!.click();
+      await fixture.whenStable();
+    };
+    await tippeAn('.nachricht:not(.eigene)');
+    expect(seite.querySelector('.gewaehlt')).toBeNull();
+    await tippeAn('.eigene');
+    expect(seite.querySelectorAll('.eigene.gewaehlt')).toHaveLength(1);
+    await tippeAn('.eigene');
+    expect(seite.querySelector('.gewaehlt')).toBeNull();
   });
 
   it('bietet Ältere nur an, wenn es welche gibt', async () => {

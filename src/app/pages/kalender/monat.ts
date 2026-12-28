@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, output } from '@angular/core';
+import { sortierwert } from '../../core/datum';
 import { heute } from '../../core/heute';
 import { Leistung, NeuerTermin, Sperre, Tagesplan, Termin } from '../../core/models';
 import {
@@ -83,8 +84,9 @@ export class Monat {
       imMonat: datum.slice(3) === this.datum().slice(3),
       istHeute: datum === heute(),
       buchbar,
-      // Montag und Sonntag sind getönt, Mitarbeiter:innen können dort trotzdem Termine anlegen.
-      ruhig: !buchbar || !istOeffnungstag(datum),
+      // Getönt ist, was geschlossen ist. Montag und Sonntag lassen sich trotzdem Termine anlegen.
+      ruhig: !!voll || !istOeffnungstag(datum),
+      vorbei: sortierwert(datum) < sortierwert(heute()),
       sperre: (voll ? [voll] : sperren).map((s) => this.sperrText(s)).join(', '),
       sperrHinweis: sperren.map((s) => this.sperrHinweis(s)).join('\n'),
       anzahl: termine.length,
@@ -103,13 +105,13 @@ export class Monat {
   }
 
   private sperrText(s: Sperre): string {
-    const text = s.notiz || this.sprache.t(s.grund);
+    const text = this.sprache.t(s.notiz || s.grund);
     return s.zeit ? `${s.zeit.von}–${s.zeit.bis} ${text}` : text;
   }
 
   private sperrHinweis(s: Sperre): string {
     const grund = this.sprache.t(s.grund);
-    const text = s.notiz ? `${grund}: ${s.notiz}` : grund;
+    const text = s.notiz ? `${grund}: ${this.sprache.t(s.notiz)}` : grund;
     return s.zeit ? `${s.zeit.von}–${s.zeit.bis} ${text}` : text;
   }
 

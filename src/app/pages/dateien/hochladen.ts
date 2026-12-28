@@ -85,7 +85,12 @@ export class Hochladen {
     }
     this.stand.set(null);
     // Sonst würde es den Grund eines Fehlers überdecken.
-    if (!this.gescheitert) this.meldung.zeige('Gespeichert');
+    if (!this.gescheitert) {
+      this.meldung.zeige({
+        satz: gesamt === 1 ? 'dateienHochgeladenEins' : 'dateienHochgeladen',
+        werte: { n: gesamt },
+      });
+    }
     this.gescheitert = false;
   }
 }

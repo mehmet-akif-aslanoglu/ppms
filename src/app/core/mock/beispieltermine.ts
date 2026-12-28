@@ -1,5 +1,6 @@
 /** Die Leistungen des Vereins, dazu erfundene Termine und ein erfundener Dienstplan, passend zum festen Datum in heute.ts (Donnerstag, 10.12.2026). */
 import {
+  Anwesenheit,
   Dienst,
   LEISTUNGSGRUPPEN,
   Leistung,
@@ -39,16 +40,16 @@ type Zeile = [
   beraterId: string,
   wer: number | string,
   notiz: string,
-  status?: TerminStatus,
+  status?: TerminStatus | Anwesenheit,
 ];
 // Vier Termine liegen als Ausnahme außerhalb der Öffnungszeit: am 10.12. um 15 Uhr, am 12.12. um 9 Uhr,
 // am Montag, 14.12., und am 16.12. um 13 Uhr.
 // prettier-ignore
 const ZEILEN: Zeile[] = [
-  ['12.11.2026', '10:00', 'l8', '', 200716, ''],
-  ['03.12.2026', '09:00', 'l4', TANER, 200716, 'Unterlagen fehlen noch'],
-  ['05.12.2026', '10:00', 'l1', '', 207312, ''],
-  ['05.12.2026', '10:20', 'l3', '', 206327, ''],
+  ['12.11.2026', '10:00', 'l8', '', 200716, '', 'Erschienen'],
+  ['03.12.2026', '09:00', 'l4', TANER, 200716, 'Unterlagen fehlen noch', 'Erschienen'],
+  ['05.12.2026', '10:00', 'l1', '', 207312, '', 'Erschienen'],
+  ['05.12.2026', '10:20', 'l3', '', 206327, '', 'Nicht erschienen'],
   ['05.12.2026', '13:00', 'l10', '', 203294, 'Schreiben vom Gericht mitbringen'],
   ['09.12.2026', '09:00', 'l8', '', 206845, ''],
   ['09.12.2026', '09:30', 'l1', '', 204871, ''],
@@ -76,6 +77,9 @@ const ZEILEN: Zeile[] = [
   ['15.12.2026', '10:00', 'l4', TANER, 200716, 'Fehlende Unterlagen mitbringen'],
   ['16.12.2026', '09:00', 'l1', '', 204871, '', 'Abgesagt'],
   ['16.12.2026', '13:00', 'l10', '', 200985, ''],
+  // Stehen am Ende, weil Nachrichten auf die Nummern der Termine davor verweisen.
+  ['06.10.2026', '10:00', 'l3', '', 206327, '', 'Nicht erschienen'],
+  ['10.11.2026', '10:00', 'l3', '', 206327, '', 'Nicht erschienen'],
 ];
 
 export const TERMINE: Termin[] = ZEILEN.map(
@@ -93,7 +97,8 @@ export const TERMINE: Termin[] = ZEILEN.map(
       name: member ? memberName(member) : String(wer),
       telefon: '',
       notiz,
-      status,
+      status: status === 'Abgesagt' ? 'Abgesagt' : 'Geplant',
+      anwesenheit: status === 'Geplant' || status === 'Abgesagt' ? '' : status,
     };
   },
 );

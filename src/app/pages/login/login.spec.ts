@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
+import { Anmeldeziel } from '../../core/anmeldeziel';
 import { AuthService } from '../../core/services';
 import { Login } from './login';
 
@@ -19,14 +20,42 @@ describe('Login', () => {
     absenden();
     absenden();
     expect(login).toHaveBeenCalledTimes(1);
+    await fixture.whenStable();
+    const knopf = seite.querySelector('button[type=submit]')!;
+    expect(knopf.textContent).toContain('Wird angemeldet …');
+    expect(knopf.getAttribute('aria-disabled')).toBe('true');
 
     antwort.next('falsch');
     antwort.complete();
     await fixture.whenStable();
     expect(seite.textContent).toContain('Benutzername oder Passwort stimmt nicht');
+    expect(knopf.textContent).toContain('Anmelden');
+    expect(knopf.getAttribute('aria-disabled')).toBeNull();
+    // Das falsche Passwort ist markiert und lässt sich gleich überschreiben.
+    const passwort = seite.querySelector<HTMLInputElement>('input[type=password]')!;
+    expect(document.activeElement).toBe(passwort);
+    expect(passwort.selectionEnd! - passwort.selectionStart!).toBe(passwort.value.length);
 
     absenden();
     expect(login).toHaveBeenCalledTimes(2);
+  });
+
+  it('führt einmal dorthin, wo man hinwollte, danach wieder zur Übersicht', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { login: () => of('angemeldet') } },
+      ],
+    });
+    const gehe = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    TestBed.inject(Anmeldeziel).merke('/kalender?datum=15.12.2026');
+    for (const ziel of ['/kalender?datum=15.12.2026', '/']) {
+      const fixture = TestBed.createComponent(Login);
+      await fixture.whenStable();
+      fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
+      expect(gehe).toHaveBeenLastCalledWith(ziel);
+      fixture.destroy();
+    }
   });
 
   it('fragt nach dem Code und löst ihn ein, auch mit eingefügten Leerzeichen', async () => {

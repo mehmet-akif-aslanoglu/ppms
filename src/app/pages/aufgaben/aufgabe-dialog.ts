@@ -1,20 +1,22 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, Injector, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn } from '@angular/forms';
 import { LucideTrash2, LucideX } from '@lucide/angular';
-import { map, of, switchMap } from 'rxjs';
+import { map } from 'rxjs';
 import { formatDatum, parseDatum } from '../../core/datum';
-import { Member, NeueAufgabe, memberKey, memberName, memberNr } from '../../core/models';
-import { AufgabenService, AuthService, MemberService } from '../../core/services';
+import { Member, NeueAufgabe, memberKey, memberName } from '../../core/models';
+import { AufgabenService, MemberService } from '../../core/services';
 import { TPipe } from '../../i18n/pipes';
-import { SpracheService } from '../../i18n/sprache.service';
 import { AufgabenStand } from '../../shared/aufgaben-stand';
-import { DIALOG, DialogRahmen, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
+import { DialogRahmen } from '../../shared/dialoge';
+import { fokusAuf } from '../../shared/fokus';
 import { MeldungService } from '../../shared/meldung';
+import { MitgliedSuche } from '../../shared/mitglied-suche';
 import { datumGueltig, fehler, pflicht } from '../../shared/pruefungen';
 import { speicherer } from '../../shared/speicherer';
 import { Textfeld } from '../../shared/textfeld';
+import { AufgabeLoescher } from './aufgabe-loescher';
 import type { AufgabeDialogDaten } from './aufgabe-oeffner';
 
 const datumOderLeer: ValidatorFn = (control) => (control.value ? datumGueltig(control) : null);
@@ -22,10 +24,19 @@ const datumOderLeer: ValidatorFn = (control) => (control.value ? datumGueltig(co
 /** Aufgabe anlegen, bearbeiten oder löschen. Schließt mit true, wenn gespeichert wurde. */
 @Component({
   selector: 'app-aufgabe-dialog',
-  imports: [ReactiveFormsModule, DialogRahmen, Textfeld, TPipe, LucideTrash2, LucideX],
+  imports: [
+    ReactiveFormsModule,
+    DialogRahmen,
+    MitgliedSuche,
+    Textfeld,
+    TPipe,
+    LucideTrash2,
+    LucideX,
+  ],
   template: `
     <app-dialog-rahmen
-      [titel]="aufgabe ? 'Aufgabe bearbeiten' : 'Aufgabe anlegen'"
+      [titel]="aufgabe ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'"
+      [speichert]="einmal.laeuft()"
       (speichern)="speichern()"
     >
       <div class="feld-raster">
@@ -34,6 +45,7 @@ const datumOderLeer: ValidatorFn = (control) => (control.value ? datumGueltig(co
           label="Aufgabe"
           [control]="form.controls.text"
           [hoechstens]="200"
+          [rechtschreibung]="true"
         />
         <div class="feld">
           <label for="fuer">{{ 'Für wen' | t }}</label>
@@ -44,7 +56,12 @@ const datumOderLeer: ValidatorFn = (control) => (control.value ? datumGueltig(co
             }
           </select>
         </div>
-        <app-textfeld label="Bis wann" art="datum" [control]="form.controls.bis" />
+        <app-textfeld
+          label="Bis wann"
+          art="datum"
+          ergaenzeJahr="naechstes"
+          [control]="form.controls.bis"
+        />
 
         @if (mitglied(); as m) {
           <div class="feld breit">
@@ -56,28 +73,21 @@ const datumOderLeer: ValidatorFn = (control) => (control.value ? datumGueltig(co
                 class="knopf still nur-icon"
                 [attr.aria-label]="'Anderes Mitglied wählen' | t"
                 [title]="'Anderes Mitglied wählen' | t"
-                (click)="mitglied.set(null)"
+                (click)="entferne()"
               >
                 <svg lucideX></svg>
               </button>
             </div>
           </div>
         } @else {
-          <div class="breit person">
-            <app-textfeld label="Mitglied" platzhalter="Optional" [control]="suche" />
-            @if (treffer().length) {
-              <ul [attr.aria-label]="'Mitglieder' | t">
-                @for (m of treffer(); track m.year + '-' + m.num) {
-                  <li>
-                    <button type="button" (click)="waehle(m)">
-                      <strong>{{ mitgliedName(m) }}</strong>
-                      <span class="klein">{{ nr(m) }}</span>
-                    </button>
-                  </li>
-                }
-              </ul>
-            }
-          </div>
+          <app-mitglied-suche
+            class="breit"
+            label="Mitglied"
+            platzhalter="Optional"
+            [control]="suche"
+            [anzahl]="4"
+            (gewaehlt)="waehle($event)"
+          />
         }
 
         <div class="feld breit">
@@ -98,31 +108,26 @@ const datumOderLeer: ValidatorFn = (control) => (control.value ? datumGueltig(co
       </div>
     </app-dialog-rahmen>
   `,
-  // Mitgliedersuche und der rote Knopf sehen aus wie im Termin-Dialog.
+  // Das gewählte Mitglied und der rote Knopf sehen aus wie im Termin-Dialog.
   styleUrl: '../kalender/termin-dialog.css',
 })
 export class AufgabeDialog {
   private readonly ref = inject<DialogRef<boolean>>(DialogRef);
-  private readonly dialog = inject(Dialog);
   private readonly aufgaben = inject(AufgabenService);
   private readonly members = inject(MemberService);
   private readonly stand = inject(AufgabenStand);
   private readonly meldung = inject(MeldungService);
-  private readonly sprache = inject(SpracheService);
-  private readonly sitzung = inject(AuthService).sitzung();
+  private readonly loescher = inject(AufgabeLoescher);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly daten = inject<AufgabeDialogDaten>(DIALOG_DATA);
 
   protected readonly aufgabe = this.daten.aufgabe;
-  protected readonly nr = memberNr;
-  protected readonly mitgliedName = memberName;
-  protected readonly darfLoeschen =
-    !!this.aufgabe &&
-    (this.aufgabe.angelegtVonId === this.sitzung?.id ||
-      !!this.sitzung?.rechte.includes('fremdes_loeschen'));
+  protected readonly darfLoeschen = !!this.aufgabe && this.stand.darfLoeschen(this.aufgabe);
 
   private readonly fb = inject(NonNullableFormBuilder);
   protected readonly form = this.fb.group({
-    text: [this.aufgabe?.text ?? this.daten.text ?? '', pflicht],
+    text: [this.aufgabe?.text ?? '', pflicht],
     fuerId: this.aufgabe?.fuerId ?? '',
     bis: [this.aufgabe?.bis ?? '', datumOderLeer],
     notiz: this.aufgabe?.notiz ?? '',
@@ -134,13 +139,6 @@ export class AufgabeDialog {
   /** Wer nur tippt und nichts wählt, soll nicht glauben, das Mitglied sei gespeichert. */
   protected readonly suche = this.fb.control('', ({ value }) =>
     value.trim() ? fehler('Bitte ein Mitglied aus der Liste wählen oder das Feld leeren') : null,
-  );
-  protected readonly treffer = toSignal(
-    this.suche.valueChanges.pipe(
-      switchMap((text) => (text.trim().length < 2 ? of([]) : this.members.search(text))),
-      map((mitglieder) => mitglieder.slice(0, 4)),
-    ),
-    { initialValue: [] as Member[] },
   );
 
   /** Eine inzwischen inaktive Person bleibt bei ihrer Aufgabe wählbar. */
@@ -161,11 +159,19 @@ export class AufgabeDialog {
     },
   );
 
-  private readonly einmal = speicherer();
+  protected readonly einmal = speicherer();
+  /** Eigener: Sonst stünde während der Rückfrage schon „Wird gespeichert …“ da. */
+  private readonly einmalLoeschen = speicherer();
 
   protected waehle(m: Member): void {
     this.mitglied.set({ key: memberKey(m), name: memberName(m) });
     this.suche.reset('');
+    fokusAuf(this.injector, () => this.host.querySelector('.gewaehlt button'));
+  }
+
+  protected entferne(): void {
+    this.mitglied.set(null);
+    fokusAuf(this.injector, () => this.host.querySelector('app-mitglied-suche input'));
   }
 
   protected speichern(): void {
@@ -182,35 +188,20 @@ export class AufgabeDialog {
     };
     this.einmal(
       () => (this.aufgabe ? this.aufgaben.update(this.aufgabe.id, neu) : this.aufgaben.create(neu)),
-      () => this.fertig('Aufgabe gespeichert'),
+      () => this.fertig(),
     );
   }
 
   protected loeschen(): void {
-    const { id, text } = this.aufgabe!;
-    const frage: Rueckfrage = {
-      titel: 'Aufgabe löschen?',
-      text: { satz: 'aufgabeLoeschenFrage', werte: { text } },
-      knopf: 'Löschen',
-    };
-    this.dialog
-      .open<boolean>(RueckfrageDialog, {
-        ...DIALOG,
-        data: frage,
-        ariaLabel: this.sprache.t(frage.titel),
-      })
-      .closed.subscribe((ja) => {
-        if (!ja) return;
-        this.einmal(
-          () => this.aufgaben.remove(id),
-          () => this.fertig('Aufgabe gelöscht'),
-        );
-      });
+    this.einmalLoeschen(
+      () => this.loescher.loesche(this.aufgabe!),
+      () => this.ref.close(true),
+    );
   }
 
-  private fertig(text: string): void {
+  private fertig(): void {
     this.stand.neuLaden();
-    this.meldung.zeige(text);
+    this.meldung.zeige('Aufgabe gespeichert');
     this.ref.close(true);
   }
 }

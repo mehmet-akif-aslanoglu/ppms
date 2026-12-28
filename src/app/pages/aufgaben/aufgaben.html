@@ -1,28 +1,15 @@
 <app-kopfleiste titel="Aufgaben" [icon]="icon" />
 
 <div class="seite">
-  <h1>{{ 'Aufgaben' | t }}</h1>
-
-  <form class="karte neu" (submit)="$event.preventDefault(); anlegen()">
-    <div class="feld">
-      <label for="neue-aufgabe">{{ 'Neue Aufgabe' | t }}</label>
-      <input
-        id="neue-aufgabe"
-        class="eingabe"
-        maxlength="200"
-        autocomplete="off"
-        [formControl]="neu"
-      />
+  <header>
+    <h1>{{ 'Aufgaben' | t }}</h1>
+    <div class="seitenknoepfe">
+      <button type="button" class="knopf" (click)="oeffner.oeffne({})">
+        <svg lucidePlus></svg>
+        {{ 'Neue Aufgabe' | t }}
+      </button>
     </div>
-    <button type="submit" class="knopf">
-      <svg lucidePlus></svg>
-      {{ 'Hinzufügen' | t }}
-    </button>
-    <button type="button" class="knopf still" (click)="mitDetails()">
-      <svg lucideListTodo></svg>
-      {{ 'Mit Details' | t }}
-    </button>
-  </form>
+  </header>
 
   <fieldset class="segment">
     <legend class="nur-vorlesen">{{ 'Welche Aufgaben' | t }}</legend>
@@ -41,9 +28,16 @@
 
   @if (liste(); as aufgaben) {
     <section class="karte">
-      <ul>
+      <ul tabindex="-1" [attr.aria-label]="'Aufgaben' | t">
         @for (a of aufgaben; track a.id) {
-          <li><app-aufgabe-zeile [aufgabe]="a" (bearbeiten)="bearbeiten(a)" /></li>
+          <li>
+            <app-aufgabe-zeile
+              [aufgabe]="a"
+              [mitOeffnen]="true"
+              (bearbeiten)="bearbeite(a, $index)"
+              (abgehakt)="merkeZeile(a.id, $index)"
+            />
+          </li>
         } @empty {
           <li class="leer">{{ leer() | t }}</li>
         }
@@ -53,5 +47,9 @@
     @if (filter() === 'erledigt') {
       <app-blaettern [seite]="aktuelleSeite()" [seiten]="seiten()" (wechsel)="blaettere($event)" />
     }
+  } @else if (fehlt()) {
+    <app-ladefehler class="karte" (nochmal)="stand.neuLaden()" />
+  } @else {
+    <app-laedt />
   }
 </div>

@@ -59,6 +59,7 @@ const MAX_TREFFER = 8;
 /** So viele Tage zurück und voraus lassen sich Termine einfügen. */
 const TAGE_ZURUECK = 30;
 const TAGE_VORAUS = 365;
+const UMBRUCH: NachrichtInhalt = { text: '\n', verweise: [] };
 /** So oft lässt sich „Rückgängig“ drücken. */
 const MAX_SCHRITTE = 100;
 
@@ -112,7 +113,11 @@ export class Schreibfeld {
 
   protected readonly inhalt = signal(LEER);
   protected readonly zuLang = computed(() => zuLang(this.inhalt()));
-  protected readonly kannSenden = computed(() => !this.zuLang() && !!this.inhalt().text.trim());
+  protected readonly kannSenden = computed(() => {
+    const text = this.inhalt().text.trim();
+    const nurKnopf = this.durchKnopf() && text.length === 1;
+    return !this.zuLang() && !!text && !nurKnopf;
+  });
   /** Nur für Vorleseprogramme. */
   protected readonly ansage = signal('');
 
@@ -135,7 +140,7 @@ export class Schreibfeld {
   /** Escape gedrückt: Für das / oder \ an dieser Stelle bleibt die Auswahl zu. */
   private abgelehnt: number | null = null;
   /** Das / oder \ kommt vom Knopf und verschwindet beim Abbrechen wieder. */
-  private durchKnopf = false;
+  private readonly durchKnopf = signal(false);
   private cursor = 0;
   /** Das Feld ist gezeichnet. */
   private readonly bereit = signal(false);
@@ -153,7 +158,7 @@ export class Schreibfeld {
 
     const groesse = new ResizeObserver(() => this.platz.set(this.host.offsetTop));
     afterNextRender(() => {
-      const entwurf = this.stand.entwuerfe.get(this.unterhaltung()) ?? LEER;
+      const entwurf = this.stand.entwuerfe().get(this.unterhaltung()) ?? LEER;
       this.zeichne(entwurf, entwurf.text.length);
       this.schritte = [{ inhalt: entwurf, cursor: this.cursor, durch: '' }];
       this.bereit.set(true);
@@ -184,6 +189,14 @@ export class Schreibfeld {
 
   // ---------- Tastatur und Maus ----------
 
+  /**
+   * An Handy und Tablet macht Enter eine neue Zeile, gesendet wird mit dem Knopf. Umschalt+Enter gibt
+   * es dort nicht. Mit einer angesteckten Tastatur sendet Strg+Enter.
+   */
+  protected amHandy(): boolean {
+    return window.matchMedia('(pointer: coarse)').matches;
+  }
+
   protected taste(e: KeyboardEvent): void {
     if (e.isComposing) return;
     const strg = (e.ctrlKey || e.metaKey) && !e.altKey;
@@ -201,7 +214,7 @@ export class Schreibfeld {
     } else if (nimmt && this.gesucht && (anzahl || this.laedt())) {
       this.nimm();
     } else if (e.key === 'Enter') {
-      if (e.shiftKey) this.fuegeEin({ text: '\n', verweise: [] });
+      if (e.shiftKey || (this.amHandy() && !strg)) this.fuegeEin(UMBRUCH);
       else this.sende();
     } else {
       // Pos1 landet sonst hinter einer Marke, die am Anfang der Zeile steht.
@@ -218,10 +231,11 @@ export class Schreibfeld {
 
     if (e.inputType === 'historyUndo') this.gehe(-1);
     else if (e.inputType === 'historyRedo') this.gehe(1);
-    else if (e.inputType === 'insertLineBreak') this.fuegeEin({ text: '\n', verweise: [] });
+    else if (e.inputType === 'insertLineBreak') this.fuegeEin(UMBRUCH);
     // Manche Bildschirmtastaturen melden Enter nur hier.
     else if (e.inputType === 'insertParagraph') {
       if (this.gesucht && (this.auswahl()?.treffer.length || this.laedt())) this.nimm();
+      else if (this.amHandy()) this.fuegeEin(UMBRUCH);
       else this.sende();
     } else if (von === bis && loescht !== undefined && text[loescht] === VERWEIS) {
       this.aendere(loescht, loescht + 1, LEER);
@@ -306,10 +320,12 @@ export class Schreibfeld {
       text: abstand + (art === 'termin' ? '/' : '\\'),
       verweise: [],
     });
-    this.durchKnopf = true;
+    this.durchKnopf.set(true);
   }
 
   protected sende(): void {
+    // Das Zeichen vom Knopf gehört nicht zur Nachricht, solange noch nichts gesucht wurde.
+    if (this.durchKnopf() && !this.gesucht?.suche) this.brichAb();
     if (!this.kannSenden()) return;
     this.schliesse();
     const inhalt = gekuerzt(this.inhalt());
@@ -317,7 +333,7 @@ export class Schreibfeld {
     this.zeichne(LEER, 0);
     this.schritte = [{ inhalt: LEER, cursor: 0, durch: '' }];
     this.schritt = 0;
-    this.stand.entwuerfe.delete(id);
+    this.stand.merkeEntwurf(id, null);
     this.stand
       .senden(id, inhalt)
       .subscribe(() => this.ansage.set(this.sprache.t('Nachricht gesendet')));
@@ -426,7 +442,7 @@ export class Schreibfeld {
   }
 
   private schliesse(): void {
-    this.durchKnopf = false;
+    this.durchKnopf.set(false);
     this.gesucht = null;
     this.terminListe = undefined;
     this.suche.next(null);
@@ -436,7 +452,7 @@ export class Schreibfeld {
   protected brichAb(): void {
     const a = this.gesucht;
     if (!a) return;
-    const nurKnopf = this.durchKnopf && !a.suche;
+    const nurKnopf = this.durchKnopf() && !a.suche;
     this.schliesse();
     if (nurKnopf) this.aendere(a.von, a.von + 1, LEER);
     else this.abgelehnt = a.von;
@@ -471,7 +487,7 @@ export class Schreibfeld {
 
   private merke(durch: string): void {
     const inhalt = this.inhalt();
-    this.stand.entwuerfe.set(this.unterhaltung(), inhalt);
+    this.stand.merkeEntwurf(this.unterhaltung(), inhalt);
     const neu: Schritt = { inhalt, cursor: this.cursor, durch };
     const letzter = this.schritte[this.schritt];
     const amWortende = /\s/.test(inhalt.text[this.cursor - 1] ?? '');
@@ -492,7 +508,7 @@ export class Schreibfeld {
     this.schritt += richtung;
     this.schliesse();
     this.zeichne(schritt.inhalt, schritt.cursor);
-    this.stand.entwuerfe.set(this.unterhaltung(), schritt.inhalt);
+    this.stand.merkeEntwurf(this.unterhaltung(), schritt.inhalt);
   }
 
   // ---------- Das bearbeitbare div ----------
@@ -514,7 +530,7 @@ export class Schreibfeld {
   }
 
   private marke(v: Verweis): HTMLElement {
-    const text = this.sprache.t(verweisText(v));
+    const text = this.sprache.t(verweisText(v, this.sprache));
     const vorlage = v.art === 'termin' ? this.terminVorlage() : this.mitgliedVorlage();
     const marke = vorlage.nativeElement.cloneNode(true) as HTMLElement;
     marke.dataset['verweis'] = `${v.art} ${v.id}`;

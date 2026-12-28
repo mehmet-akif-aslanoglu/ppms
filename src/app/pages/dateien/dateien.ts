@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { Dialog } from '@angular/cdk/dialog';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ComponentType } from '@angular/cdk/portal';
@@ -14,13 +15,15 @@ import {
   LucideX,
 } from '@lucide/angular';
 import {
-  EMPTY,
   Observable,
   Subject,
   catchError,
   combineLatest,
+  defaultIfEmpty,
   finalize,
   map,
+  of,
+  scan,
   startWith,
   switchMap,
 } from 'rxjs';
@@ -33,11 +36,15 @@ import {
 } from '../../core/dateien';
 import { Datei, Ordner } from '../../core/models';
 import { AuthService, DateienService } from '../../core/services';
+import { einfach } from '../../core/suche';
 import { SatzPipe, TPipe } from '../../i18n/pipes';
-import { SpracheService } from '../../i18n/sprache.service';
+import { SpracheService, Text } from '../../i18n/sprache.service';
 import { Kopfleiste } from '../../layout/kopfleiste';
 import { DIALOG, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
+import { Ladefehler } from '../../shared/ladefehler';
+import { Laedt } from '../../shared/laedt';
 import { MeldungService } from '../../shared/meldung';
+import { zeilenFokus } from '../aufgaben/zeilen-fokus';
 import {
   NameDialog,
   NameDialogDaten,
@@ -48,10 +55,24 @@ import {
 import { DateiSymbol } from './datei-symbol';
 import { Hochladen } from './hochladen';
 
+interface Dateistand {
+  id: string;
+  suche: string;
+  /** null, wenn es sich nicht laden ließ. */
+  liste: Datei[] | null;
+}
+
+/** Bei einem Ausfall bleibt stehen, was zum selben Ordner und zur selben Suche schon da war. */
+const behalte = (bisher: Dateistand | undefined, neu: Dateistand): Dateistand =>
+  !neu.liste && bisher?.liste && bisher.id === neu.id && bisher.suche === neu.suche ? bisher : neu;
+
+const gleich = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
 /** Allgemeine Dateien in Ordnern: Formulare, Vorlagen und Anleitungen. */
 @Component({
   selector: 'app-dateien',
   imports: [
+    NgTemplateOutlet,
     ReactiveFormsModule,
     RouterLink,
     CdkMenu,
@@ -61,6 +82,8 @@ import { Hochladen } from './hochladen';
     TPipe,
     SatzPipe,
     DateiSymbol,
+    Ladefehler,
+    Laedt,
     LucideEllipsis,
     LucideFolder,
     LucidePlus,
@@ -74,6 +97,8 @@ import { Hochladen } from './hochladen';
     '(dragover)': 'darueber($event)',
     '(dragleave)': 'verlassen($event)',
     '(drop)': 'losgelassen($event)',
+    '(document:dragover)': 'fangeAb($event)',
+    '(document:drop)': 'fangeAb($event)',
   },
 })
 export class Dateien {
@@ -101,39 +126,51 @@ export class Dateien {
   protected ziehtDarueber = false;
 
   /** Nach jeder Änderung wird neu geladen. */
-  private readonly neu = new Subject<void>();
+  protected readonly neu = new Subject<void>();
   private readonly aenderungen = combineLatest([
     this.neu.pipe(startWith(undefined)),
     toObservable(this.upload.angekommen),
   ]);
 
+  /** undefined, solange geladen wird, null, wenn es sich noch nie laden ließ. */
   private readonly ordnerStand = toSignal(
     combineLatest([toObservable(this.id), this.aenderungen]).pipe(
       switchMap(([id]) =>
         this.dateienDienst.ordner().pipe(
           map((liste) => ({ id, liste })),
-          catchError(() => EMPTY),
+          // Ein fehlgeschlagener Aufruf endet ohne Wert.
+          defaultIfEmpty(null),
+          catchError(() => of(null)),
         ),
       ),
+      scan((bisher: { id: string; liste: Ordner[] } | null, neu) => neu ?? bisher, null),
     ),
   );
   private readonly dateiStand = toSignal(
     combineLatest([toObservable(this.id), toObservable(this.gesucht), this.aenderungen]).pipe(
       switchMap(([id, suche]) =>
         this.dateienDienst.dateien(id, suche).pipe(
-          map((liste) => ({ id, suche, liste })),
-          catchError(() => EMPTY),
+          defaultIfEmpty(null),
+          catchError(() => of(null)),
+          map((liste): Dateistand => ({ id, suche, liste })),
         ),
       ),
+      scan(behalte, undefined),
     ),
   );
 
   private readonly alleOrdner = computed(() => this.ordnerStand()?.liste ?? []);
   protected readonly weg = computed(() => wegZu(this.alleOrdner(), this.id()));
-  protected readonly unterordner = computed(() =>
-    this.sucht() ? [] : this.alleOrdner().filter((o) => o.oberordnerId === this.id()),
-  );
-  /** undefined, solange geladen wird. */
+  /** Der offene Ordner. Beim Suchen und ganz oben keiner. */
+  protected readonly offener = computed(() => (this.sucht() ? undefined : this.weg().at(-1)));
+  /** Beim Suchen die Treffer aus allen Ordnern. */
+  protected readonly unterordner = computed(() => {
+    const gesucht = einfach(this.gesucht());
+    return this.alleOrdner().filter((o) =>
+      gesucht ? einfach(o.name).includes(gesucht) : o.oberordnerId === this.id(),
+    );
+  });
+  /** undefined, solange geladen wird, null, wenn das nicht ging. */
   protected readonly dateien = computed(() => {
     const stand = this.dateiStand();
     const passt =
@@ -142,6 +179,21 @@ export class Dateien {
       (this.sucht() ? !!stand.suche : !stand.suche && stand.id === this.id());
     return passt ? stand.liste : undefined;
   });
+  protected readonly fehlt = computed(() => this.ordnerStand() === null || this.dateien() === null);
+  /** Erst mit den Ordnern. Sonst sähe es aus, als gäbe es keine. */
+  protected readonly liste = computed(() =>
+    this.ordnerStand() ? (this.dateien() ?? undefined) : undefined,
+  );
+  protected readonly anzahl = computed(
+    () => this.unterordner().length + (this.liste()?.length ?? 0),
+  );
+
+  /** Ordner und Dateien, wie sie untereinander stehen. */
+  private readonly zeilen = computed(() => [
+    ...this.unterordner().map((o) => `ordner ${o.id}`),
+    ...(this.liste() ?? []).map((d) => `datei ${d.id}`),
+  ]);
+  private readonly merkeZeile = zeilenFokus(this.zeilen, '.liste .name');
 
   constructor() {
     effect(() => {
@@ -171,10 +223,11 @@ export class Dateien {
   }
 
   protected ordnerName(id: string): string {
-    return this.alleOrdner().find((o) => o.id === id)?.name ?? this.sprache.t('Ganz oben');
+    return this.alleOrdner().find((o) => o.id === id)?.name ?? this.sprache.t('Dateien');
   }
 
-  protected zeigeOrdnerVon(): void {
+  /** Auch wenn man schon in dem Ordner ist, soll man ihn danach sehen. */
+  protected beendeSuche(): void {
     this.suche.setValue('');
   }
 
@@ -189,6 +242,13 @@ export class Dateien {
     if (!ereignis.dataTransfer?.types.includes('Files')) return;
     ereignis.preventDefault(); // Erst damit lässt sich hier loslassen.
     this.ziehtDarueber = true;
+  }
+
+  /** Neben der Seite losgelassen, würde der Browser die Datei öffnen und das Programm verlassen. */
+  protected fangeAb(ereignis: DragEvent): void {
+    if (ereignis.defaultPrevented || !ereignis.dataTransfer?.types.includes('Files')) return;
+    ereignis.preventDefault();
+    ereignis.dataTransfer.dropEffect = 'none';
   }
 
   protected verlassen(ereignis: DragEvent): void {
@@ -209,26 +269,60 @@ export class Dateien {
 
   protected neuerOrdner(): void {
     const oberordnerId = this.id();
-    this.benenne('Neuer Ordner', '', 100, (name) =>
-      this.dateienDienst.ordnerAnlegen({ name, oberordnerId }),
+    this.benenne(
+      {
+        titel: 'Neuer Ordner',
+        label: 'Name des Ordners',
+        name: '',
+        hoechstens: 100,
+        vergeben: (name) => this.gibtOrdner(name, oberordnerId),
+        speichere: (name) => this.dateienDienst.ordnerAnlegen({ name, oberordnerId }),
+      },
+      'Ordner angelegt',
     );
   }
 
   protected ordnerUmbenennen({ id, name, oberordnerId }: Ordner): void {
-    this.benenne('Umbenennen', name, 100, (neuerName) =>
-      this.dateienDienst.ordnerAendern(id, { name: neuerName, oberordnerId }),
+    this.benenne(
+      {
+        titel: 'Umbenennen',
+        label: 'Name des Ordners',
+        name,
+        hoechstens: 100,
+        vergeben: (neu) => this.gibtOrdner(neu, oberordnerId, id),
+        speichere: (neu) => this.dateienDienst.ordnerAendern(id, { name: neu, oberordnerId }),
+      },
+      'Umbenannt',
     );
   }
 
   protected dateiUmbenennen({ id, name, ordnerId }: Datei): void {
     const [stamm, endung] = teileName(name);
-    this.benenne('Umbenennen', stamm, 200 - endung.length, (neu) =>
-      this.dateienDienst.aendern(id, { name: neu + endung, ordnerId }),
+    this.benenne(
+      {
+        titel: 'Umbenennen',
+        label: 'Name der Datei',
+        name: stamm,
+        hoechstens: 200 - endung.length,
+        vergeben: (neu) =>
+          !!this.dateien()?.some(
+            (d) => d.id !== id && d.ordnerId === ordnerId && gleich(d.name, neu + endung),
+          ),
+        speichere: (neu) => this.dateienDienst.aendern(id, { name: neu + endung, ordnerId }),
+      },
+      'Umbenannt',
+    );
+  }
+
+  private gibtOrdner(name: string, oberordnerId: string, ausser = ''): boolean {
+    return this.alleOrdner().some(
+      (o) => o.id !== ausser && o.oberordnerId === oberordnerId && gleich(o.name, name),
     );
   }
 
   protected ordnerVerschieben({ id, name, oberordnerId }: Ordner): void {
-    this.verschiebe({
+    this.verschiebe(`ordner ${id}`, {
+      name,
       ordner: this.alleOrdner(),
       liegtIn: oberordnerId,
       ordnerId: id,
@@ -237,7 +331,8 @@ export class Dateien {
   }
 
   protected dateiVerschieben({ id, name, ordnerId }: Datei): void {
-    this.verschiebe({
+    this.verschiebe(`datei ${id}`, {
+      name,
       ordner: this.alleOrdner(),
       liegtIn: ordnerId,
       speichere: (ziel) => this.dateienDienst.aendern(id, { name, ordnerId: ziel }),
@@ -251,7 +346,10 @@ export class Dateien {
         text: { satz: 'ordnerLoeschenFrage', werte: { name } },
         knopf: 'Löschen',
       },
+      `ordner ${id}`,
       () => this.dateienDienst.ordnerLoeschen(id),
+      // Der Ordner selbst lässt sich nicht wiederherstellen, deshalb ohne „Rückgängig“.
+      () => this.meldung.zeige('Gelöscht'),
     );
   }
 
@@ -262,46 +360,67 @@ export class Dateien {
         text: { satz: 'dateiLoeschenFrage', werte: { name } },
         knopf: 'Löschen',
       },
+      `datei ${id}`,
       () => this.dateienDienst.loeschen(id),
+      () =>
+        this.meldung.zeige('In den Papierkorb gelegt', 'erfolg', {
+          text: 'Rückgängig',
+          tun: () => this.stelleWiederHer(id),
+        }),
     );
+  }
+
+  private stelleWiederHer(id: string): void {
+    this.dateienDienst
+      .wiederherstellen(id)
+      .pipe(finalize(() => this.neu.next()))
+      .subscribe(() => this.meldung.zeige('Wiederhergestellt'));
   }
 
   protected papierkorb(): void {
     this.oeffne(PapierkorbDialog, 'Papierkorb').subscribe(() => this.neu.next());
   }
 
-  private benenne(
-    titel: string,
-    name: string,
-    hoechstens: number,
-    speichere: NameDialogDaten['speichere'],
-  ): void {
-    const daten: NameDialogDaten = { titel, name, hoechstens, speichere };
-    this.oeffne(NameDialog, titel, daten).subscribe((ja) => this.fertig(ja && 'Gespeichert'));
-  }
-
-  private verschiebe(daten: VerschiebenDaten): void {
-    this.oeffne(VerschiebenDialog, 'Verschieben', daten).subscribe((ja) =>
-      this.fertig(ja && 'Gespeichert'),
+  private benenne(daten: NameDialogDaten, danach: string): void {
+    this.oeffne<boolean>(NameDialog, daten.titel, daten).subscribe((ja) =>
+      this.fertig(ja && danach),
     );
   }
 
-  private frage(frage: Rueckfrage, loesche: () => Observable<void>): void {
-    this.oeffne(RueckfrageDialog, frage.titel, frage).subscribe((ja) => {
-      if (!ja) return;
-      loesche()
-        .pipe(finalize(() => this.neu.next()))
-        .subscribe(() => this.meldung.zeige('Gelöscht'));
+  private verschiebe(zeile: string, daten: VerschiebenDaten): void {
+    const stelle = this.zeilen().indexOf(zeile);
+    this.oeffne<string>(VerschiebenDialog, 'Verschieben', daten).subscribe((ziel) => {
+      if (ziel === undefined) return this.fertig();
+      this.fertig({ satz: 'verschobenNach', werte: { ordner: this.ordnerName(ziel) } });
+      this.merkeZeile(zeile, stelle);
     });
   }
 
-  private oeffne(dialog: ComponentType<unknown>, titel: string, data?: unknown) {
-    return this.dialog.open<boolean>(dialog, { ...DIALOG, data, ariaLabel: this.sprache.t(titel) })
+  private frage(
+    frage: Rueckfrage,
+    zeile: string,
+    loesche: () => Observable<void>,
+    danach: () => void,
+  ): void {
+    const stelle = this.zeilen().indexOf(zeile);
+    this.oeffne<boolean>(RueckfrageDialog, frage.titel, frage).subscribe((ja) => {
+      if (!ja) return;
+      loesche()
+        .pipe(finalize(() => this.neu.next()))
+        .subscribe(() => {
+          this.merkeZeile(zeile, stelle);
+          danach();
+        });
+    });
+  }
+
+  private oeffne<T>(dialog: ComponentType<unknown>, titel: string, data?: unknown) {
+    return this.dialog.open<T>(dialog, { ...DIALOG, data, ariaLabel: this.sprache.t(titel) })
       .closed;
   }
 
   /** Lädt auch ohne Erfolg neu, vielleicht gibt es den Eintrag inzwischen nicht mehr. */
-  private fertig(text?: string | false): void {
+  private fertig(text?: Text | false): void {
     if (text) this.meldung.zeige(text);
     this.neu.next();
   }

@@ -76,7 +76,7 @@ const teile = (text: string): string[] =>
       min-width: 0;
       min-height: 48px;
       padding: 8px 12px;
-      border: 1px solid var(--field-line);
+      border: 1px solid var(--feldrand);
       border-radius: var(--radius-feld);
       overflow-wrap: anywhere;
       cursor: pointer;

@@ -1,6 +1,6 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideCircleAlert } from '@lucide/angular';
+import { LucideCircleAlert, LucideUndo2 } from '@lucide/angular';
 import { finalize } from 'rxjs';
 import { formatDatum, jahrVon, parseDatum, sortierwert } from '../core/datum';
 import { heute } from '../core/heute';
@@ -15,7 +15,7 @@ import { AufgabenStand } from './aufgaben-stand';
  */
 @Component({
   selector: 'app-aufgabe-zeile',
-  imports: [RouterLink, TPipe, SatzPipe, LucideCircleAlert],
+  imports: [RouterLink, TPipe, SatzPipe, LucideCircleAlert, LucideUndo2],
   template: `
     @let a = aufgabe();
     <label class="haken">
@@ -54,6 +54,18 @@ import { AufgabenStand } from './aufgaben-stand';
         </p>
       }
     </div>
+    @if (mitOeffnen() && a.erledigtAm) {
+      <button
+        type="button"
+        class="knopf oeffnen"
+        [title]="'Wieder öffnen' | t"
+        [attr.aria-label]="('Wieder öffnen' | t) + ': ' + a.text"
+        (click)="oeffneWieder()"
+      >
+        <svg lucideUndo2></svg>
+        <span>{{ 'Wieder öffnen' | t }}</span>
+      </button>
+    }
   `,
   styles: `
     :host {
@@ -92,6 +104,7 @@ import { AufgabenStand } from './aufgaben-stand';
       min-width: 0;
       padding: 11px 12px 11px 0;
       overflow-wrap: anywhere;
+      hyphens: auto;
     }
     .text {
       padding: 0;
@@ -110,8 +123,17 @@ import { AufgabenStand } from './aufgaben-stand';
       outline: none;
     }
     .text:focus-visible::after {
-      outline: 3px solid var(--accent-bright);
+      outline: 3px solid var(--fokus);
       outline-offset: -3px;
+    }
+    .oeffnen {
+      position: relative;
+      z-index: 1;
+      flex: none;
+      align-self: start;
+      min-height: 44px;
+      margin-top: 2px;
+      padding: 0 16px;
     }
     .angaben {
       display: flex;
@@ -124,11 +146,20 @@ import { AufgabenStand } from './aufgaben-stand';
       z-index: 1;
       font-weight: 600;
     }
-    @media (max-width: 767px) {
+    @media (max-width: 767px), (pointer: coarse) {
       .angaben a {
         display: inline-flex;
         align-items: center;
         min-height: 44px;
+      }
+    }
+    @media (max-width: 767px) {
+      .oeffnen {
+        width: 44px;
+        padding: 0;
+      }
+      .oeffnen span {
+        display: none;
       }
     }
     .heute {
@@ -153,9 +184,14 @@ import { AufgabenStand } from './aufgaben-stand';
 export class AufgabeZeile {
   private readonly stand = inject(AufgabenStand);
   private readonly sprache = inject(SpracheService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly aufgabe = input.required<Aufgabe>();
   readonly bearbeiten = output();
+  /** Mit „Wieder öffnen“ bei erledigten. Gelöscht wird nur im Fenster der Aufgabe. */
+  readonly mitOeffnen = input(false);
+  /** Abgehakt oder wieder geöffnet, und es ist gespeichert. Die Zeile steht in dem Moment noch da. */
+  readonly abgehakt = output();
   /** Solange gilt kein zweiter Klick. */
   protected speichert = false;
 
@@ -183,16 +219,27 @@ export class AufgabeZeile {
 
   protected hake(ereignis: Event): void {
     const haken = ereignis.target as HTMLInputElement;
+    // Hat es nicht geklappt, zeigt das Häkchen wieder den wahren Stand.
+    this.speichere(haken.checked, () => (haken.checked = !!this.aufgabe().erledigtAm));
+  }
+
+  protected oeffneWieder(): void {
+    if (!this.speichert) this.speichere(false);
+  }
+
+  private speichere(erledigt: boolean, danach?: () => void): void {
     this.speichert = true;
     this.stand
-      .erledige(this.aufgabe(), haken.checked)
-      // Hat es nicht geklappt, zeigt das Häkchen wieder den wahren Stand.
+      .erledige(this.aufgabe(), erledigt)
       .pipe(
         finalize(() => {
           this.speichert = false;
-          haken.checked = !!this.aufgabe().erledigtAm;
+          danach?.();
         }),
       )
-      .subscribe();
+      .subscribe(() => {
+        // Bis die Antwort kommt, kann die Seite schon verlassen sein.
+        if (!this.destroyRef.destroyed) this.abgehakt.emit();
+      });
   }
 }

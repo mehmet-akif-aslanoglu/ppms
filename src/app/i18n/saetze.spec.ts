@@ -6,16 +6,8 @@ const platzhalter = (satz: string): string[] =>
   [...satz.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
 describe('Satz-Übersetzungen', () => {
-  it('stellt im Türkischen das Jahr nach vorne', () => {
-    const werte = { n: 4, jahr: 2026 };
-    expect(bildeSatz('anzahlInJahr', 'de', werte)).toBe('4 in 2026');
-    expect(bildeSatz('anzahlInJahr', 'tr', werte)).toBe('2026 yılında 4');
-  });
-
-  it('verwendet „yaş“ nur beim Alter und „yıl“ bei der Mitgliedsdauer', () => {
+  it('verwendet „yaş“ nur beim Alter', () => {
     expect(bildeSatz('alter', 'tr', { n: 64 })).toBe('64 yaş');
-    expect(bildeSatz('mitgliedsdauer', 'tr', { n: 7 })).toBe('7 yıl');
-    expect(bildeSatz('mitgliedsdauerEins', 'tr', { n: 1 })).toBe('1 yıl');
     const mitYas = Object.entries(SAETZE).filter(([, satz]) => satz.tr.includes('yaş'));
     expect(mitYas.map(([name]) => name)).toEqual(['alter', 'alterEins']);
   });
@@ -28,7 +20,7 @@ describe('Satz-Übersetzungen', () => {
     expect(bildeSatz('beitragBar', 'tr', werte)).toBe(
       '2026 üyelik aidatı: 20,00 €, 10.12.2026 tarihinde nakit ödendi',
     );
-    expect(bildeSatz('jahreBezahlt', 'tr', { n: 7, gesamt: 8 })).toBe('8 yılın 7 yılı ödendi');
+    expect(bildeSatz('jahreBezahlt', 'tr', { n: 7, gesamt: 8 })).toBe('Ödenen yıl: 7 / 8');
   });
 
   it('hat in beiden Sprachen dieselben Platzhalter', () => {

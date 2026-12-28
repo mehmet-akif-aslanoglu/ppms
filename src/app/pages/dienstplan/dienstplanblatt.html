@@ -17,7 +17,7 @@
                 <strong>{{ sperre.zeit?.von }}–{{ sperre.zeit?.bis }}</strong>
                 {{ sperre.grund | t }}
                 @if (sperre.notiz) {
-                  · {{ sperre.notiz }}
+                  · {{ sperre.notiz | t }}
                 }
               </p>
             }
@@ -49,7 +49,7 @@
               @if (tag.zu; as sperre) {
                 <strong>{{ sperre.grund | t }}</strong>
                 @if (sperre.notiz) {
-                  <p>{{ sperre.notiz }}</p>
+                  <p>{{ sperre.notiz | t }}</p>
                 }
               } @else {
                 {{ 'Noch nicht geplant' | t }}

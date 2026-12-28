@@ -1,10 +1,11 @@
 import { ComponentType } from '@angular/cdk/portal';
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, Injector, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Dialog } from '@angular/cdk/dialog';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Router, RouterLink } from '@angular/router';
 import {
+  LucideBan,
   LucideCalendarPlus,
   LucideEllipsis,
   LucidePaperclip,
@@ -19,6 +20,7 @@ import {
 } from '@lucide/angular';
 import {
   BehaviorSubject,
+  EMPTY,
   Observable,
   catchError,
   defaultIfEmpty,
@@ -33,25 +35,31 @@ import {
 import { antragAusAkte } from '../../core/antrag';
 import { DOKUMENT_DATEIEN, istWord, pruefeDokument } from '../../core/dateien';
 import {
+  STEHT_FEST_BIS,
   beitragsjahre,
   markeFuer,
   offeneJahre,
   offenerBetrag,
   ohneZahlungText,
+  zahlbareJahre,
 } from '../../core/beitraege';
 import { jahrVon, sortierwert, volleJahre } from '../../core/datum';
 import { IST_DEMO } from '../../core/demo';
 import { heute } from '../../core/heute';
 import {
+  Anwesenheit,
   Detail,
   Leistung,
   Member,
   MemberAkte,
+  MemberStatus,
   NeueBeratung,
   NeuerTermin,
+  Note,
   Payment,
   Personenangaben,
-  Stammdaten,
+  Sperreintrag,
+  StammdatenAenderung,
   Termin,
   TerminStatus,
   memberKey,
@@ -60,7 +68,7 @@ import {
   topicColor,
 } from '../../core/models';
 import { AuthService, LeistungService, MemberService, TerminService } from '../../core/services';
-import { endeVon } from '../../core/termine';
+import { ZU_OFT, endeVon, nichtErschienen } from '../../core/termine';
 import { formatBetrag } from '../../core/zahlen';
 import { BetragPipe, SatzPipe, TPipe, ZahlPipe } from '../../i18n/pipes';
 import { SpracheService, Text } from '../../i18n/sprache.service';
@@ -69,22 +77,39 @@ import { Avatar } from '../../shared/avatar';
 import { DIALOG, Rueckfrage, RueckfrageDialog } from '../../shared/dialoge';
 import { DruckService } from '../../shared/druck.service';
 import { AufgabenStand } from '../../shared/aufgaben-stand';
+import { fokusAuf } from '../../shared/fokus';
 import { Ladefehler } from '../../shared/ladefehler';
+import { Laedt } from '../../shared/laedt';
 import { MeldungService } from '../../shared/meldung';
 import { ANTRAG_DATEIEN, pruefeAntragDatei } from '../../shared/pruefungen';
 import { StatusLabel } from '../../shared/status-label';
+import { TermineGeaendert } from '../../shared/termine-geaendert';
 import { leistungsName } from '../kalender/leistungsinfo';
 import { TerminAktionen } from '../kalender/termin-aktionen';
 import { landName } from '../../shared/laenderwahl';
-import { BeratungDialog, DatenPruefenDialog, StammdatenDialog, ZahlungDialog } from './dialoge';
+import {
+  BeratungDialog,
+  DatenPruefenDialog,
+  EintragDialog,
+  StammdatenDialog,
+  ZahlungDialog,
+} from './dialoge';
+import { AktenHinweise } from './akten-hinweise';
 import { DatenHinweis } from './daten-hinweis';
-import { stammdatenFelder } from './stammdaten';
+import { Eintrag } from './eintrag';
+import { kontaktTeile, stammdatenFelder } from './stammdaten';
 
 /** So viele Beratungen sind zu sehen, bevor man auf „Alle anzeigen“ klickt. */
 const ZUERST = 6;
 
 /** Solange nichts geladen ist. */
 const KEINE_TERMINE = { termine: [] as Termin[], leistungen: [] as Leistung[] };
+
+/** Was nach dem Speichern unten steht, z. B. mit „Rückgängig“. */
+interface Meldung {
+  text: string;
+  knopf?: { text: string; tun: () => void };
+}
 
 @Component({
   selector: 'app-mitglied',
@@ -100,6 +125,7 @@ const KEINE_TERMINE = { termine: [] as Termin[], leistungen: [] as Leistung[] };
     SatzPipe,
     ZahlPipe,
     BetragPipe,
+    LucideBan,
     LucideCalendarPlus,
     LucideEllipsis,
     LucidePaperclip,
@@ -111,13 +137,17 @@ const KEINE_TERMINE = { termine: [] as Termin[], leistungen: [] as Leistung[] };
     LucideUserCheck,
     LucideUserX,
     Ladefehler,
+    Laedt,
+    AktenHinweise,
     DatenHinweis,
+    Eintrag,
   ],
   templateUrl: './mitglied.html',
   styleUrl: './mitglied.css',
 })
 export class Mitglied {
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
   private readonly dialog = inject(Dialog);
   private readonly members = inject(MemberService);
   private readonly sprache = inject(SpracheService);
@@ -134,11 +164,19 @@ export class Mitglied {
     () => this.sitzung()?.rechte.includes('mitglied_loeschen') ?? false,
   );
 
+  /** Bei allen anderen ändert sich der Name nur über „Daten prüfen“. */
+  private readonly darfNamenAendern = computed(
+    () => this.sitzung()?.rechte.includes('name_aendern') ?? false,
+  );
+
   /** Kommt aus der Adresse, z. B. „2019-200716“. */
   readonly nr = input.required<string>();
 
   /** undefined, solange geladen wird, und null, wenn es das Mitglied nicht gibt. */
   protected readonly akte = signal<MemberAkte | null | undefined>(undefined);
+  /** Das Laden ist gescheitert. Das heißt nicht, dass es das Mitglied nicht gibt. */
+  protected readonly ausfall = signal(false);
+  private readonly ladeversuch = new BehaviorSubject<void>(undefined);
 
   /** Beim Wechsel zu einem anderen Mitglied beginnt die Seite wieder von vorne. */
   protected readonly tab = linkedSignal({ source: this.nr, computation: () => 'Beratungen' });
@@ -177,6 +215,24 @@ export class Mitglied {
   protected readonly termineFehlen = computed(() => this.geladeneTermine() === null);
   private readonly leistungen = computed(() => this.geladeneTermine()?.leistungen ?? []);
   protected readonly terminEnde = endeVon;
+  /** So oft nicht erschienen, dass es oben in der Akte steht, sonst 0. */
+  protected readonly gefehlt = computed(() => {
+    const n = nichtErschienen(this.termine());
+    return n >= ZU_OFT ? n : 0;
+  });
+  protected readonly terminZahlen = computed(() => {
+    const alle = this.termine();
+    return {
+      gesamt: alle.length,
+      da: alle.filter((t) => t.anwesenheit === 'Erschienen').length,
+      nicht: alle.filter((t) => t.anwesenheit === 'Nicht erschienen').length,
+      abgesagt: alle.filter((t) => t.status === 'Abgesagt').length,
+    };
+  });
+  /** Die Einträge der Sperrliste, die noch gelten. */
+  protected readonly sperren = computed(
+    () => this.akte()?.detail.sperrliste.filter((s) => !s.aufgehobenAm) ?? [],
+  );
 
   protected readonly icon = LucideUsers;
   protected readonly name = memberName;
@@ -188,10 +244,31 @@ export class Mitglied {
     toObservable(this.nr)
       .pipe(
         // Nie die Akte des vorigen Mitglieds stehen lassen, auch wenn das Laden scheitert.
-        switchMap((nr) => this.members.get(nr).pipe(startWith(undefined))),
+        switchMap((nr) =>
+          this.ladeversuch.pipe(
+            switchMap(() =>
+              this.members.get(nr).pipe(
+                // Bei einem Ausfall endet das Laden ohne Wert.
+                catchError(() => EMPTY),
+                defaultIfEmpty('ausfall' as const),
+                startWith(undefined),
+              ),
+            ),
+          ),
+        ),
         takeUntilDestroyed(),
       )
-      .subscribe((akte) => this.akte.set(akte));
+      .subscribe((antwort) => {
+        this.ausfall.set(antwort === 'ausfall');
+        this.akte.set(antwort === 'ausfall' ? undefined : antwort);
+      });
+    inject(TermineGeaendert)
+      .aenderungen.pipe(takeUntilDestroyed())
+      .subscribe(() => this.ladeTermine());
+  }
+
+  protected nochmalLaden(): void {
+    this.ladeversuch.next();
   }
 
   // ---------- Anzeige ----------
@@ -205,9 +282,13 @@ export class Mitglied {
       { name: 'Zahlungen', anzahl: d.payments.length },
       { name: 'Notizen', anzahl: d.notes.length },
       { name: 'Dokumente', anzahl: d.docs.length },
-      { name: 'Sperrliste', anzahl: d.sperrliste.length },
-      { name: 'Umfrage', anzahl: d.survey ? 1 : 0 },
+      { name: 'Sperrliste', anzahl: this.sperren().length },
     ];
+  });
+
+  protected readonly titel = computed(() => {
+    const akte = this.akte();
+    return akte ? memberName(akte.member) : 'Mitglied';
   });
 
   protected readonly beratungen = computed(() => {
@@ -223,6 +304,7 @@ export class Mitglied {
     const akte = this.akte();
     if (!akte) return [];
     const { member, detail } = akte;
+    const { beratungen } = detail;
     return beitragsjahre(member)
       .reverse()
       .flatMap((jahr) => {
@@ -236,15 +318,23 @@ export class Mitglied {
           // Bezahlt ohne eigene Zahlung gibt es nur durch den Dezember davor.
           text:
             marke === 'bezahlt' && !zahlung
-              ? ohneZahlungText(member, jahr)
+              ? ohneZahlungText({ ...member, beratungen }, jahr)
               : this.markenText(member, jahr),
           offen,
         }));
       });
   });
 
+  /** Das neueste oben, wie bei allem anderen in der Akte. */
+  protected readonly dokumente = computed(() =>
+    [...(this.akte()?.detail.docs ?? [])].sort((a, b) =>
+      sortierwert(b.datum).localeCompare(sortierwert(a.datum)),
+    ),
+  );
+
   /** „Vorbei“ wird nur angezeigt, gespeichert bleibt „Geplant“. */
-  protected terminStatus(t: Termin): TerminStatus | 'Vorbei' {
+  protected terminStatus(t: Termin): TerminStatus | Anwesenheit | 'Vorbei' {
+    if (t.anwesenheit) return t.anwesenheit;
     const vorbei = sortierwert(t.datum) < sortierwert(heute());
     return vorbei && t.status === 'Geplant' ? 'Vorbei' : t.status;
   }
@@ -292,54 +382,19 @@ export class Mitglied {
     return saetze;
   }
 
-  protected kennzahlen({
-    member,
-    detail,
-  }: MemberAkte): { titel: string; wert: Text; info: Text }[] {
-    const jahr = jahrVon(heute());
-    const dauer = volleJahre(member.seit, heute());
-    const zuletzt = (eintraege: { datum: string }[]): Text =>
-      eintraege.length
-        ? { satz: 'zuletzt', werte: { datum: eintraege[0].datum } }
-        : 'keine Einträge';
-    return [
-      {
-        titel: 'Beratungen',
-        wert: String(detail.beratungen.length),
-        info: {
-          satz: 'anzahlInJahr',
-          werte: { n: detail.beratungen.filter((b) => jahrVon(b.datum) === jahr).length, jahr },
-        },
-      },
-      {
-        titel: 'Mitglied',
-        wert: { satz: dauer === 1 ? 'mitgliedsdauerEins' : 'mitgliedsdauer', werte: { n: dauer } },
-        info: { satz: 'seitJahr', werte: { jahr: jahrVon(member.seit) } },
-      },
-      {
-        titel: 'Zahlungen',
-        wert: String(detail.payments.length),
-        info: zuletzt(detail.payments),
-      },
-      { titel: 'Notizen', wert: String(detail.notes.length), info: zuletzt(detail.notes) },
-      {
-        titel: 'Sperrliste',
-        wert: String(detail.sperrliste.length),
-        info: zuletzt(detail.sperrliste),
-      },
-    ];
-  }
-
-  protected stammdaten(d: Detail): { label: string; wert: string }[] {
-    return stammdatenFelder(d).map((f) => {
+  protected stammdaten(d: Detail) {
+    const felder = stammdatenFelder(d).map((f) => {
       let wert: string = d[f.name];
       if (f.name === 'geschlecht') wert = this.sprache.t(wert);
       if (f.name === 'staatsangehoerigkeit' || f.name === 'herkunft') {
         // „Staatenlos“ steht im Wörterbuch, die Länder nennt der Browser.
         wert = this.sprache.t(landName(wert, this.sprache.sprache()));
       }
-      return { label: f.label, wert: wert || '–' };
+      return { label: f.label, teile: kontaktTeile(f.name, wert || '–') };
     });
+    // Aus der Anmeldung, ändern lässt es sich nicht.
+    const erfahren = { text: this.sprache.t(d.survey || '–'), link: null };
+    return [...felder, { label: 'Von uns erfahren durch', teile: [erfahren] }];
   }
 
   /** Pfeiltasten wechseln zwischen den Tabs, wie man es von Tabs gewohnt ist. */
@@ -400,12 +455,44 @@ export class Mitglied {
 
   protected zahlungErfassen({ member, detail }: MemberAkte): void {
     const nr = this.nr();
+    const { beratungen } = detail;
+    if (!zahlbareJahre({ ...member, beratungen, zahlungen: detail.payments }).length) {
+      this.meldung.zeige(
+        this.sprache.satz('allesBezahltBis', {
+          jahr: STEHT_FEST_BIS,
+          naechstes: STEHT_FEST_BIS + 1,
+        }),
+        'hinweis',
+      );
+      return;
+    }
     this.oeffne(ZahlungDialog, 'Zahlung erfassen', {
-      member,
+      member: { ...member, beratungen },
       zahlungen: detail.payments,
       speichern: (zahlung: Payment) =>
-        this.speichere(this.members.addPayment(nr, zahlung), 'Zahlung gespeichert'),
+        this.speichere(this.members.addPayment(nr, zahlung), (akte) =>
+          this.zahlungsMeldung(nr, zahlung, akte),
+        ),
     });
+  }
+
+  /** „30,00 € für 2026 gespeichert, noch 29,00 € offen“, denn danach fragt die Person am Tisch. */
+  private zahlungsMeldung(
+    nr: string,
+    { jahr, betrag }: Payment,
+    { member, detail }: MemberAkte,
+  ): Meldung {
+    const teilweise = markeFuer(member, jahr) === 'teilweise';
+    const text = this.sprache.satz(teilweise ? 'zahlungNochOffen' : 'zahlungAllesDa', {
+      betrag: formatBetrag(betrag),
+      jahr,
+      offen: formatBetrag(offenerBetrag(detail.payments, jahr) ?? 0),
+    });
+    if (member.status === 'Aktiv' || jahr < jahrVon(heute())) return { text };
+    return {
+      text: `${text}. ${this.sprache.t('Mitglied ist passiv.')}`,
+      knopf: { text: 'Aktiv setzen', tun: () => this.setzeStatus(nr, 'Aktiv') },
+    };
   }
 
   protected datenPruefen({ member }: MemberAkte): void {
@@ -420,25 +507,105 @@ export class Mitglied {
     });
   }
 
-  protected stammdatenBearbeiten({ detail }: MemberAkte): void {
+  protected stammdatenBearbeiten({ member, detail }: MemberAkte): void {
     const nr = this.nr();
+    const { vorname, nachname, geburt } = member;
+    // Solange die Daten zu prüfen sind, geht es nur über „Prüfen“.
+    const person =
+      this.darfNamenAendern() && !detail.datenPruefen ? { vorname, nachname, geburt } : null;
     this.oeffne(StammdatenDialog, 'Stammdaten bearbeiten', {
       detail,
+      person,
       // `detail` ist der Stand, der im Dialog zu sehen ist, auch wenn die Akte neu geladen wird.
-      speichern: (neu: Stammdaten) =>
+      speichern: (neu: StammdatenAenderung) =>
         this.speichere(
-          this.members.updateStammdaten(nr, detail, neu),
+          this.members.updateStammdaten(nr, { ...detail, ...person }, neu),
           'Stammdaten gespeichert',
         ).pipe(tap(() => this.aufgaben.neuLaden())),
     });
   }
 
+  protected notizAnlegen(): void {
+    const nr = this.nr();
+    const titel = 'Notiz anlegen';
+    this.oeffne(EintragDialog, titel, {
+      titel,
+      label: 'Notiz',
+      speichern: (text: string) =>
+        this.speichere(this.members.notizAnlegen(nr, text), 'Notiz gespeichert'),
+    });
+  }
+
+  protected notizBearbeiten(notiz: Note): void {
+    const nr = this.nr();
+    const titel = 'Notiz bearbeiten';
+    this.oeffne(EintragDialog, titel, {
+      titel,
+      label: 'Notiz',
+      text: notiz.text,
+      speichern: (text: string) =>
+        this.speichere(this.members.notizAendern(nr, notiz, text), 'Notiz gespeichert'),
+    });
+  }
+
+  protected notizLoeschen({ id }: Note): void {
+    const nr = this.nr();
+    const frage: Rueckfrage = {
+      titel: 'Notiz löschen?',
+      text: 'Das lässt sich nicht rückgängig machen.',
+      knopf: 'Löschen',
+    };
+    this.frage<boolean>(RueckfrageDialog, frage.titel, frage)
+      .pipe(switchMap(() => this.speichere(this.members.notizLoeschen(nr, id), 'Notiz gelöscht')))
+      .subscribe(() => this.fokusAufTab('Notizen'));
+  }
+
+  /** Von der neuesten Notiz oben zu allen im Reiter. */
+  protected zeigeNotizen(): void {
+    this.tab.set('Notizen');
+    document.getElementById('tab-Notizen')?.focus();
+  }
+
+  protected sperreSetzen(): void {
+    const nr = this.nr();
+    const titel = 'Auf die Sperrliste setzen';
+    this.oeffne(EintragDialog, titel, {
+      titel,
+      label: 'Grund',
+      speichern: (grund: string) =>
+        this.speichere(this.members.sperren(nr, grund), 'Auf die Sperrliste gesetzt'),
+    });
+  }
+
+  protected sperreAufheben({ id }: Sperreintrag): void {
+    const nr = this.nr();
+    const frage: Rueckfrage = {
+      titel: 'Sperre aufheben?',
+      text: 'Der Eintrag bleibt als aufgehoben stehen.',
+      knopf: 'Aufheben',
+      gefahr: false,
+    };
+    this.frage<boolean>(RueckfrageDialog, frage.titel, frage)
+      .pipe(
+        switchMap(() => this.speichere(this.members.sperreAufheben(nr, id), 'Sperre aufgehoben')),
+      )
+      .subscribe(() => this.fokusAufTab(this.tab()));
+  }
+
+  /** Der Knopf, mit dem man etwas gelöscht oder aufgehoben hat, ist danach weg. */
+  private fokusAufTab(name: string): void {
+    fokusAuf(this.injector, () => document.getElementById(`tab-${name}`));
+  }
+
   protected statusWechseln({ member }: MemberAkte): void {
-    const neu = member.status === 'Aktiv' ? 'Passiv' : 'Aktiv';
-    this.speichere(
-      this.members.setStatus(this.nr(), neu),
-      neu === 'Aktiv' ? 'Mitglied ist jetzt aktiv' : 'Mitglied ist jetzt passiv',
-    ).subscribe();
+    this.setzeStatus(this.nr(), member.status === 'Aktiv' ? 'Passiv' : 'Aktiv', member.status);
+  }
+
+  /** Mit `bisher` lässt es sich rückgängig machen, auch wenn dann eine andere Akte offen ist. */
+  private setzeStatus(nr: string, neu: MemberStatus, bisher?: MemberStatus): void {
+    const text = neu === 'Aktiv' ? 'Mitglied ist jetzt aktiv' : 'Mitglied ist jetzt passiv';
+    const knopf = bisher && { text: 'Rückgängig', tun: () => this.setzeStatus(nr, bisher) };
+    this.speichere(this.members.setStatus(nr, neu), () => ({ text, knopf })).subscribe();
   }
 
   protected adresse(id: string | undefined): string | null {
@@ -515,14 +682,18 @@ export class Mitglied {
   }
 
   /** Zeigt nach dem Speichern die neue Akte. Scheitert es, wird die Akte neu geladen. */
-  private speichere(anfrage: Observable<MemberAkte>, meldung: string): Observable<MemberAkte> {
+  private speichere(
+    anfrage: Observable<MemberAkte>,
+    meldung: string | ((akte: MemberAkte) => Meldung),
+  ): Observable<MemberAkte> {
     let gelungen = false;
     return anfrage.pipe(
       tap((akte) => {
         gelungen = true;
         // Inzwischen kann ein anderes Mitglied offen sein.
         if (memberKey(akte.member) === this.nr()) this.akte.set(akte);
-        this.meldung.zeige(meldung);
+        const { text, knopf } = typeof meldung === 'string' ? { text: meldung } : meldung(akte);
+        this.meldung.zeige(text, 'erfolg', knopf);
       }),
       finalize(() => {
         if (!gelungen) this.ladeNeu();

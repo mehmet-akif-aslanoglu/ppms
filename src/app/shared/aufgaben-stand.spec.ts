@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom } from 'rxjs';
+import { EMPTY, firstValueFrom, of, throwError } from 'rxjs';
 import { provideMockServices } from '../core/mock/mock-services';
 import { AufgabenService, AuthService, MemberService } from '../core/services';
 import { AufgabenStand } from './aufgaben-stand';
@@ -33,6 +33,26 @@ describe('AufgabenStand', () => {
 
     TestBed.inject(MeldungService).drueckeKnopf();
     expect(ids()).toEqual(['a3', 'a1', 'a2']);
+  });
+
+  it('meldet einen Ausfall nur, solange noch nie etwas geladen wurde', () => {
+    expect(stand.fehlt()).toBe(false);
+    const offene = vi.spyOn(aufgaben, 'offene').mockReturnValue(EMPTY);
+    stand.neuLaden();
+    expect(stand.fehlt()).toBe(false);
+    expect(ids()).toEqual(['a3', 'a1', 'a2']);
+
+    // Neu gestartet, und der Server ist nicht erreichbar.
+    const neu = TestBed.runInInjectionContext(() => new AufgabenStand());
+    TestBed.tick();
+    expect(neu.fehlt()).toBe(true);
+    offene.mockReturnValue(throwError(() => new Error('offline')));
+    neu.neuLaden();
+    expect(neu.fehlt()).toBe(true);
+    offene.mockReturnValue(of([]));
+    neu.neuLaden();
+    expect(neu.fehlt()).toBe(false);
+    expect(neu.offene()).toEqual([]);
   });
 
   it('löscht in der Demo mit dem Mitglied auch dessen Aufgaben', async () => {

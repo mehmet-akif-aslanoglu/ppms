@@ -1,8 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, inject, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, fromEvent, merge } from 'rxjs';
+import { TPipe } from '../i18n/pipes';
+import { fokusAuf } from '../shared/fokus';
+import { MeldungService } from '../shared/meldung';
 import { MenueZustand } from './menue-zustand';
 import { Seitenmenue } from './seitenmenue';
 import { SucheService } from './suche.service';
@@ -11,9 +14,12 @@ import { TabLeiste } from './tab-leiste';
 /** Rahmen für alle Seiten außer dem Login: Seitenmenü links, Seite rechts, am Handy Tab-Leiste unten. */
 @Component({
   selector: 'app-rahmen',
-  imports: [RouterOutlet, Seitenmenue, TabLeiste, CdkTrapFocus],
+  imports: [RouterOutlet, Seitenmenue, TabLeiste, CdkTrapFocus, TPipe],
   host: { '(document:keydown)': 'taste($event)' },
   template: `
+    <button type="button" class="knopf zum-inhalt" (click)="inhalt.focus()">
+      {{ 'Zum Inhalt' | t }}
+    </button>
     @if (menue.offen()) {
       <div class="abdunkeln" (click)="menue.schliesse()"></div>
     }
@@ -25,7 +31,7 @@ import { TabLeiste } from './tab-leiste';
     >
       <app-seitenmenue (suchen)="suche.oeffne()" />
     </aside>
-    <main [inert]="menue.offen()">
+    <main #inhalt tabindex="-1" [inert]="menue.offen()">
       <router-outlet />
     </main>
     <app-tab-leiste [inert]="menue.offen()" />
@@ -43,6 +49,17 @@ import { TabLeiste } from './tab-leiste';
     main {
       min-height: 100dvh;
       margin-left: 256px;
+      outline: none;
+    }
+    /* Nur mit der Tastatur zu sehen, für alle, die nicht jedes Mal durch das ganze Menü wollen. */
+    .zum-inhalt {
+      position: fixed;
+      top: 8px;
+      left: 8px;
+      z-index: 40;
+    }
+    .zum-inhalt:not(:focus) {
+      transform: translateY(-100px);
     }
     .abdunkeln {
       position: fixed;
@@ -83,9 +100,25 @@ export class Rahmen {
   protected readonly suche = inject(SucheService);
   protected readonly menue = inject(MenueZustand);
 
+  private readonly inhalt = viewChild.required<ElementRef<HTMLElement>>('inhalt');
+
   constructor() {
+    // Eine Meldung kann einen Namen enthalten und soll nach dem Abmelden nicht stehen bleiben.
+    const meldung = inject(MeldungService);
+    inject(DestroyRef).onDestroy(() => meldung.schliesse());
+
+    const router = inject(Router);
+    const injector = inject(Injector);
+    const seitenwechsel = router.events.pipe(filter((e) => e instanceof NavigationEnd));
+    // Mit dem angeklickten Link verschwindet oft der Fokus. Beim Öffnen der Anwendung bleibt er oben.
+    seitenwechsel
+      .pipe(
+        filter(() => !!router.lastSuccessfulNavigation()?.previousNavigation),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => fokusAuf(injector, () => this.inhalt().nativeElement));
+
     // Das aufgeklappte Menü schließt nach einem Seitenwechsel und sobald wieder genug Platz ist.
-    const seitenwechsel = inject(Router).events.pipe(filter((e) => e instanceof NavigationEnd));
     const genugPlatz = fromEvent(window.matchMedia('(min-width: 1024px)'), 'change');
     merge(seitenwechsel, genugPlatz)
       .pipe(takeUntilDestroyed())

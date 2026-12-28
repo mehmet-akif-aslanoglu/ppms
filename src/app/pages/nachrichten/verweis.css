@@ -18,3 +18,18 @@
   white-space: normal;
   color: var(--accent-hover);
 }
+
+/* Leichter zu treffen. Mehr geht nicht: Zwei Marken untereinander sind nur 4 px auseinander,
+   und das auch nur durch den Rand, wenn ihr Text umbricht. */
+a.verweis,
+button.verweis {
+  position: relative;
+  margin-block: 2px;
+}
+
+a.verweis::after,
+button.verweis::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}

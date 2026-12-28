@@ -165,8 +165,26 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-.aendern {
+.personen {
+  min-height: 44px;
   margin-left: auto;
+  padding: 0 16px;
+}
+
+.nach-unten {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 4px 20px;
+}
+
+.nach-unten .knopf {
+  min-height: 44px;
+  border-radius: 22px;
+}
+
+.nach-unten .nur-icon {
+  width: 44px;
 }
 
 .kein-verlauf {
@@ -253,6 +271,21 @@ h1 {
 
   .chat > header {
     padding: 8px 16px;
+  }
+
+  /* Der Name der Gruppe braucht den Platz. */
+  .personen {
+    flex: none;
+    width: 44px;
+    padding: 0;
+  }
+
+  .personen span {
+    display: none;
+  }
+
+  .nach-unten {
+    padding: 4px 12px;
   }
 }
 

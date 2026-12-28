@@ -7,6 +7,9 @@ import { provideMockServices } from '../../core/mock/mock-services';
 import { MemberAkte, memberKey, memberName, memberNr } from '../../core/models';
 import { DEMO_LOGIN } from '../../core/demo';
 import { AuthService, MemberService } from '../../core/services';
+import { DruckService } from '../../shared/druck.service';
+import { MeldungService } from '../../shared/meldung';
+import { Entwurf } from './entwurf';
 import { NeuesMitgliedSeite } from './neues-mitglied';
 
 const KEY = '2026-208642';
@@ -69,6 +72,18 @@ describe('Neues Mitglied', () => {
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/mitglieder', KEY]);
   });
 
+  it('wählt Geschlecht und „von uns erfahren“ nicht vor und speichert beides leer', async () => {
+    await zurueck();
+    expect(seite.querySelector('input[name=geschlecht]:checked')).toBeNull();
+    expect(seite.querySelector<HTMLSelectElement>('select[aria-labelledby=quelle]')!.value).toBe(
+      '',
+    );
+    await schickeAb();
+    await schickeAb();
+    const { detail } = (await akte())!;
+    expect([detail.geschlecht, detail.survey]).toEqual(['', '']);
+  });
+
   it('warnt nur, wenn die SVN nicht zum Geburtsdatum passt', async () => {
     await zurueck();
     // Erfunden, die Prüfziffer 4 passt, das Datum nicht.
@@ -105,6 +120,8 @@ describe('Neues Mitglied mit vergebener SVN', () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideMockServices()] });
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     await firstValueFrom(TestBed.inject(MemberService).setStatus(memberKey(vorhanden), status));
+    const auth = TestBed.inject(AuthService);
+    await firstValueFrom(auth.login(DEMO_LOGIN.benutzername, DEMO_LOGIN.passwort));
     fixture = TestBed.createComponent(NeuesMitgliedSeite);
     const seite: HTMLElement = fixture.nativeElement;
     await fixture.whenStable();
@@ -132,6 +149,8 @@ describe('Neues Mitglied mit vergebener SVN', () => {
     expect(akte!.member.status).toBe('Aktiv');
     expect(navigate).toHaveBeenCalledWith(['/mitglieder', memberKey(vorhanden)]);
     expect(fixture.nativeElement.querySelector('[role=status]').textContent).toContain('Schritt 1');
+    fixture.destroy();
+    expect(TestBed.inject(Entwurf).wert).toBeNull();
   });
 
   it('bietet bei einem aktiven Mitglied an, die Akte zu öffnen', async () => {
@@ -140,15 +159,24 @@ describe('Neues Mitglied mit vergebener SVN', () => {
     knopf().click();
     await fixture.whenStable();
     expect(navigate).toHaveBeenCalledWith(['/mitglieder', memberKey(vorhanden)]);
+    fixture.destroy();
+    expect(TestBed.inject(Entwurf).wert).toBeNull();
   });
 
-  it('bleibt nach „Abbrechen“ bei den Stammdaten', async () => {
+  it('bleibt nach „SVN ändern“ bei den Stammdaten und markiert die SVN', async () => {
     await weiterMit('Aktiv');
+    expect(dialog()!.textContent).toContain(`Geburtsdatum ${vorhanden.geburt}`);
+    expect(dialog()!.textContent).toContain('SVN ändern');
     dialog()!.querySelector<HTMLButtonElement>('footer button[type=button]')!.click();
     await fixture.whenStable();
     expect(dialog()).toBeNull();
     expect(navigate).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('[role=status]').textContent).toContain('Schritt 1');
+    const feld: HTMLInputElement = fixture.nativeElement.querySelector('.svn input');
+    expect(document.activeElement).toBe(feld);
+    expect(feld.selectionEnd! - feld.selectionStart!).toBe(vorhanden.svn.length);
+    fixture.destroy();
+    expect(TestBed.inject(Entwurf).wert).not.toBeNull();
   });
 });
 
@@ -210,8 +238,8 @@ describe('Neues Mitglied: Eingaben', () => {
     await firstValueFrom(TestBed.inject(AuthService).logout());
   });
 
-  it('merkt sich die Eingaben samt Schritt und löscht sie nur auf Nachfrage', async () => {
-    expect(seite.textContent).not.toContain('Alles löschen');
+  it('merkt sich die Eingaben samt Schritt und verwirft sie nur auf Nachfrage', async () => {
+    expect(seite.textContent).not.toContain('Verwerfen');
     expect(neuladen()).toBe(false); // Vorausgefülltes zählt nicht.
 
     await tippe('Vorname', 'Ada');
@@ -222,12 +250,138 @@ describe('Neues Mitglied: Eingaben', () => {
     expect(schritt()).toContain('Schritt 2');
     expect(seite.textContent).toContain('Die Eingaben von vorher sind noch da.');
 
-    await klicke('Alles löschen', seite);
-    await klicke('Alles löschen', document.querySelector('app-rueckfrage-dialog')!);
+    await klicke('Verwerfen', seite);
+    expect(schritt()).toContain('Schritt 2');
+    await klicke('Verwerfen', document.querySelector('app-rueckfrage-dialog')!);
     expect(schritt()).toContain('Schritt 1');
     expect(wert('Vorname')).toBe('Test');
-    expect(seite.textContent).not.toContain('Alles löschen');
+    expect(seite.textContent).not.toContain('Verwerfen');
     expect(seite.textContent).not.toContain('noch da');
+  });
+
+  it('bricht ohne eigene Eingaben sofort ab, sonst erst nach einer Rückfrage', async () => {
+    const { navigate } = TestBed.inject(Router);
+    await klicke('Abbrechen', seite);
+    expect(document.querySelector('app-rueckfrage-dialog')).toBeNull();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/mitglieder']);
+
+    fixture.destroy();
+    await oeffne();
+    await tippe('Vorname', 'Ada');
+    await klicke('Abbrechen', seite);
+    await klicke('Weiter bearbeiten', document.querySelector('app-rueckfrage-dialog')!);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(wert('Vorname')).toBe('Ada');
+
+    await klicke('Abbrechen', seite);
+    await klicke('Verwerfen', document.querySelector('app-rueckfrage-dialog')!);
+    expect(navigate).toHaveBeenCalledTimes(2);
+    fixture.destroy();
+    await oeffne();
+    expect(wert('Vorname')).toBe('Test');
+    expect(seite.textContent).not.toContain('noch da');
+  });
+
+  it('lässt einen selbst getippten Betrag beim Wechsel des Jahres stehen', async () => {
+    // Im Dezember gibt es nur ein Beitragsjahr zur Wahl, deshalb direkt am Formular.
+    const { jahr } = fixture.componentInstance['beitrag'].controls;
+    await weiter();
+    jahr.setValue(2027);
+    await fixture.whenStable();
+    expect(wert('Betrag in €')).toBe('59,00');
+    await tippe('Betrag in €', '30');
+    jahr.setValue(2026);
+    await fixture.whenStable();
+    expect(wert('Betrag in €')).toBe('30,00');
+
+    // Auch wenn man die Seite dazwischen verlassen hat.
+    fixture.destroy();
+    await oeffne();
+    fixture.componentInstance['beitrag'].controls.jahr.setValue(2027);
+    await fixture.whenStable();
+    expect(wert('Betrag in €')).toBe('30,00');
+  });
+
+  it('zählt nach „Weiter“ mit, wie viele Angaben noch zu prüfen sind', async () => {
+    const knopf = () =>
+      [...seite.querySelectorAll<HTMLButtonElement>('form footer button')].find((b) =>
+        b.textContent.includes('prüfen'),
+      );
+    await tippe('Vorname', '');
+    await tippe('Nachname', '');
+    expect(knopf()).toBeUndefined();
+
+    await weiter();
+    expect(knopf()!.textContent).toContain('Noch 2 Angaben prüfen');
+    const aktiv = () => document.activeElement!.id;
+    const erstes = aktiv();
+    knopf()!.click();
+    await fixture.whenStable();
+    expect(aktiv()).not.toBe(erstes);
+    knopf()!.click();
+    await fixture.whenStable();
+    expect(aktiv()).toBe(erstes);
+
+    await tippe('Vorname', 'Ada');
+    expect(knopf()!.textContent).toContain('Noch 1 Angabe prüfen');
+    await tippe('Nachname', 'Muster');
+    expect(knopf()).toBeUndefined();
+  });
+
+  it('holt einen entfernten Kontakt an dieselbe Stelle zurück', async () => {
+    const werte = () =>
+      [...seite.querySelectorAll<HTMLInputElement>('.kontakt input')].map((i) => i.value);
+    const meldung = TestBed.inject(MeldungService);
+    const vorher = werte();
+    const entferne = async () => {
+      seite.querySelector<HTMLButtonElement>('.kontakt button')!.click();
+      await fixture.whenStable();
+    };
+    await entferne();
+    expect(werte()).toEqual(vorher.slice(1));
+    meldung.drueckeKnopf();
+    await fixture.whenStable();
+    expect(werte()).toEqual(vorher);
+
+    await entferne();
+    fixture.destroy();
+    expect(meldung.meldung()).toBeNull();
+  });
+
+  it('zeigt eine Zahlung in der Vorschau erst ab Schritt 2', async () => {
+    const blatt = () => seite.querySelector('app-antragsblatt .beitrag')!.textContent;
+    expect(blatt()).not.toContain('bezahlt am');
+    await weiter();
+    expect(blatt()).toContain('bezahlt am');
+  });
+
+  it('führt im letzten Schritt zuerst zum Drucken und dann zu „Fertig“', async () => {
+    vi.spyOn(TestBed.inject(DruckService), 'drucke').mockImplementation(() => {});
+    await weiter();
+    await weiter();
+    expect(seite.querySelector('.angelegt')!.textContent).toContain('Test Muster');
+    expect(seite.querySelector('.angelegt')!.textContent).toContain('2026 208642');
+    expect(seite.textContent).not.toContain('Abbrechen');
+    const kraeftig = () => seite.querySelector('form .primaer')!.textContent.trim();
+    expect(kraeftig()).toBe('Antrag drucken');
+    expect(document.activeElement).toBe(seite.querySelector('.drucken'));
+    await klicke('Antrag drucken', seite);
+    expect(kraeftig()).toBe('Fertig');
+  });
+
+  it('sagt beim Anlegen erst nach kurzer Zeit, dass gespeichert wird', async () => {
+    const antwort = new Subject<MemberAkte>();
+    vi.spyOn(TestBed.inject(MemberService), 'create').mockReturnValue(antwort);
+    await weiter();
+    const knopf = () => seite.querySelector('form button[type=submit]')!;
+    await weiter();
+    expect(knopf().getAttribute('aria-disabled')).toBe('true');
+    expect(knopf().textContent).toContain('Mitglied anlegen');
+    await vi.waitFor(() => expect(knopf().textContent).toContain('Wird gespeichert …'));
+    antwort.complete();
+    await fixture.whenStable();
+    expect(knopf().getAttribute('aria-disabled')).toBeNull();
+    expect(knopf().textContent).toContain('Mitglied anlegen');
   });
 
   it('vergisst die Eingaben beim Abmelden', async () => {
